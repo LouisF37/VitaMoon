@@ -6,7 +6,7 @@
  * reconnections, errors) at a few lines a minute; the detailed log (setting
  * "Detailed log") adds every debug line. Callers only format a line and copy
  * it into a memory ring: a low-priority thread writes it to the memory card,
- * so a stream thread never waits for the card. The logs of the last 30 runs
+ * so a stream thread never waits for the card. The logs of the last 100 runs
  * are kept.
  *
  * Line format: "14:03:27.512 I stream  message" (local time; E error,

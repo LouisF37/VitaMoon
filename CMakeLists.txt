@@ -25,7 +25,7 @@ set(LIVEAREA_SUBTITLE "GAME STREAMING\nFROM YOUR PC")
 set(VERSION_MAJOR "1")
 set(VERSION_MINOR "6")
 set(VERSION_PATCH "0")
-set(VERSION_LABEL "beta.2")   # empty for a final release, e.g. "beta.1" before one
+set(VERSION_LABEL "beta.3")   # empty for a final release, e.g. "beta.1" before one
 set(VERSION_NAME "Premier Croissant")  # milestone name, shown in the docs
 if(VERSION_LABEL)
 	set(VERSION_TEXT "v${VERSION_MAJOR}.${VERSION_MINOR}.${VERSION_PATCH}-${VERSION_LABEL}")
@@ -112,6 +112,8 @@ add_executable(${PROJECT_NAME}.elf
 	src/video/pacing.c
 	src/video/stream_stats.c
 	src/video/latency_test.c
+	src/video/press_meter.c
+	src/video/thread_stats.c
 	src/gui/boxart.c
 	src/gui/cover_shape.c
 	src/gui/ui_library.c

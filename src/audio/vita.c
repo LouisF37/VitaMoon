@@ -30,6 +30,7 @@
 #include <psp2/kernel/threadmgr.h>
 #include "../video/stream_stats.h"
 #include "../thread_policy.h"
+#include "../video/thread_stats.h"
 
 #include <Limelight.h>
 
@@ -336,6 +337,7 @@ static int vita_renderer_init(int audioConfiguration, POPUS_MULTISTREAM_CONFIGUR
     ll_running = true;
     ll_thread = sceKernelCreateThread("vita_audio_out", ll_output_thread, STREAM_THREAD_PRIORITY, 0x8000, 0, 0, NULL);
     if (ll_thread >= 0) {
+      thread_stats_register(TS_AUDIO_OUT, ll_thread);   /* CPU time in the statistics */
       sceKernelStartThread(ll_thread, 0, NULL);
     } else {
       // Could not start the output thread: fall back to the classic mode.

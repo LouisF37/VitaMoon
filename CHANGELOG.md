@@ -3,6 +3,49 @@
 All notable changes of this project. Versions follow [Semantic Versioning](https://semver.org);
 milestones are named after the phases of the moon ([docs/RELEASING.md](docs/RELEASING.md)).
 
+## 1.6.0-beta.3 "Premier Croissant" (2026-11-28)
+
+Measurements only, for a week of tests: nothing changes in the stream itself. Each stream's files say
+more about where a delay or a stutter comes from, and the in-game delay is measured without the test
+page.
+
+- **In-game delay meter** (the idea of VitaRPS5's `PIPE/PRESS`, written again: `src/video/press_logic.h`,
+  `press_meter.c`). On a still screen such as a game menu, the PC's answer to a button press is the first
+  frame much larger than the ones before it (three times the second largest of the last eight calm
+  frames, and 1.5 KB more); it is matched to the oldest press waiting. Each measured press goes to
+  `stats/session-<date>-presses.csv`: from the controller read to the answer's first packet (the PC's
+  whole part: network both ways, the game, capture, encoding), the frame complete, decoded, on screen;
+  the answer's size against the quiet reference, how many presses could have caused it, presses made
+  while the screen was still moving. The `.txt` gets the percentiles of the unambiguous ones and the
+  counts of presses with no answer and answers with no press. Best at one or two presses a second; the
+  quick menu's delay test keeps its own measure and the meter ignores its presses.
+- **Quick menu > Mark this moment (statistics)**: numbers the second in the CSV (`mark`) and logs when
+  the menu was opened, to find a moment felt during play.
+- **New columns** at the end of the per-second CSV (the legend is in the `.txt`):
+  - network: video packets received, holes in their sequence and those filled late (lost packets, not
+    only lost frames; moonlight-common-c patch 0004), frame sizes, the speed at which the packets of a
+    frame of 4 KB or more arrive (the Wi-Fi's real pace);
+  - cadence: the longest gap between the PC's capture times of two frames in a row and those over 1.5
+    frame times (a game or a Sunshine that skipped), and how much the network changed the gaps
+    between arrivals;
+  - the median and 95th percentile of first packet to screen for each second; the smallest capture +
+    encode time on the PC;
+  - controls: controller states sent, read to hand-off, hand-off to the network
+    (`LiVitaInputSent()`, patch 0004), the longest gap between two controller reads;
+  - presses sent and measured, and their average press to screen;
+  - for nine threads (video and sound reception and decoding, display, low-latency sound output,
+    controls, their sending, control stream): the time each ran during the second and how often it
+    was interrupted or pushed aside (`src/video/thread_stats.c`);
+  - the Vita's clock, to line the file up with Sunshine's log or PresentMon on the PC.
+- The log's line of each minute adds the packets lost and the presses measured.
+- The statistics of the last **100** streams and the logs of the last **100** runs are kept (30 before).
+  A CSV now takes about 2 MB an hour.
+- Left out: the data waiting in the network socket, which VitaRPS5 reads through an undocumented call
+  (`sceNetGetSockInfo()`) it had to check at start; the threads' run time covers the reception side.
+- Tests: `test_press.c` 23 checks (the detector against simulated streams); `test_misc.c` and
+  `test_log.c` keep 100 streams and 100 runs, presses files with their stream; `test_quickmenu.c` the
+  new row.
+
 ## 1.6.0-beta.2 "Premier Croissant" (2026-11-22)
 
 Fixes the detection of where the Vita is, found on a Vita with beta.1: at home on the Away

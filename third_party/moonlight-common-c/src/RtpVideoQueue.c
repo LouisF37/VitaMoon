@@ -595,7 +595,37 @@ static void replayEarlyPackets(PRTP_VIDEO_QUEUE queue) {
     queue->replayingEarlyPackets = false;
 }
 
+// Statistics of the packets themselves, before any is accepted or rejected:
+// holes in the RTP sequence, and packets that turn up behind the highest one
+// seen (they fill a hole late). Holes minus late packets are the packets lost.
+// A jump of more than this is a new stream, not a loss.
+#define RTPV_SEQ_TRACK_MAX_JUMP 1000
+
+static void trackSequence(PRTP_VIDEO_QUEUE queue, uint16_t seq) {
+    queue->stats.packetCountReceived++;
+    if (!queue->seqTrackStarted) {
+        queue->seqTrackStarted = true;
+        queue->seqTrackHighest = seq;
+        return;
+    }
+    uint16_t ahead = U16(seq - queue->seqTrackHighest);
+    if (ahead == 0) {
+        return;   // the highest one again
+    }
+    if (ahead < 0x8000) {
+        if (ahead <= RTPV_SEQ_TRACK_MAX_JUMP) {
+            queue->stats.packetCountSeqGap += ahead - 1u;
+        }
+        queue->seqTrackHighest = seq;
+    }
+    else if (U16(queue->seqTrackHighest - seq) <= RTPV_SEQ_TRACK_MAX_JUMP) {
+        queue->stats.packetCountSeqLate++;
+    }
+}
+
 int RtpvAddPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_QUEUE_ENTRY packetEntry) {
+    trackSequence(queue, packet->sequenceNumber);
+
     if (isBefore16(packet->sequenceNumber, queue->nextContiguousSequenceNumber)) {
         // Reject packets behind our current buffer window
         return RTPF_RET_REJECTED;

@@ -141,9 +141,9 @@ The French user and test guide, with every option and the test plan, is in
 
 ## Getting help
 
-- Each stream writes `ux0:data/vitamoon/stats/session-<date>.csv` and `.txt`: the files to attach to
-  a bug report, with the build shown at the bottom left of the home screen.
-- Every run writes its log, `ux0:data/vitamoon/logs/vitamoon-<date>.log` (the last 30 runs are
+- Each stream writes `ux0:data/vitamoon/stats/session-<date>.csv` and `.txt` (the last 100 streams are
+  kept): the files to attach to a bug report, with the build shown at the bottom left of the home screen.
+- Every run writes its log, `ux0:data/vitamoon/logs/vitamoon-<date>.log` (the last 100 runs are
   kept): attach the one of the run with the problem. *Settings > General > Detailed log* adds every
   detail line.
 - A crash leaves `ux0:data/psp2core-*.psp2dmp`; `tools/dev/crash-dump.sh` decodes it.

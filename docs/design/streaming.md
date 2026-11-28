@@ -5,7 +5,7 @@ From the PC's packets to the Vita's screen and speakers. The source files are na
 ## Network: moonlight-common-c and its patches
 
 `third_party/moonlight-common-c` is a copy of the upstream library (commit e2722dc, October 2026) with
-three patches, listed in [third_party/patches/README.md](../../third_party/patches/README.md):
+four patches, listed in [third_party/patches/README.md](../../third_party/patches/README.md):
 
 1. **Reorder window** (juanjsebgarcia): on Wi-Fi about 10 % of video packets arrive out of order on a
    Vita. Upstream gives a frame up as soon as a packet of the next frame arrives; the patch holds the
@@ -17,6 +17,9 @@ three patches, listed in [third_party/patches/README.md](../../third_party/patch
 3. **Vita hooks**: a callback on every thread start (priority and core), a 512-packet receive queue
    (the Vita grants 512 KB of socket buffer whatever is asked), and counters for out-of-order packets
    and frames repaired or lost by FEC, shown in the statistics.
+4. **Measurements** (1.6.0-beta.3): every video packet received, holes in the RTP sequence and the
+   packets that filled one late, and a hook after each controller packet went out
+   (`LiVitaInputSent()`, the time from VitaMoon's hand-off to the network).
 
 The FEC is [nanors](https://github.com/sleepybishop/nanors), whose ARM NEON path the Vita toolchain
 selects. The upstream update also stops reporting losses speculatively when reference frame
@@ -107,4 +110,43 @@ the end of a stream releases on the PC every button, stick, mouse button and tou
 `src/video/stream_stats.c`. Hooks on every stage update lock-free counters; a thread writes one CSV
 line per second and the overlay's one line (frames shown per second, receive to screen, bitrate). The `.txt` of each session holds the settings, the Wi-Fi state,
 the column legend and, at the end, percentiles over the whole session (receive to screen, interval
-between shown frames, hardware decode) and the share of frames shown late or repeated.
+between shown frames, hardware decode) and the share of frames shown late or repeated. The log gets
+one line a minute.
+
+Added in 1.6.0-beta.3, to tell where a delay or a stutter comes from (the legend of the `.txt` has
+every column):
+
+- **Network**: video packets received, holes in their sequence and those filled late (patch 0004),
+  so lost packets and not only lost frames; the size of the frames (a still picture gives tiny ones);
+  the speed at which the packets of a large frame arrive (its bytes over first to last packet), the
+  Wi-Fi's real pace.
+- **Cadence**: each frame carries the PC's capture time. The gap between two captures shows a game
+  or a Sunshine that skipped (over 1.5 frame times); the difference between the gap of two arrivals
+  and the gap of their captures is what the network and the PC's sending made irregular.
+- **Delay of each second**: the median and 95th percentile of first packet to screen, not only the
+  average and the maximum; the smallest capture + encode time on the PC.
+- **Controls**: gap between two controller reads, read to hand-off to moonlight-common-c, hand-off
+  to the network (`LiVitaInputSent()`).
+- **Threads** (`thread_stats.c`): for video and sound reception and decoding, display, sound output,
+  controls, their sending and the control stream, the time each ran during the second
+  (`SceKernelThreadInfo.runClocks`) and how often it was interrupted or pushed aside. A core that
+  saturates, or a thread kept waiting, shows at the moment of a stutter. (VitaRPS5 also reads the
+  data waiting in the socket, through `sceNetGetSockInfo()`, which is undocumented and needed a
+  self-check there; it is left out.)
+- **Markers**: *Quick menu > Mark this moment* numbers the second in the CSV and logs when the menu
+  was opened, to find a moment felt during play.
+- **The Vita's clock** on each line, to line it up with Sunshine's log or PresentMon on the PC.
+
+**In-game delay meter** (`press_logic.h`, `press_meter.c`; the idea of VitaRPS5's `PIPE/PRESS`,
+written again): on a quiet screen such as a game menu, the frames are small and the PC's answer to
+a press is the first frame suddenly much larger (three times the second largest of the last eight
+calm frames, and 1.5 KB more). It is matched to the oldest press waiting; the burst of movement that
+follows is not taken for other answers. Each measured press gives, from the controller read: the
+answer's first packet (the PC's whole part: network both ways, the game's reaction, capture,
+encoding), the frame complete, a picture of it out of the decoder, on screen. The presses travel from
+the input thread to the decode thread and on to the display thread through single-producer rings,
+so no thread waits for another; `session-<date>-presses.csv` gets one line per press, the `.txt`
+the percentiles of the unambiguous ones. It needs a still screen: anything else that changes the
+picture a lot at once (an animation, a repair after losses) can be taken for an answer, which the
+counts of answers with no press waiting reveal. The press-to-picture test of the quick menu
+(`latency_test.c`) is the one to use with the test page; the meter ignores its presses.

@@ -1,0 +1,125 @@
+# Vita statistics: every video packet received, holes in the RTP sequence and packets
+# that filled one late (LiGetRTPVideoStats), and LiVitaInputSent(), called after each
+# controller packet went out with the time it was made and the time it was sent.
+# Origin: this project (1.6.0-beta.3)
+
+diff --git a/src/InputStream.c b/src/InputStream.c
+index 3b56098..f3b0628 100644
+--- a/src/InputStream.c
++++ b/src/InputStream.c
+@@ -51,6 +51,9 @@ typedef struct _PACKET_HOLDER {
+     LINKED_BLOCKING_QUEUE_ENTRY entry;
+     uint32_t enetPacketFlags;
+     uint8_t channelId;
++#if defined(__vita__)
++    uint64_t queuedTimeUs;  // statistics: when a controller packet was made (LiVitaInputSent)
++#endif
+ 
+     // The union must be the last member since we abuse the NV_UNICODE_PACKET
+     // text field to store variable length data which gets split before being
+@@ -611,6 +614,13 @@ static void inputSendThreadProc(void* context) {
+             return;
+         }
+ 
++#if defined(__vita__)
++        // Statistics: how long a controller state waited here before it went out
++        if (holder->packet.header.magic == multiControllerMagicLE && LiVitaInputSent != NULL) {
++            LiVitaInputSent(holder->queuedTimeUs, PltGetMicroseconds());
++        }
++#endif
++
+         freePacketHolder(holder);
+     }
+ }
+@@ -1071,6 +1081,9 @@ static int sendControllerEventInternal(short controllerNumber, short activeGamep
+         if (holder == NULL) {
+             return -1;
+         }
++#if defined(__vita__)
++        holder->queuedTimeUs = PltGetMicroseconds();
++#endif
+ 
+         // Send each controller on a separate channel
+         holder->channelId = CTRL_CHANNEL_GAMEPAD_BASE + controllerNumber;
+diff --git a/src/Limelight.h b/src/Limelight.h
+index 42dc6f1..3135600 100644
+--- a/src/Limelight.h
++++ b/src/Limelight.h
+@@ -907,6 +907,9 @@ typedef struct _RTP_VIDEO_STATS {
+     uint32_t packetCountFecInvalid;    // invalid FEC packet
+     uint32_t packetCountHeldForReorder; // next-frame packets held while the current frame was incomplete
+     uint32_t frameCountReorderRescued;  // frames completed by late packets while next-frame packets were held
++    uint32_t packetCountReceived;      // every video packet handed to the queue (data and FEC)
++    uint32_t packetCountSeqGap;        // RTP sequence numbers skipped when a packet arrived ahead
++    uint32_t packetCountSeqLate;       // packets behind the highest sequence number seen (filled a gap late)
+ } RTP_VIDEO_STATS, *PRTP_VIDEO_STATS;
+ 
+ const RTP_VIDEO_STATS* LiGetRTPVideoStats(void);
+@@ -915,6 +918,10 @@ const RTP_VIDEO_STATS* LiGetRTPVideoStats(void);
+ // Called on each thread that moonlight-common-c starts, from that thread, with
+ // its name ("VideoRecv", "VideoDec", "AudioRecv", ...). Optional for clients.
+ void LiVitaThreadStarted(const char* name) __attribute__((weak));
++// Called on the input thread after each controller packet went out: when it
++// was queued by LiSendMultiControllerEvent() and when the send returned, both
++// on the clock of LiGetMicroseconds(). Optional for clients.
++void LiVitaInputSent(uint64_t queuedUs, uint64_t sentUs) __attribute__((weak));
+ #endif
+ 
+ // How long to hold the next frame's packets while the current frame is still
+diff --git a/src/RtpVideoQueue.c b/src/RtpVideoQueue.c
+index 783d1bd..9b4a325 100644
+--- a/src/RtpVideoQueue.c
++++ b/src/RtpVideoQueue.c
+@@ -595,7 +595,37 @@ static void replayEarlyPackets(PRTP_VIDEO_QUEUE queue) {
+     queue->replayingEarlyPackets = false;
+ }
+ 
++// Statistics of the packets themselves, before any is accepted or rejected:
++// holes in the RTP sequence, and packets that turn up behind the highest one
++// seen (they fill a hole late). Holes minus late packets are the packets lost.
++// A jump of more than this is a new stream, not a loss.
++#define RTPV_SEQ_TRACK_MAX_JUMP 1000
++
++static void trackSequence(PRTP_VIDEO_QUEUE queue, uint16_t seq) {
++    queue->stats.packetCountReceived++;
++    if (!queue->seqTrackStarted) {
++        queue->seqTrackStarted = true;
++        queue->seqTrackHighest = seq;
++        return;
++    }
++    uint16_t ahead = U16(seq - queue->seqTrackHighest);
++    if (ahead == 0) {
++        return;   // the highest one again
++    }
++    if (ahead < 0x8000) {
++        if (ahead <= RTPV_SEQ_TRACK_MAX_JUMP) {
++            queue->stats.packetCountSeqGap += ahead - 1u;
++        }
++        queue->seqTrackHighest = seq;
++    }
++    else if (U16(queue->seqTrackHighest - seq) <= RTPV_SEQ_TRACK_MAX_JUMP) {
++        queue->stats.packetCountSeqLate++;
++    }
++}
++
+ int RtpvAddPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_QUEUE_ENTRY packetEntry) {
++    trackSequence(queue, packet->sequenceNumber);
++
+     if (isBefore16(packet->sequenceNumber, queue->nextContiguousSequenceNumber)) {
+         // Reject packets behind our current buffer window
+         return RTPF_RET_REJECTED;
+diff --git a/src/RtpVideoQueue.h b/src/RtpVideoQueue.h
+index 63a3a26..d02f1de 100644
+--- a/src/RtpVideoQueue.h
++++ b/src/RtpVideoQueue.h
+@@ -54,6 +54,10 @@ typedef struct _RTP_VIDEO_QUEUE {
+     uint64_t lastOosFramePresentationTimestamp;
+     bool receivedOosData;
+ 
++    // Statistics only: the highest RTP sequence number seen so far
++    bool seqTrackStarted;
++    uint16_t seqTrackHighest;
++
+     RTP_VIDEO_STATS stats; // the above values are short-lived, this tracks stats for the life of the queue
+ } RTP_VIDEO_QUEUE, *PRTP_VIDEO_QUEUE;
+ 

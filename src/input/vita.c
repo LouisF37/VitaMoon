@@ -51,6 +51,9 @@
 #include "../connection_overlay.h"
 #include "../gui/quickmenu.h"
 #include "../video/latency_test.h"
+#include "../video/press_meter.h"
+#include "../video/stream_stats.h"
+#include "../video/thread_stats.h"
 
 #include <Limelight.h>
 
@@ -821,6 +824,11 @@ void process_touch() {
  * thread must pause before the next pass. */
 static bool input_needs_delay = true;
 
+/* Statistics: when the current controller sample was read, and the previous
+ * one (0 after a pause: the gap then is not the thread's). */
+static uint64_t input_read_us = 0;
+static uint64_t input_read_prev_us = 0;
+
 static void release_host_input(void);
 
 inline void vitainput_process(void) {
@@ -835,6 +843,10 @@ inline void vitainput_process(void) {
                       sceCtrlReadBufferPositiveExt2(controller_port, &pad, 1) < 0;
   if (input_needs_delay)
     sceCtrlPeekBufferPositiveExt2(controller_port, &pad, 1);
+  input_read_us = LiGetMicroseconds();
+  if (input_read_prev_us != 0 && input_read_us > input_read_prev_us)
+    stream_stats_on_input_read((uint32_t)(input_read_us - input_read_prev_us));
+  input_read_prev_us = input_read_us;
   sceTouchPeek(SCE_TOUCH_PORT_FRONT, &front, 1);
   sceTouchPeek(SCE_TOUCH_PORT_BACK, &back, 1);
   // Always update the front touch points
@@ -952,6 +964,11 @@ inline void vitainput_process(void) {
       uint64_t t_sent = LiGetMicroseconds();
       LiSendMultiControllerEvent(0, 1, curr.button, curr.lt, curr.rt, curr.lx, -1 * curr.ly, curr.rx, -1 * curr.ry);
       latency_test_on_sent((curr.button & A_FLAG) != 0, t_sent);
+      stream_stats_on_input_sent(t_sent > input_read_us ? (uint32_t)(t_sent - input_read_us) : 0);
+      // In-game delay meter: a button newly pressed (not during the delay test,
+      // which presses A by itself).
+      if ((uint16_t)(curr.button & ~old.button) != 0 && !latency_test_running())
+        press_meter_on_press(input_read_us, t_sent);
       memcpy(&old, &curr, sizeof(input_data));
       memcpy(&pad_old, &pad, sizeof(SceCtrlData));
     }
@@ -995,6 +1012,7 @@ static void *vitainput_thread(void *argp) {
         // The configuration is loaded after this thread starts: place it once
         // a stream is running.
         thread_place(0, CORE_UI);
+        thread_stats_register(TS_INPUT, 0);   /* CPU time in the statistics */
         placed = true;
       }
       vitainput_process();
@@ -1011,6 +1029,7 @@ static void *vitainput_thread(void *argp) {
       // button stayed dead in the menus.
       unlock_psbutton();
       placed = false;
+      input_read_prev_us = 0;
       sceKernelDelayThread(20000); // idle: nothing to send
     }
   }

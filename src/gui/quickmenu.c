@@ -16,6 +16,7 @@
 #include "../video/latency_test.h"
 #include "../video/stream_stats.h"
 
+#include <Limelight.h>
 #include <psp2/power.h>
 #include <psp2/kernel/processmgr.h>
 
@@ -23,6 +24,7 @@
 #include <string.h>
 
 static qm_state st;
+static uint64_t opened_us;   /* LiGetMicroseconds() when the menu opened (markers) */
 
 /* What the display thread draws, published by the input thread. */
 static volatile bool shown_open = false;
@@ -61,6 +63,7 @@ void quickmenu_set_context(const char *host, const char *game) {
   theme_prepare_text(TS_SMALL, sample);
   theme_prepare_text(TS_BODY, tr("Measure the delay (test page)"));
   theme_prepare_text(TS_BODY, tr("Stop the delay test"));
+  theme_prepare_text(TS_BODY, tr("Mark this moment (statistics)"));
   latency_test_prepare_text();
 }
 
@@ -107,6 +110,7 @@ void quickmenu_reset(void) {
 bool quickmenu_handle_input(uint32_t buttons) {
   if (!st.open && !st.wait_release && qm_combo(buttons)) {
     qm_open(&st, buttons);
+    opened_us = LiGetMicroseconds();
     LOGI("menu", "quick menu opened");
   }
   if (st.open) {
@@ -126,6 +130,9 @@ bool quickmenu_handle_input(uint32_t buttons) {
         break;
       case QM_ACT_LATENCY:
         latency_test_toggle();
+        break;
+      case QM_ACT_MARK:
+        stream_stats_mark(opened_us);
         break;
       case QM_ACT_PAUSE:
         LOGI("menu", "quick menu: pause");
@@ -193,6 +200,7 @@ void quickmenu_draw(void) {
       case QM_LATENCY:
         label = latency_test_running() ? tr("Stop the delay test") : tr("Measure the delay (test page)");
         break;
+      case QM_MARK: label = tr("Mark this moment (statistics)"); break;
       case QM_PAUSE: label = tr("Pause: library and settings"); shortcut = "START + L + R"; break;
       case QM_QUIT:
         label = confirm_quit ? tr("Quit the game? Press again.") : tr("Quit game");

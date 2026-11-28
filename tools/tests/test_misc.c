@@ -82,22 +82,30 @@ int main(void) {
 
   /* Statistics files: the newest STATS_KEEP_SESSIONS streams are kept
    * (stats_prune.h); nothing else in the folder is ever chosen. */
-  static char names[80][40];
-  const char *list[80];
-  bool del[80];
+  static char names[330][40];
+  static const char *list[330];
+  static bool del[330];
   int files = 0;
-  for (int s = 0; s < 35; s++) {   /* 35 streams, written in no order */
-    int k = (s * 17) % 35;
+  for (int s = 0; s < 105; s++) {   /* 105 streams, written in no order */
+    int k = (s * 17) % 105;
     snprintf(names[files], sizeof(names[files]), "session-202611%02d-%06d.txt", 1 + k / 10, k);
     list[files] = names[files]; files++;
     snprintf(names[files], sizeof(names[files]), "session-202611%02d-%06d.csv", 1 + k / 10, k);
     list[files] = names[files]; files++;
+    if (k % 3 == 0) {   /* the in-game presses file, only when a press was measured */
+      snprintf(names[files], sizeof(names[files]), "session-202611%02d-%06d-presses.csv", 1 + k / 10, k);
+      list[files] = names[files]; files++;
+    }
   }
   snprintf(names[files], sizeof(names[files]), "last_1005.txt"); list[files] = names[files]; files++;
   snprintf(names[files], sizeof(names[files]), "session-notes.txt"); list[files] = names[files]; files++;
   snprintf(names[files], sizeof(names[files]), "session-20261101-000000.log"); list[files] = names[files]; files++;
+  snprintf(names[files], sizeof(names[files]), "session-20261101-000000-notes.csv"); list[files] = names[files]; files++;
+  snprintf(names[files], sizeof(names[files]), "latency-20261101-000000.txt"); list[files] = names[files]; files++;
+  CHECK(stats_session_stamp("session-20261101-000003-presses.csv") != NULL, "a presses file has the stamp of its stream");
   int marked = stats_prune_choose(list, files, STATS_KEEP_SESSIONS, del);
-  CHECK(marked == 10, "35 streams: the files of the 5 oldest are chosen (10 files)");
+  CHECK(STATS_KEEP_SESSIONS == 100, "the last 100 streams are kept");
+  CHECK(marked == 12, "105 streams: the files of the 5 oldest are chosen (10 files and 2 presses files)");
   bool oldest_only = true, others_kept = true;
   for (int i = 0; i < files; i++) {
     const char *stamp = stats_session_stamp(list[i]);
@@ -107,7 +115,7 @@ int main(void) {
       others_kept = false;
   }
   CHECK(oldest_only, "only the 5 oldest streams are chosen");
-  CHECK(others_kept, "per-game summaries and other files are never chosen");
-  CHECK(stats_prune_choose(list, 4, STATS_KEEP_SESSIONS, del) == 0, "fewer than 30 streams: nothing chosen");
+  CHECK(others_kept, "per-game summaries, delay test results and other files are never chosen");
+  CHECK(stats_prune_choose(list, 4, STATS_KEEP_SESSIONS, del) == 0, "fewer than 100 streams: nothing chosen");
   return TEST_END();
 }

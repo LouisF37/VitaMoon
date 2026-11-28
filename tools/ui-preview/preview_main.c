@@ -111,6 +111,8 @@ void keyboardsystem_set_layout(int layout) {}
 void keyboardsystem_open_keyboard(void) {}
 void stream_stats_set_app(int app_id) {}
 uint32_t stream_stats_elapsed_s(void) { return 34 * 60; }
+void stream_stats_mark(uint64_t t_us) {}
+uint64_t LiGetMicroseconds(void) { return 0; }
 static bool fake_latency_running = false;
 bool latency_test_running(void) { return fake_latency_running; }
 void latency_test_toggle(void) { fake_latency_running = !fake_latency_running; }

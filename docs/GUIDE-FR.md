@@ -118,7 +118,7 @@ ou « Jamais lancé depuis cette Vita ».
 
 **Menu rapide en jeu.** L + R + SELECT pendant un stream ouvre un menu par-dessus le jeu : retour au jeu,
 statistiques à l'écran (oui / non, enregistré), clavier, mesure du délai (page de test, voir les essais
-de la 1.1), pause (menus de VitaMoon), quitter le jeu (Croix deux fois, pour éviter un accident ; Rond si
+de la 1.1), repère dans les statistiques (voir plus bas), pause (menus de VitaMoon), quitter le jeu (Croix deux fois, pour éviter un accident ; Rond si
 X et O sont inversés). Le haut de l'écran montre le Wi-Fi, la batterie et l'heure ; sous le nom du PC,
 la durée du stream et l'autonomie restante estimée par la Vita. Le jeu continue de tourner sur le PC pendant ce temps, mais ne reçoit aucun
 bouton tant que le menu est ouvert, ni avant que tous les boutons soient relâchés à sa fermeture. Rond
@@ -362,6 +362,27 @@ surtout à **comparer** : même page, mêmes réglages Sunshine, une option chan
 À renvoyer pour chaque session : les fichiers `stats/session-*` et `stats/latency-*`, et le journal
 du lancement (`logs/`).
 
+### Mesurer le délai en jeu, sans page de test (1.6.0-beta.3)
+
+Dans un **menu calme du jeu** (menu de FF9, par exemple), à **un ou deux appuis par seconde** :
+VitaMoon repère la réponse du PC à chaque appui (la première image nettement plus grosse que les
+précédentes) et en tire le délai complet, partie du PC comprise. Rien à lancer : chaque appui mesuré
+s'ajoute à `stats/session-<date>-presses.csv` (une ligne par appui : envoi, premier paquet de la
+réponse, image complète, décodée, à l'écran), et la fin du `.txt` donne la médiane. Ne garder que les
+lignes `waiting` = 1 et `ordered` = 1. Ailleurs qu'à l'écran fixe (une animation, une scène qui
+bouge), les mesures ne sont pas fiables : le `.txt` compte les réponses sans appui en attente.
+
+**Repère.** Menu rapide → **Poser un repère (statistiques)** : la seconde de l'ouverture du menu est
+numérotée dans la colonne `mark` du fichier `.csv` et notée dans le journal. À faire juste après un
+à-coup ressenti, pour le retrouver à coup sûr.
+
+Les fichiers `.csv` ont aussi, depuis cette version : l'heure de la Vita sur chaque ligne, les paquets
+perdus (pas seulement les images), la taille des images et le débit réel du Wi-Fi image par image, la
+régularité des captures du PC face à celle des arrivées, la médiane et le 95e centile du délai de chaque
+seconde, le temps de lecture et d'envoi des commandes, et le temps de calcul de chaque tâche de VitaMoon.
+La légende de chaque colonne est dans le `.txt` de la session. VitaMoon garde les fichiers des 100
+derniers streams et les journaux des 100 derniers lancements.
+
 ## Réglages conseillés
 
 **Vita.** Paramètres → Paramètres d'économie d'énergie : décocher l'utilisation du Wi-Fi en mode économie
@@ -413,11 +434,11 @@ Fichiers reconnus : `.cue`, `.chd`, `.m3u`, `.pbp`. Une image `.png` ou `.jpg` d
 ## En cas de problème
 
 Chaque lancement écrit son journal, `ux0:data/vitamoon/logs/vitamoon-<date>.log` (daté de son
-démarrage ; les 30 derniers sont gardés) : démarrage, PC contactés et version de Sunshine, chaque stream (réglages, étapes chronométrées, fin et
+démarrage ; les 100 derniers sont gardés) : démarrage, PC contactés et version de Sunshine, chaque stream (réglages, étapes chronométrées, fin et
 cause), reconnexions, erreurs, et une ligne de santé par minute de jeu. L'heure des lignes est celle de
 la Vita, pour la rapprocher du journal de Sunshine (*Dépannage* > *Journaux*). *Réglages* > *Général* >
 *Journal détaillé* ajoute tous les détails. Pour un rapport : le journal du lancement concerné et les
-fichiers `stats/session-*` de la session. Les journaux des bêtas (`vitamoon.log`, `vitamoon.1.log` à
+fichiers `stats/session-*` de la session (les 100 derniers streams sont gardés). Les journaux des bêtas (`vitamoon.log`, `vitamoon.1.log` à
 `.4.log`) sont rangés dans `logs/` au premier lancement de la 1.0.0.
 
 - Image saccadée, figée ou absente : profil **Original**. Couleurs fausses : désactiver
