@@ -51,6 +51,9 @@ typedef struct _PACKET_HOLDER {
     LINKED_BLOCKING_QUEUE_ENTRY entry;
     uint32_t enetPacketFlags;
     uint8_t channelId;
+#if defined(__vita__)
+    uint64_t queuedTimeUs;  // statistics: when a controller packet was made (LiVitaInputSent)
+#endif
 
     // The union must be the last member since we abuse the NV_UNICODE_PACKET
     // text field to store variable length data which gets split before being
@@ -611,6 +614,13 @@ static void inputSendThreadProc(void* context) {
             return;
         }
 
+#if defined(__vita__)
+        // Statistics: how long a controller state waited here before it went out
+        if (holder->packet.header.magic == multiControllerMagicLE && LiVitaInputSent != NULL) {
+            LiVitaInputSent(holder->queuedTimeUs, PltGetMicroseconds());
+        }
+#endif
+
         freePacketHolder(holder);
     }
 }
@@ -1071,6 +1081,9 @@ static int sendControllerEventInternal(short controllerNumber, short activeGamep
         if (holder == NULL) {
             return -1;
         }
+#if defined(__vita__)
+        holder->queuedTimeUs = PltGetMicroseconds();
+#endif
 
         // Send each controller on a separate channel
         holder->channelId = CTRL_CHANNEL_GAMEPAD_BASE + controllerNumber;

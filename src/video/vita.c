@@ -29,6 +29,8 @@
 #include "pacing.h"
 #include "late_frames.h"
 #include "latency_test.h"
+#include "press_meter.h"
+#include "thread_stats.h"
 #include "../thread_policy.h"
 
 #include <Limelight.h>
@@ -977,6 +979,7 @@ static int display_thread_main(SceSize args, void *argp) {
     }
     stream_stats_on_present(render_us, swap_us, receive_us, visible_us);
     latency_test_on_visible(frame_number, visible_us);
+    press_meter_on_visible(frame_number, visible_us);
   }
   return 0;
 }
@@ -1020,6 +1023,7 @@ static bool display_start(void) {
     return false;
   }
   thread_place(display_thread, CORE_UI);
+  thread_stats_register(TS_DISPLAY, display_thread);
   sceKernelStartThread(display_thread, 0, NULL);
   return true;
 }
@@ -1122,7 +1126,8 @@ static int vita_submit_decode_unit(PDECODE_UNIT decodeUnit) {
   // 1. Statistics: frame number, size and arrival timestamps (see stream_stats.c).
   stream_stats_on_frame(decodeUnit->frameNumber, decodeUnit->frameType, decodeUnit->fullLength,
                         decodeUnit->receiveTimeUs, decodeUnit->enqueueTimeUs,
-                        decodeUnit->frameHostProcessingLatency, LiGetMicroseconds());
+                        decodeUnit->frameHostProcessingLatency, LiGetMicroseconds(),
+                        decodeUnit->presentationTimeUs);
 
   // The patched SPS can be a few bytes longer than the one received.
   size_t needed = (size_t)decodeUnit->fullLength + SPS_GROWTH_MAX + AV_INPUT_BUFFER_PADDING_SIZE;
@@ -1252,6 +1257,9 @@ static int vita_submit_decode_unit(PDECODE_UNIT decodeUnit) {
   if (shown_frame < 0)
     shown_frame = decodeUnit->frameNumber;
   uint64_t shown_receive_us = stream_stats_receive_time(shown_frame);
+  // In-game delay meter: a picture of this frame left the decoder (before it is
+  // handed to the display thread, which completes the measure).
+  press_meter_on_decoded(shown_frame, t_dec1);
 
   // Press-to-picture test (quick menu): the centre of the picture tells when
   // the test page turned white.
@@ -1300,6 +1308,7 @@ static int vita_submit_decode_unit(PDECODE_UNIT decodeUnit) {
       uint64_t visible_us = visible_time(t_done);
       stream_stats_on_present(render_us, swap_us, shown_receive_us, visible_us);
       latency_test_on_visible(shown_frame, visible_us);
+      press_meter_on_visible(shown_frame, visible_us);
     }
     if (draw_mutex >= 0)
       sceKernelUnlockMutex(draw_mutex, 1);

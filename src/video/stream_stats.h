@@ -23,10 +23,10 @@
 void stream_stats_session_start(int width, int height, int fps);
 void stream_stats_session_end(void);
 
-/* Video thread */
+/* Video thread. pts_us: the PC's capture time of the frame (decode unit). */
 void stream_stats_on_frame(int frame_number, int frame_type, int length,
                            uint64_t receive_us, uint64_t enqueue_us,
-                           uint16_t host_latency_tenth_ms, uint64_t submit_us);
+                           uint16_t host_latency_tenth_ms, uint64_t submit_us, uint64_t pts_us);
 void stream_stats_on_decode(uint32_t decode_us, int result, bool has_output, uint32_t hold_frames);
 void stream_stats_on_pacer_drop(void);
 /* visible_us: when the frame becomes visible (the vertical blank after the flip). */
@@ -45,6 +45,16 @@ void stream_stats_on_late_hidden(void);                /* Tests (beta): decoded,
 
 /* Connection callbacks */
 void stream_stats_on_conn_status(bool poor);
+
+/* Input thread: gap since the previous controller read (each read while
+ * streaming), and time from the read to the hand-off to moonlight-common-c
+ * (each controller state sent). The hand-off to the network is measured by
+ * moonlight-common-c's LiVitaInputSent hook (stream_stats.c). */
+void stream_stats_on_input_read(uint32_t gap_us);
+void stream_stats_on_input_sent(uint32_t read_to_send_us);
+
+/* Quick menu > Mark this moment: t_us is when the quick menu was opened. */
+void stream_stats_mark(uint64_t t_us);
 
 /* Audio thread */
 void stream_stats_on_audio_packet(bool ok);

@@ -38,6 +38,8 @@
 #include <string.h>
 #include "../i18n.h"
 #include "latency_test.h"
+#include "press_meter.h"
+#include "thread_stats.h"
 
 #ifndef BUILD_ID
 #define BUILD_ID "unknown"
@@ -79,6 +81,18 @@ static void acc_add(acc_t *a, uint32_t v) {
   }
 }
 
+/* Smallest value of the second; UINT32_MAX when none (min_take gives 0 then). */
+static void min_add(uint32_t *m, uint32_t v) {
+  uint32_t cur = __atomic_load_n(m, __ATOMIC_RELAXED);
+  while (v < cur && !__atomic_compare_exchange_n(m, &cur, v, true, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {
+  }
+}
+
+static uint32_t min_take(uint32_t *m) {
+  uint32_t v = __atomic_exchange_n(m, UINT32_MAX, __ATOMIC_RELAXED);
+  return v == UINT32_MAX ? 0 : v;
+}
+
 static acc_snap_t acc_take(acc_t *a) {
   acc_snap_t s;
   uint32_t sum = __atomic_exchange_n(&a->sum, 0, __ATOMIC_RELAXED);
@@ -95,6 +109,15 @@ static hist_t h_interval = {.step_us = 250};   /* between two shown frames: 0-12
 static hist_t h_decode = {.step_us = 50};      /* hardware decode: 0-25.6 ms */
 static uint64_t last_visible_us;               /* display thread */
 static uint32_t interval_over;                 /* intervals over 1.5 frame times */
+/* In-game presses (press_meter.h): press -> first packet, press -> visible.
+ * Unambiguous samples in order only. Statistics thread. */
+static hist_t h_press_first = {.step_us = 1000};   /* 0-512 ms */
+static hist_t h_press_shown = {.step_us = 1000};
+
+/* First packet -> visible of the current second, 1 ms buckets (the last holds
+ * 256 ms and more), for the per-second median and 95th percentile. */
+#define R2P_SEC_BUCKETS 256
+static uint32_t r2p_sec[R2P_SEC_BUCKETS + 1];
 
 static struct {
   uint32_t recv;       /* decode units handed to the renderer */
@@ -132,15 +155,39 @@ static struct {
   acc_t pace_delay_us;   /* PACED: delay added to the PC's capture times */
   uint32_t late_hidden;  /* Tests (beta): frames over 100 ms late, decoded but not shown */
   acc_t aud_wait_us;     /* time between two audio packets handed to the renderer */
+  uint32_t host_min_us;  /* smallest capture + encode time (UINT32_MAX: none) */
+  acc_t fbytes;          /* size of each frame */
+  uint32_t rate_bytes;   /* frames of RATE_MIN_BYTES or more: their bytes... */
+  uint32_t rate_us;      /* ... and the time their packets took to arrive */
+  acc_t pc_int_us;       /* between the PC's capture times of two frames in a row */
+  uint32_t pc_int_over;  /* ... over 1.5 frame times */
+  acc_t net_jit_us;      /* |arrival gap - capture gap| of two frames in a row */
+  acc_t in_gap_us;       /* between two controller reads */
+  acc_t in_proc_us;      /* controller read -> handed to moonlight-common-c */
+  acc_t in_wire_us;      /* handed to moonlight-common-c -> sent (LiVitaInputSent) */
+  uint32_t marks;        /* Quick menu > Mark this moment, whole stream */
 } c;
+
+/* Frames this large (about three packets) give the speed at which a frame's
+ * packets arrive: bytes over the time from the first packet to the last. */
+#define RATE_MIN_BYTES 4096
 
 /* moonlight-common-c's video packet counters at the previous second (stats thread) */
 static RTP_VIDEO_STATS rtp_prev;
 
 /* Video-thread-only state */
 static int last_frame_number = -1;
+static uint64_t last_pts_us, last_receive_us;   /* of last_frame_number */
 static uint64_t rx_ring_us[RX_RING];
 static int rx_ring_fn[RX_RING];
+
+/* Statistics-thread-only state */
+static press_counters press_prev;     /* counters at the previous second */
+static uint32_t marks_written;        /* markers already in the CSV */
+static uint64_t mark_us;              /* when the last marker's quick menu opened (input thread, atomic) */
+static SceUID s_press_fd = -1;        /* session-<date>-presses.csv, opened at the first sample */
+static char s_press_path[640];
+static uint32_t sess_presses, sess_samples, sess_clean;
 
 /* Session state */
 static volatile bool s_running = false;
@@ -155,6 +202,7 @@ static char s_overlay[2][OVERLAY_LINES][OVERLAY_LINE_LEN];
 static int s_app_id = 0;
 static SceDateTime s_start_time;
 static volatile uint64_t s_start_us = 0;   /* process clock at the start of the stream */
+static uint64_t s_start_li_us = 0;         /* LiGetMicroseconds() then */
 static uint64_t sess_ms, sess_shown, sess_lost, sess_r2p_sum, sess_r2p_n;
 static char s_info_path[640];   /* the session's .txt, completed at the end */
 static volatile int s_overlay_idx = 0;
@@ -166,30 +214,80 @@ static int s_overlay_width = 0;
 
 void stream_stats_on_frame(int frame_number, int frame_type, int length,
                            uint64_t receive_us, uint64_t enqueue_us,
-                           uint16_t host_latency_tenth_ms, uint64_t submit_us) {
+                           uint16_t host_latency_tenth_ms, uint64_t submit_us, uint64_t pts_us) {
   cnt_add(&c.recv, 1);
-  if (length > 0)
+  if (length > 0) {
     cnt_add(&c.bytes, (uint32_t)length);
+    acc_add(&c.fbytes, (uint32_t)length);
+  }
   if (frame_type == FRAME_TYPE_IDR)
     cnt_add(&c.idr, 1);
 
+  bool follows = last_frame_number >= 0 && frame_number == last_frame_number + 1;
   if (last_frame_number >= 0) {
     if (frame_number > last_frame_number + 1)
       cnt_add(&c.lost, (uint32_t)(frame_number - last_frame_number - 1));
     else if (frame_number <= last_frame_number)
       cnt_add(&c.ooo, 1);
   }
+  // Cadence of two frames in a row: the gap between the PC's capture times,
+  // and how much the gap between their first packets differs from it (what
+  // the network and the PC's sending added or took away).
+  if (follows && pts_us > last_pts_us && last_pts_us != 0 && receive_us != 0 && last_receive_us != 0) {
+    uint64_t d_pts = pts_us - last_pts_us;
+    uint32_t pc_gap = d_pts > UINT32_MAX ? UINT32_MAX : (uint32_t)d_pts;
+    acc_add(&c.pc_int_us, pc_gap);
+    if (s_fps > 0 && (uint64_t)pc_gap * 2 > 3ull * (1000000u / (uint32_t)s_fps))
+      cnt_add(&c.pc_int_over, 1);
+    int64_t d_arr = (int64_t)receive_us - (int64_t)last_receive_us;
+    int64_t jit = d_arr - (int64_t)d_pts;
+    if (jit < 0)
+      jit = -jit;
+    acc_add(&c.net_jit_us, jit > UINT32_MAX ? UINT32_MAX : (uint32_t)jit);
+  }
   last_frame_number = frame_number;
+  last_pts_us = pts_us;
+  last_receive_us = receive_us;
 
   rx_ring_us[frame_number & (RX_RING - 1)] = receive_us;
   rx_ring_fn[frame_number & (RX_RING - 1)] = frame_number;
 
-  if (enqueue_us >= receive_us && receive_us != 0)
-    acc_add(&c.rx_us, (uint32_t)(enqueue_us - receive_us));
+  if (enqueue_us >= receive_us && receive_us != 0) {
+    uint32_t rx = (uint32_t)(enqueue_us - receive_us);
+    acc_add(&c.rx_us, rx);
+    if (length >= RATE_MIN_BYTES && rx > 0) {
+      cnt_add(&c.rate_bytes, (uint32_t)length);
+      cnt_add(&c.rate_us, rx);
+    }
+  }
   if (submit_us >= enqueue_us && enqueue_us != 0)
     acc_add(&c.queue_us, (uint32_t)(submit_us - enqueue_us));
-  if (host_latency_tenth_ms != 0)
+  if (host_latency_tenth_ms != 0) {
     acc_add(&c.host_us, (uint32_t)host_latency_tenth_ms * 100);
+    min_add(&c.host_min_us, (uint32_t)host_latency_tenth_ms * 100);
+  }
+
+  press_meter_on_frame(frame_number, length > 0 ? (uint32_t)length : 0, frame_type == FRAME_TYPE_IDR,
+                       receive_us, enqueue_us);
+}
+
+void stream_stats_on_input_read(uint32_t gap_us) {
+  acc_add(&c.in_gap_us, gap_us);
+}
+
+void stream_stats_on_input_sent(uint32_t read_to_send_us) {
+  acc_add(&c.in_proc_us, read_to_send_us);
+}
+
+/* moonlight-common-c's input thread, after each controller packet went out. */
+void LiVitaInputSent(uint64_t queuedUs, uint64_t sentUs) {
+  if (queuedUs != 0 && sentUs >= queuedUs)
+    acc_add(&c.in_wire_us, (uint32_t)(sentUs - queuedUs > UINT32_MAX ? UINT32_MAX : sentUs - queuedUs));
+}
+
+void stream_stats_mark(uint64_t t_us) {
+  __atomic_store_n(&mark_us, t_us, __ATOMIC_RELAXED);
+  __atomic_fetch_add(&c.marks, 1, __ATOMIC_RELEASE);
 }
 
 void stream_stats_on_decode(uint32_t decode_us, int result, bool has_output, uint32_t hold_frames) {
@@ -219,8 +317,11 @@ void stream_stats_on_present(uint32_t render_us, uint32_t swap_us, uint64_t rece
   acc_add(&c.render_us, render_us);
   acc_add(&c.swap_us, swap_us);
   if (receive_us != 0 && visible_us >= receive_us) {
-    acc_add(&c.r2p_us, (uint32_t)(visible_us - receive_us));
-    hist_add(&h_r2p, (uint32_t)(visible_us - receive_us));
+    uint32_t r2p = (uint32_t)(visible_us - receive_us);
+    acc_add(&c.r2p_us, r2p);
+    hist_add(&h_r2p, r2p);
+    uint32_t b = r2p / 1000;
+    __atomic_fetch_add(&r2p_sec[b > R2P_SEC_BUCKETS ? R2P_SEC_BUCKETS : b], 1, __ATOMIC_RELAXED);
   }
   if (last_visible_us != 0 && visible_us > last_visible_us && visible_us - last_visible_us < HIST_GAP_US) {
     uint32_t interval = (uint32_t)(visible_us - last_visible_us);
@@ -353,10 +454,56 @@ static const char *k_legend =
   "  late_hidden     frames that arrived over 100 ms late, decoded but not shown\n"
   "                  (Tests (beta) > Skip late frames)\n"
   "  aud_wait_max_us longest time between two sound packets handed to VitaMoon\n"
+  "  host_min_us     smallest capture + encode time on the PC\n"
+  "  r2p_p50_us, r2p_p95_us  median and 95th percentile of r2p over the second\n"
+  "                  (upper bound of 1 ms buckets; 257000 = over 256 ms)\n"
+  "  fbytes_*        size of the frames, in bytes (tiny frames: a still picture)\n"
+  "  rx_rate_kbps    speed at which the packets of frames of 4 KB or more arrived\n"
+  "                  (their bytes over first -> last packet): the Wi-Fi's real pace\n"
+  "  pc_int_max_us   longest gap between the PC's capture times of two frames in a row\n"
+  "  pc_int_over     such gaps over 1.5 frame times (the game or Sunshine skipped)\n"
+  "  net_jit_*       |gap between two arrivals - gap between their captures|: what\n"
+  "                  the network (and the PC's sending) made irregular\n"
+  "  pkts            video packets received (data and error correction)\n"
+  "  pkt_gaps        packets skipped in the sequence; pkt_late: packets that filled\n"
+  "                  a gap later. Lost packets = pkt_gaps - pkt_late\n"
+  "  in_sends        controller states sent to the PC\n"
+  "  in_proc_*       controller read -> handed to moonlight-common-c\n"
+  "  in_wire_*       handed to moonlight-common-c -> sent on the network\n"
+  "  in_gap_max_us   longest gap between two controller reads\n"
+  "  presses         button presses sent; press_n: presses matched to the frame that\n"
+  "                  answered them (in-game delay meter, see below); press_avg_us:\n"
+  "                  their average press -> visible\n"
+  "  cpu_<thread>_us time the thread ran during the second; pre_<thread>: times it\n"
+  "                  was interrupted or pushed aside. vrecv/vdec: video reception and\n"
+  "                  decoding, disp: display, arecv/adec: sound reception and\n"
+  "                  decoding, aout: low-latency sound output, input: controls,\n"
+  "                  isend: sending them, ctrl: control stream\n"
+  "  mark            number of the marker set during the second (Quick menu > Mark\n"
+  "                  this moment); the log gives when its quick menu was opened\n"
+  "  clock           the Vita's clock at the end of the second\n"
   "  *_avg = average over the second, *_max = maximum over the second\n"
   "The end of this file gives percentiles over the whole session: half of the\n"
   "values are below p50, 95 % below p95, 99 % below p99. Intervals between\n"
-  "shown frames over 1.5 frame times are frames shown late or repeated.\n";
+  "shown frames over 1.5 frame times are frames shown late or repeated.\n"
+  "\n"
+  "In-game delay meter: on a quiet screen (a game menu), the PC's answer to a\n"
+  "button press is the first frame much larger than the ones before it. Each such\n"
+  "frame is matched to the oldest press waiting for an answer; best on a still\n"
+  "menu at one or two presses a second. session-<date>-presses.csv has one line\n"
+  "per measured press (times in microseconds after the controller read):\n"
+  "  press           press number in the stream\n"
+  "  t_ms            when it was read, since the start of the session\n"
+  "  sent_us         handed to moonlight-common-c\n"
+  "  first_us        first packet of the frame that answered it (the PC's part:\n"
+  "                  network both ways, the game's reaction, capture, encoding)\n"
+  "  assembled_us    that frame complete; decoded_us: a picture of it out of the\n"
+  "                  decoder; shown_us: on screen\n"
+  "  frame, frame_bytes, quiet_bytes  that frame, its size, the quiet reference\n"
+  "  waiting         presses that could have been the cause (1 = unambiguous)\n"
+  "  inburst         1 if pressed while the screen was still moving\n"
+  "  ordered         1 if the points are in order\n"
+  "Keep waiting=1 and ordered=1; frame_bytes several times quiet_bytes.\n";
 
 /* One line in the log each minute of stream: the CSV has every second, the
  * log keeps the shape of the session (src/log.h). */
@@ -365,6 +512,8 @@ typedef struct {
   uint64_t kbps, rtt, host_us, dec_us, r2p_us;
   uint32_t r2p_max_us;
   int wifi_min;
+  uint32_t pkts, pkt_lost, presses, press_n;
+  uint64_t press_us;
 } minute_acc;
 static minute_acc s_min;
 
@@ -375,11 +524,12 @@ static void minute_log(const char *what) {
   uint32_t n = m->seconds;
   LOGI("health", "%s %u s: %.1f fps shown of %.1f received, %u lost, %u key frames, %u decode errors, %u late, "
        "%u Mbps, ping %u ms, PC %.1f ms, decode %.1f ms, to screen %.1f ms (max %.1f), sound gaps %u, "
-       "poor link %u s, Wi-Fi min %d %%",
+       "poor link %u s, Wi-Fi min %d %%, packets lost %u of %u, presses %u (measured %u, to screen %.0f ms)",
        what, n, m->shown / (float)n, m->recv / (float)n, m->lost, m->idr, m->dec_err, m->late,
        (unsigned)((m->kbps / n + 500) / 1000), (unsigned)(m->rtt / n), m->host_us / (float)n / 1000.0f,
        m->dec_us / (float)n / 1000.0f, m->r2p_us / (float)n / 1000.0f, m->r2p_max_us / 1000.0f,
-       m->aud_underrun, m->poor_s, m->wifi_min);
+       m->aud_underrun, m->poor_s, m->wifi_min, m->pkt_lost, m->pkts, m->presses, m->press_n,
+       m->press_n ? (float)(m->press_us / m->press_n) / 1000.0f : 0.0f);
   memset(m, 0, sizeof(*m));
   m->wifi_min = 100;
 }
@@ -502,8 +652,77 @@ static void open_session_files(void) {
                  "aud_buf_avg_us;aud_buf_max_us;aud_underrun;aud_skip_us;replaced;idle;disp_q_avg_x100;disp_q_max;"
                  "late;budget_avg_us;pull_try;pull_got;aud_target_us;wifi_pct;"
                  "pace_delay_us;fec_saved;fec_failed;pkt_ooo;reorder_held;reorder_saved;"
-                 "late_hidden;aud_wait_max_us\n");
+                 "late_hidden;aud_wait_max_us;"
+                 "host_min_us;r2p_p50_us;r2p_p95_us;fbytes_avg;fbytes_max;rx_rate_kbps;"
+                 "pc_int_max_us;pc_int_over;net_jit_avg_us;net_jit_max_us;pkts;pkt_gaps;pkt_late;"
+                 "in_sends;in_proc_avg_us;in_proc_max_us;in_wire_avg_us;in_wire_max_us;in_gap_max_us;"
+                 "presses;press_n;press_avg_us;");
+  char cols[256] = "";
+  for (int i = 0; i < TS_COUNT; i++) {
+    size_t used = strlen(cols);
+    snprintf(cols + used, sizeof(cols) - used, "cpu_%s_us;", thread_stats_names[i]);
+  }
+  for (int i = 0; i < TS_COUNT; i++) {
+    size_t used = strlen(cols);
+    snprintf(cols + used, sizeof(cols) - used, "pre_%s;", thread_stats_names[i]);
+  }
+  write_fd(s_fd, cols);
+  write_fd(s_fd, "mark;clock\n");
   memset(&rtp_prev, 0, sizeof(rtp_prev));
+  // The in-game presses file: its name only, opened at the first measured press.
+  snprintf(s_press_path, sizeof(s_press_path), "%s/session-%s-presses.csv", dir, stamp);
+}
+
+/* Writes the presses measured since the previous second (press_meter.h) to
+ * session-<date>-presses.csv, and their totals for the CSV line. Statistics
+ * thread. */
+static void take_presses(uint32_t *n_out, uint32_t *avg_us_out) {
+  press_sample s[16];
+  uint64_t sum = 0;
+  uint32_t n = 0;
+  int got;
+  while ((got = press_meter_take(s, 16)) > 0) {
+    for (int i = 0; i < got; i++) {
+      const press_sample *p = &s[i];
+      bool ordered = press_sample_ordered(p);
+      if (s_press_fd < 0 && s_press_path[0]) {
+        s_press_fd = sceIoOpen(s_press_path, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
+        if (s_press_fd < 0) {
+          LOGW("stats", "cannot open %s (0x%08x)", s_press_path, (unsigned)s_press_fd);
+          s_press_path[0] = 0;   /* not tried again for this stream */
+        }
+        write_fd(s_press_fd, "press;t_ms;sent_us;first_us;assembled_us;decoded_us;shown_us;"
+                             "frame;frame_bytes;quiet_bytes;waiting;inburst;ordered\n");
+      }
+      // The press times are on moonlight-common-c's clock (LiGetMicroseconds),
+      // so t_ms counts from that clock's reading at the start of the session.
+      int64_t t_ms = ((int64_t)p->press.read_us - (int64_t)s_start_li_us) / 1000;
+      char line[256];
+      snprintf(line, sizeof(line), "%u;%lld;%lld;%lld;%lld;%lld;%lld;%d;%u;%u;%d;%d;%d\n",
+               (unsigned)p->press.seq, (long long)t_ms,
+               (long long)((int64_t)p->press.sent_us - (int64_t)p->press.read_us),
+               (long long)((int64_t)p->first_us - (int64_t)p->press.read_us),
+               (long long)((int64_t)p->assembled_us - (int64_t)p->press.read_us),
+               (long long)((int64_t)p->decoded_us - (int64_t)p->press.read_us),
+               (long long)((int64_t)p->shown_us - (int64_t)p->press.read_us),
+               p->frame, (unsigned)p->frame_bytes, (unsigned)p->quiet_bytes, p->waiting,
+               p->press.inburst ? 1 : 0, ordered ? 1 : 0);
+      write_fd(s_press_fd, line);
+      sess_samples++;
+      if (ordered) {
+        uint64_t shown = p->shown_us - p->press.read_us;
+        sum += shown;
+        n++;
+        if (p->waiting == 1) {
+          sess_clean++;
+          hist_add(&h_press_first, (uint32_t)(p->first_us - p->press.read_us));
+          hist_add(&h_press_shown, shown > UINT32_MAX ? UINT32_MAX : (uint32_t)shown);
+        }
+      }
+    }
+  }
+  *n_out = n;
+  *avg_us_out = n ? (uint32_t)(sum / n) : 0;
 }
 
 /* Takes (and resets) every counter for the window that just ended, writes the
@@ -543,6 +762,69 @@ static void emit_second(uint64_t t_us, uint64_t win_us, int vblanks) {
   acc_snap_t aud_target = acc_take(&c.aud_target_us);
   uint32_t late_hidden = cnt_take(&c.late_hidden);
   acc_snap_t aud_wait = acc_take(&c.aud_wait_us);
+  uint32_t host_min = min_take(&c.host_min_us);
+  acc_snap_t fbytes = acc_take(&c.fbytes);
+  uint32_t rate_bytes = cnt_take(&c.rate_bytes);
+  uint32_t rate_us = cnt_take(&c.rate_us);
+  uint32_t rx_rate_kbps = rate_us ? (uint32_t)((uint64_t)rate_bytes * 8000u / rate_us) : 0;
+  acc_snap_t pc_int = acc_take(&c.pc_int_us);
+  uint32_t pc_int_over = cnt_take(&c.pc_int_over);
+  acc_snap_t net_jit = acc_take(&c.net_jit_us);
+  acc_snap_t in_gap = acc_take(&c.in_gap_us);
+  acc_snap_t in_proc = acc_take(&c.in_proc_us);
+  acc_snap_t in_wire = acc_take(&c.in_wire_us);
+
+  // Median and 95th percentile of r2p over the second.
+  uint32_t r2p_counts[R2P_SEC_BUCKETS + 1];
+  uint32_t r2p_total = 0;
+  for (int b = 0; b <= R2P_SEC_BUCKETS; b++) {
+    r2p_counts[b] = __atomic_exchange_n(&r2p_sec[b], 0, __ATOMIC_RELAXED);
+    r2p_total += r2p_counts[b];
+  }
+  uint32_t r2p_p50 = 0, r2p_p95 = 0;
+  if (r2p_total) {
+    uint32_t rank50 = (r2p_total * 50 + 99) / 100, rank95 = (r2p_total * 95 + 99) / 100, seen = 0;
+    for (int b = 0; b <= R2P_SEC_BUCKETS; b++) {
+      seen += r2p_counts[b];
+      if (!r2p_p50 && seen >= rank50)
+        r2p_p50 = (uint32_t)(b + 1) * 1000;
+      if (seen >= rank95) {
+        r2p_p95 = (uint32_t)(b + 1) * 1000;
+        break;
+      }
+    }
+  }
+
+  // In-game presses (press_meter.h)
+  uint32_t press_n = 0, press_avg_us = 0;
+  take_presses(&press_n, &press_avg_us);
+  press_counters pc;
+  press_meter_counters(&pc);
+  uint32_t presses = pc.presses >= press_prev.presses ? pc.presses - press_prev.presses : pc.presses;
+  press_prev = pc;
+  sess_presses = pc.presses;
+
+  // CPU time of the stream's threads
+  uint32_t cpu_us[TS_COUNT], preempt[TS_COUNT];
+  thread_stats_sample(cpu_us, preempt);
+
+  // Markers (Quick menu > Mark this moment)
+  uint32_t marks = __atomic_load_n(&c.marks, __ATOMIC_ACQUIRE);
+  uint32_t mark = 0;
+  if (marks != marks_written) {
+    marks_written = marks;
+    mark = marks;
+    uint64_t at = __atomic_load_n(&mark_us, __ATOMIC_RELAXED);
+    uint64_t li_now = LiGetMicroseconds();
+    uint32_t ago_ms = li_now > at ? (uint32_t)((li_now - at) / 1000) : 0;
+    uint64_t at_session = at > s_start_li_us ? at - s_start_li_us : 0;
+    LOGI("stats", "marker %u: quick menu opened at %u.%03u s of the stream (%u ms before this second's line)",
+         (unsigned)mark, (unsigned)(at_session / 1000000), (unsigned)(at_session / 1000 % 1000),
+         (unsigned)ago_ms);
+  }
+
+  SceDateTime clock_now;
+  sceRtcGetCurrentClockLocalTime(&clock_now);
 
   uint32_t win_ms = (uint32_t)(win_us / 1000);
   uint32_t kbps = win_ms ? (uint32_t)(((uint64_t)bytes * 8) / win_ms) : 0;
@@ -564,6 +846,9 @@ static void emit_second(uint64_t t_us, uint64_t win_us, int vblanks) {
   uint32_t pkt_ooo = rtp.packetCountOOS - rtp_prev.packetCountOOS;
   uint32_t reorder_held = rtp.packetCountHeldForReorder - rtp_prev.packetCountHeldForReorder;
   uint32_t reorder_saved = rtp.frameCountReorderRescued - rtp_prev.frameCountReorderRescued;
+  uint32_t pkts = rtp.packetCountReceived - rtp_prev.packetCountReceived;
+  uint32_t pkt_gaps = rtp.packetCountSeqGap - rtp_prev.packetCountSeqGap;
+  uint32_t pkt_late = rtp.packetCountSeqLate - rtp_prev.packetCountSeqLate;
   rtp_prev = rtp;
   SceNetCtlInfo net;
   int wifi_pct = sceNetCtlInetGetInfo(SCE_NETCTL_INFO_GET_RSSI_PERCENTAGE, &net) >= 0 ? (int)net.rssi_percentage : -1;
@@ -586,12 +871,18 @@ static void emit_second(uint64_t t_us, uint64_t win_us, int vblanks) {
     s_min.r2p_max_us = r2p.max;
   if (wifi_pct >= 0 && wifi_pct < s_min.wifi_min)
     s_min.wifi_min = wifi_pct;
+  s_min.pkts += pkts;
+  s_min.pkt_lost += pkt_gaps >= pkt_late ? pkt_gaps - pkt_late : 0;
+  s_min.presses += presses;
+  s_min.press_n += press_n;
+  s_min.press_us += (uint64_t)press_avg_us * press_n;
   if (s_min.seconds >= 60)
     minute_log("last");
 
-  /* One CSV line: integers only, so no decimal-separator issue in Excel. */
-  char line[1024];
-  snprintf(line, sizeof(line),
+  /* One CSV line: integers only (and the clock), so no decimal-separator issue
+   * in Excel. */
+  char line[2048];
+  int len = snprintf(line, sizeof(line),
            "%u;%u;%d;%u;%u;%u;%u;%u;%u;%u;%u;%u;"
            "%u;%u;%u;%u;%u;%u;"
            "%u;%u;%u;%u;%u;%u;"
@@ -600,7 +891,7 @@ static void emit_second(uint64_t t_us, uint64_t win_us, int vblanks) {
            "%u;%u;%u;%u;%u;%u;%u;%u;"
            "%u;%u;%u;%u;%u;%d;"
            "%u;%u;%u;%u;%u;%u;"
-           "%u;%u\n",
+           "%u;%u;",
            (unsigned)(t_us / 1000), win_ms, vblanks,
            recv, shown, lost, dropped, idr, dec_err, dec_noout, ooo, kbps,
            rx.avg, rx.max, queue.avg, queue.max, host.avg, host.max,
@@ -611,6 +902,23 @@ static void emit_second(uint64_t t_us, uint64_t win_us, int vblanks) {
            late, budget.avg, pull_try, pull_got, aud_target.avg, wifi_pct,
            pace.avg, fec_saved, fec_failed, pkt_ooo, reorder_held, reorder_saved,
            late_hidden, aud_wait.max);
+  if (len > 0 && (size_t)len < sizeof(line))
+    len += snprintf(line + len, sizeof(line) - len,
+                    "%u;%u;%u;%u;%u;%u;"
+                    "%u;%u;%u;%u;%u;%u;%u;"
+                    "%u;%u;%u;%u;%u;%u;"
+                    "%u;%u;%u;",
+                    host_min, r2p_p50, r2p_p95, fbytes.avg, fbytes.max, rx_rate_kbps,
+                    pc_int.max, pc_int_over, net_jit.avg, net_jit.max, pkts, pkt_gaps, pkt_late,
+                    in_proc.n, in_proc.avg, in_proc.max, in_wire.avg, in_wire.max, in_gap.max,
+                    presses, press_n, press_avg_us);
+  for (int i = 0; i < TS_COUNT && len > 0 && (size_t)len < sizeof(line); i++)
+    len += snprintf(line + len, sizeof(line) - len, "%u;", (unsigned)cpu_us[i]);
+  for (int i = 0; i < TS_COUNT && len > 0 && (size_t)len < sizeof(line); i++)
+    len += snprintf(line + len, sizeof(line) - len, "%u;", (unsigned)preempt[i]);
+  if (len > 0 && (size_t)len < sizeof(line))
+    snprintf(line + len, sizeof(line) - len, "%u;%02d:%02d:%02d\n", (unsigned)mark,
+             clock_now.hour, clock_now.minute, clock_now.second);
   write_fd(s_fd, line);
 
   sess_ms += win_ms;
@@ -676,14 +984,24 @@ void stream_stats_session_start(int width, int height, int fps) {
     stream_stats_session_end();
 
   memset(&c, 0, sizeof(c));
+  c.host_min_us = UINT32_MAX;
+  memset(r2p_sec, 0, sizeof(r2p_sec));
   sess_ms = sess_shown = sess_lost = sess_r2p_sum = sess_r2p_n = 0;
+  sess_presses = sess_samples = sess_clean = 0;
   hist_reset(&h_r2p);
   hist_reset(&h_interval);
   hist_reset(&h_decode);
+  hist_reset(&h_press_first);
+  hist_reset(&h_press_shown);
+  memset(&press_prev, 0, sizeof(press_prev));
+  marks_written = 0;
+  press_meter_session_start();
   last_visible_us = 0;
   interval_over = 0;
+  last_pts_us = last_receive_us = 0;
   sceRtcGetCurrentClockLocalTime(&s_start_time);
   s_start_us = sceKernelGetProcessTimeWide();
+  s_start_li_us = LiGetMicroseconds();
   memset(rx_ring_us, 0, sizeof(rx_ring_us));
   for (int i = 0; i < RX_RING; i++)
     rx_ring_fn[i] = -1;
@@ -697,6 +1015,7 @@ void stream_stats_session_start(int width, int height, int fps) {
   s_fps = fps;
   memset(&s_min, 0, sizeof(s_min));
   s_min.wifi_min = 100;
+  s_press_path[0] = 0;
   open_session_files();
   if (s_info_path[0])
     LOGI("stats", "this stream's statistics: %s and .csv", s_info_path);
@@ -722,9 +1041,17 @@ void stream_stats_session_end(void) {
     pthread_join(s_thread, NULL);   /* the thread checks s_running every 100 ms */
     s_thread_created = false;
   }
+  if (was_running) {
+    uint32_t n, avg;
+    take_presses(&n, &avg);   /* presses finished since the last second */
+  }
   if (s_fd >= 0) {
     sceIoClose(s_fd);
     s_fd = -1;
+  }
+  if (s_press_fd >= 0) {
+    sceIoClose(s_press_fd);
+    s_press_fd = -1;
   }
   s_overlay_valid = false;
   latency_test_poll();   /* a test stopped by the end of the stream: what it measured */
@@ -757,6 +1084,20 @@ void stream_stats_session_end(void) {
       write_fd(fd, line);
       hist_format(line, sizeof(line), "hardware decode", &h_decode);
       write_fd(fd, line);
+      press_counters pc;
+      press_meter_counters(&pc);
+      snprintf(line, sizeof(line),
+               "\nin-game delay meter: %u presses sent, %u measured (%u unambiguous and in order); "
+               "no answer within 1 s %u, queue full %u, answers with no press waiting %u, lost %u\n",
+               (unsigned)sess_presses, (unsigned)sess_samples, (unsigned)sess_clean, (unsigned)pc.expired,
+               (unsigned)pc.full, (unsigned)pc.unmatched, (unsigned)pc.lost);
+      write_fd(fd, line);
+      if (sess_clean > 0) {
+        hist_format(line, sizeof(line), "press -> first packet", &h_press_first);
+        write_fd(fd, line);
+        hist_format(line, sizeof(line), "press -> visible", &h_press_shown);
+        write_fd(fd, line);
+      }
       sceIoClose(fd);
     }
   }

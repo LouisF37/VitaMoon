@@ -16,7 +16,7 @@
 #include "video/stats_prune.h"
 
 #define LOG_FOLDER "logs"
-#define LOG_KEEP_RUNS 30
+#define LOG_KEEP_RUNS 100
 #define LOG_PREFIX APP_DATA_DIR "-"
 #define LOG_SUFFIX ".log"
 

@@ -84,12 +84,13 @@ int main(void) {
             !log_file_stamp("vitamoon-20261117x005307.log") && !log_file_stamp("session-20261117-005307.log") &&
             !log_file_stamp("vitamoon-2026111a-005307.log"),
         "other names are not logs of a run");
-  static char names[64][48];
-  const char *list[64];
-  bool del[64];
+  static char names[128][48];
+  static const char *list[128];
+  static bool del[128];
   int files = 0;
-  for (int r = 0; r < 33; r++) {   /* 33 runs, listed in no order */
-    int k = (r * 7) % 33;
+  CHECK(LOG_KEEP_RUNS == 100, "the logs of the last 100 runs are kept");
+  for (int r = 0; r < 103; r++) {   /* 103 runs, listed in no order */
+    int k = (r * 7) % 103;
     log_file_name(names[files], sizeof(names[files]), 2026, 11, 1 + k / 10, k % 10, 0, 0);
     list[files] = names[files]; files++;
   }
@@ -103,7 +104,7 @@ int main(void) {
     if (del[i] != oldest)
       right = false;
   }
-  CHECK(right, "33 runs: the 4 oldest are deleted to keep 29 and make room for the new one");
+  CHECK(right, "103 runs: the 4 oldest are deleted to keep 99 and make room for the new one");
   bool others_kept = true;
   for (int i = 0; i < files; i++)
     if (!log_file_stamp(list[i]) && del[i])

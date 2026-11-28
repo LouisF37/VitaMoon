@@ -907,6 +907,9 @@ typedef struct _RTP_VIDEO_STATS {
     uint32_t packetCountFecInvalid;    // invalid FEC packet
     uint32_t packetCountHeldForReorder; // next-frame packets held while the current frame was incomplete
     uint32_t frameCountReorderRescued;  // frames completed by late packets while next-frame packets were held
+    uint32_t packetCountReceived;      // every video packet handed to the queue (data and FEC)
+    uint32_t packetCountSeqGap;        // RTP sequence numbers skipped when a packet arrived ahead
+    uint32_t packetCountSeqLate;       // packets behind the highest sequence number seen (filled a gap late)
 } RTP_VIDEO_STATS, *PRTP_VIDEO_STATS;
 
 const RTP_VIDEO_STATS* LiGetRTPVideoStats(void);
@@ -915,6 +918,10 @@ const RTP_VIDEO_STATS* LiGetRTPVideoStats(void);
 // Called on each thread that moonlight-common-c starts, from that thread, with
 // its name ("VideoRecv", "VideoDec", "AudioRecv", ...). Optional for clients.
 void LiVitaThreadStarted(const char* name) __attribute__((weak));
+// Called on the input thread after each controller packet went out: when it
+// was queued by LiSendMultiControllerEvent() and when the send returned, both
+// on the clock of LiGetMicroseconds(). Optional for clients.
+void LiVitaInputSent(uint64_t queuedUs, uint64_t sentUs) __attribute__((weak));
 #endif
 
 // How long to hold the next frame's packets while the current frame is still

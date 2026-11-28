@@ -5,6 +5,7 @@
 #include "thread_policy.h"
 #include "config.h"
 #include "debug.h"
+#include "video/thread_stats.h"
 
 #include <psp2/kernel/cpu.h>
 #include <psp2/kernel/threadmgr.h>
@@ -55,6 +56,7 @@ void LiVitaThreadStarted(const char *name) {
   }
   if (core >= 0)
     thread_place(0, core);
+  thread_stats_register(thread_stats_slot_for_name(name), 0);   /* CPU time in the statistics */
   vita_debug_log("thread %s: core %d%s, priority %s\n", name, config.thread_pinning ? core : -1,
                  config.thread_pinning ? "" : " (any)", critical ? "64" : "default");
 }

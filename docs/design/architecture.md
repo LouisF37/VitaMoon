@@ -170,16 +170,17 @@ Moonlight, which keeps `ux0:data/moonlight`.
 |---|---|
 | `vitamoon.conf` | settings (`src/config.c`); unknown keys are ignored, out-of-range values reset |
 | `<PC name>/` | per PC: client certificate and key, unique ID, `device.ini` (addresses, MAC, paired) |
-| `stats/session-<date>.csv`, `.txt` | per stream: one line per second, settings and percentiles |
+| `stats/session-<date>.csv`, `.txt` | per stream: one line per second, settings and percentiles; the last 100 streams kept (`src/video/stats_prune.h`) |
+| `stats/session-<date>-presses.csv` | per stream with a press measured by the in-game delay meter: one line per press (`src/video/press_meter.c`) |
 | `stats/last_<app>.txt` | figures of the last session of each game, for the library (when it was last played, its order, its figures) |
 | `favorites.txt` | the library's favourites, one app id per line |
 | `boxart/<PC>/<app>.cover` | cover art, resized for the library (192 x 256 RGBA; its corners are made transparent when it is loaded, `src/gui/cover_shape.c`) |
-| `logs/vitamoon-<date>.log` | the log of each run, named after its start; the last 30 kept (`src/log.c`, `src/log_files.h`) |
+| `logs/vitamoon-<date>.log` | the log of each run, named after its start; the last 100 kept (`src/log.c`, `src/log_files.h`) |
 
 ## Log
 
 `src/log.c` writes one file per run, `logs/vitamoon-<YYYYMMDD-HHMMSS>.log` in the data folder (the
-start of the run, as the statistics files are stamped), and deletes the oldest beyond 30 runs
+start of the run, as the statistics files are stamped), and deletes the oldest beyond 100 runs (30 up to 1.6.0-beta.2)
 (`log_files.h`, which shares its choice with the statistics files' `stats_prune.h`). Up to
 1.0.0-beta.11 it wrote `vitamoon.log` and kept `vitamoon.1.log` .. `vitamoon.4.log`; those are moved
 into `logs/`, named after their last change, on the first start of 1.0.0. A line reads `14:03:27.512 I stream  started in 412 ms`: local

@@ -80,6 +80,14 @@ int main(void) {
   qm_blocks(&s, 0);
   qm_open(&s, COMBO);
   qm_input(&s, 0, CONFIRM, CANCEL);
+  for (int i = 0; i < 4; i++)
+    press(&s, SCE_CTRL_DOWN);
+  CHECK(s.selected == QM_MARK, "fifth row: the marker");
+  CHECK(press(&s, CONFIRM) == QM_ACT_MARK && !s.open, "the marker closes the menu");
+  CHECK(qm_blocks(&s, CONFIRM), "the button that set the marker does not reach the game");
+  qm_blocks(&s, 0);
+  qm_open(&s, COMBO);
+  qm_input(&s, 0, CONFIRM, CANCEL);
   press(&s, SCE_CTRL_UP);
   press(&s, SCE_CTRL_UP);
   CHECK(press(&s, CONFIRM) == QM_ACT_PAUSE && !s.open, "pause closes the menu");
