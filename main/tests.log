@@ -112,6 +112,32 @@ In function ‘snprintf’,
   ok    summary: nothing measured
 [press-to-picture test] 20 checks, 0 failed
 
+[press meter]
+  ok    every press of a still menu is measured
+  ok    the delay found is the simulated one, to the frame
+  ok    one press waiting each time: every sample unambiguous, in press order
+  ok    no answer without a press, none expired or refused
+  ok    nothing is a jump before the quiet window is full
+  ok    a jump with no press waiting is counted, not measured
+  ok    a frame already on its way is not an answer
+  ok    the press is measured by the next jump
+  ok    two presses could be the cause: the oldest, marked ambiguous
+  ok    a press with no answer within 1 s expires
+  ok    a press finding the queue full is refused and counted
+  ok    after lost frames the window starts again: no jump yet
+  ok    once the window is full again, the answer is measured
+  ok    a key frame is not an answer
+  ok    the next large frame is
+  ok    the reference is the second largest: one odd frame is ignored
+  ok    so the answer still stands out
+  ok    a press during a burst is counted and marked
+  ok    no jump inside a burst
+  ok    the burst ends after enough calm frames
+  ok    the press made during it is then measured
+  ok    points in order
+  ok    a picture decoded before its frame was complete is flagged
+[press meter] 23 checks, 0 failed
+
 [url, percentiles, reconnection and PC names]
   ok    space encoded
   ok    unreserved characters kept
@@ -145,11 +171,13 @@ In function ‘snprintf’,
   ok    path separators and drive colons refused
   ok    announced name: forbidden characters become '-'
   ok    announced name '..' replaced
-  ok    35 streams: the files of the 5 oldest are chosen (10 files)
+  ok    a presses file has the stamp of its stream
+  ok    the last 100 streams are kept
+  ok    105 streams: the files of the 5 oldest are chosen (10 files and 2 presses files)
   ok    only the 5 oldest streams are chosen
-  ok    per-game summaries and other files are never chosen
-  ok    fewer than 30 streams: nothing chosen
-[url, percentiles, reconnection and PC names] 35 checks, 0 failed
+  ok    per-game summaries, delay test results and other files are never chosen
+  ok    fewer than 100 streams: nothing chosen
+[url, percentiles, reconnection and PC names] 37 checks, 0 failed
 
 [config]
   ok    round trip: rear_touch
@@ -314,9 +342,12 @@ In function ‘snprintf’,
   ok    fourth row: the delay test
   ok    the delay test closes the menu
   ok    the button that started the test does not reach the game
+  ok    fifth row: the marker
+  ok    the marker closes the menu
+  ok    the button that set the marker does not reach the game
   ok    pause closes the menu
   ok    swapped buttons: Circle confirms Back to the game
-[quick menu] 28 checks, 0 failed
+[quick menu] 31 checks, 0 failed
 
 [log]
   ok    lines go in
@@ -349,9 +380,10 @@ In function ‘snprintf’,
   ok    a run's log is named after its start
   ok    its stamp is read back
   ok    other names are not logs of a run
-  ok    33 runs: the 4 oldest are deleted to keep 29 and make room for the new one
+  ok    the logs of the last 100 runs are kept
+  ok    103 runs: the 4 oldest are deleted to keep 99 and make room for the new one
   ok    nothing else in the folder is ever deleted
-[log] 32 checks, 0 failed
+[log] 33 checks, 0 failed
 
 [title font coverage]
   ok    an empty text needs nothing
