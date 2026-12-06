@@ -96,6 +96,14 @@ int main(void) {
       snprintf(names[files], sizeof(names[files]), "session-202611%02d-%06d-presses.csv", 1 + k / 10, k);
       list[files] = names[files]; files++;
     }
+    if (k % 7 == 0) {   /* a frame trace (Quick menu), and sometimes a second one */
+      snprintf(names[files], sizeof(names[files]), "session-202611%02d-%06d-trace.csv", 1 + k / 10, k);
+      list[files] = names[files]; files++;
+      if (k % 14 == 0) {
+        snprintf(names[files], sizeof(names[files]), "session-202611%02d-%06d-trace-2.csv", 1 + k / 10, k);
+        list[files] = names[files]; files++;
+      }
+    }
   }
   snprintf(names[files], sizeof(names[files]), "last_1005.txt"); list[files] = names[files]; files++;
   snprintf(names[files], sizeof(names[files]), "session-notes.txt"); list[files] = names[files]; files++;
@@ -103,9 +111,14 @@ int main(void) {
   snprintf(names[files], sizeof(names[files]), "session-20261101-000000-notes.csv"); list[files] = names[files]; files++;
   snprintf(names[files], sizeof(names[files]), "latency-20261101-000000.txt"); list[files] = names[files]; files++;
   CHECK(stats_session_stamp("session-20261101-000003-presses.csv") != NULL, "a presses file has the stamp of its stream");
+  CHECK(stats_session_stamp("session-20261101-000003-trace.csv") != NULL, "a frame trace has the stamp of its stream");
+  CHECK(stats_session_stamp("session-20261101-000003-trace-2.csv") != NULL, "so has a second trace of the same stream");
+  CHECK(stats_session_stamp("session-20261101-000003-trace-1.csv") == NULL, "a trace numbered 1 is not one of them");
+  CHECK(stats_session_stamp("session-20261101-000003-trace-x.csv") == NULL, "nor one with a letter");
+  CHECK(stats_session_stamp("session-20261101-000003-tracer.csv") == NULL, "nor another name of the same length");
   int marked = stats_prune_choose(list, files, STATS_KEEP_SESSIONS, del);
   CHECK(STATS_KEEP_SESSIONS == 100, "the last 100 streams are kept");
-  CHECK(marked == 12, "105 streams: the files of the 5 oldest are chosen (10 files and 2 presses files)");
+  CHECK(marked == 14, "105 streams: the files of the 5 oldest are chosen (10 files, 2 presses files, 2 traces)");
   bool oldest_only = true, others_kept = true;
   for (int i = 0; i < files; i++) {
     const char *stamp = stats_session_stamp(list[i]);

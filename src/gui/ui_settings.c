@@ -496,8 +496,8 @@ enum {
   S_CONTROLLER_TYPE, S_INPUT_SYNC, S_SWAP_SHOULDER, S_MAPPING, S_PS_CAPTURE, S_DOUBLE_TAP_SPRINT, S_SPRINT_TIME,
   S_MOTION, S_MOTION_X, S_MOTION_Y, S_KEYBOARD_LAYOUT,
   S_TOUCH_MODE, S_TAP_TIME, S_MOUSE_ACCEL, S_SPECIAL_KEYS, S_SPECIAL_KEYS_SETUP, S_REAR_TOUCH, S_DEADZONE,
-  S_REMOTE, S_RFI, S_SOPS, S_FRAME_PACER, S_VBLANK, S_PINNING, S_KEEPALIVE, S_MSAA,
-  S_T_DELAY, S_T_REFS, S_T_SKIP_LATE, S_T_IMMEDIATE, S_T_AUDIO_5MS
+  S_REMOTE, S_RFI, S_SOPS, S_PINNING, S_KEEPALIVE, S_MSAA,
+  S_T_SKIP_LATE, S_T_IMMEDIATE, S_T_CATCHUP_RETRY, S_T_QUEUE_60
 };
 
 typedef struct {
@@ -549,7 +549,7 @@ static const setting_row k_rows[] = {
 
   /* Performance */
   {S_PROFILE, CAT_PERFORMANCE, ROW_CHOICE, N_("Profile"),
-   N_("Sets the options below at once. Smooth is the default; Original is the app as it was before.")},
+   N_("Sets the options below at once. Smooth is the default.")},
   {S_DISPLAY_MODE, CAT_PERFORMANCE, ROW_CHOICE, N_("Display"),
    N_("Smooth: one frame per refresh. Paced: frames at the PC's pace, a little later. Low latency: newest at once.")},
   {S_LL_AUDIO, CAT_PERFORMANCE, ROW_TOGGLE, N_("Low-latency sound"),
@@ -614,10 +614,6 @@ static const setting_row k_rows[] = {
    N_("Recovers from lost frames without a key frame. NVIDIA hosts only: leave off otherwise.")},
   {S_SOPS, CAT_ADVANCED, ROW_TOGGLE, N_("Let the PC adapt its screen"),
    N_("Sunshine can switch the PC screen to the stream's resolution (Display device options).")},
-  {S_FRAME_PACER, CAT_ADVANCED, ROW_TOGGLE, N_("Frame pacer"),
-   N_("Original frame pacing. Only used by the Direct display.")},
-  {S_VBLANK, CAT_ADVANCED, ROW_TOGGLE, N_("Wait for the screen refresh"),
-   N_("Direct display only: less tearing, a little more delay.")},
   {S_PINNING, CAT_ADVANCED, ROW_TOGGLE, N_("Spread work over the cores"),
    N_("Network, decoding and display each on their own core. Off: the system places them.")},
   {S_KEEPALIVE, CAT_ADVANCED, ROW_TOGGLE, N_("Keep the link to the PC open"),
@@ -626,16 +622,14 @@ static const setting_row k_rows[] = {
    N_("4x anti-aliasing of the menus and the stream. Restart VitaMoon to apply a change.")},
 
   /* Tests (beta) */
-  {S_T_DELAY, CAT_TESTS, ROW_CHOICE, N_("Decoder delay mode"),
-   N_("Asks the Vita's video decoder to give frames back sooner. Once used, Off takes effect after a restart of VitaMoon.")},
-  {S_T_REFS, CAT_TESTS, ROW_CHOICE, N_("Decoder reference frames"),
-   N_("Pictures the decoder keeps to rebuild the next ones. The PC uses one; VitaMoon 1.0 asks for 4.")},
   {S_T_SKIP_LATE, CAT_TESTS, ROW_TOGGLE, N_("Skip late frames"),
    N_("After a Wi-Fi freeze, frames over 100 ms late are not shown: the picture jumps to the present.")},
   {S_T_IMMEDIATE, CAT_TESTS, ROW_TOGGLE, N_("Show frames at once"),
    N_("No wait for the screen refresh: up to 16 ms sooner, 8 on average. A frame can show cut in two.")},
-  {S_T_AUDIO_5MS, CAT_TESTS, ROW_TOGGLE, N_("5 ms sound packets"),
-   N_("The PC sends sound every 5 ms instead of 10: less sound delay, twice as many packets on the Wi-Fi.")},
+  {S_T_CATCHUP_RETRY, CAT_TESTS, ROW_TOGGLE, N_("Stronger catch-up"),
+   N_("Decoder catch-up tries on every frame and again a few ms later. Needs Decoder catch-up on.")},
+  {S_T_QUEUE_60, CAT_TESTS, ROW_TOGGLE, N_("Longer frame queue"),
+   N_("60 complete frames wait for the decoder instead of 15: after a Wi-Fi freeze, none are thrown away.")},
 };
 #define ROW_COUNT ((int)(sizeof(k_rows) / sizeof(k_rows[0])))
 
@@ -656,10 +650,11 @@ static const char *row_help(const setting_row *row) {
 
 static const char *k_controller_names[] = {"Xbox", "PlayStation"};
 
-/* By DISPLAY_MODE_* value; offered in the order of k_display_order */
-static const char *k_display_names[] = {N_("Direct (original)"), N_("Low latency"), N_("Smooth"), N_("Paced")};
-static const int k_display_order[] = {DISPLAY_MODE_SMOOTH, DISPLAY_MODE_PACED, DISPLAY_MODE_LOW_LATENCY,
-                                      DISPLAY_MODE_DIRECT};
+/* By DISPLAY_MODE_* value; offered in the order of k_display_order. The
+ * Direct display is no longer offered (config.h); a saved one becomes Low
+ * latency when the settings are read. */
+static const char *k_display_names[] = {N_("Low latency"), N_("Low latency"), N_("Smooth"), N_("Paced")};
+static const int k_display_order[] = {DISPLAY_MODE_SMOOTH, DISPLAY_MODE_PACED, DISPLAY_MODE_LOW_LATENCY};
 static const int k_packet_values[] = {1024, 1200, 1392};
 static const int k_reorder_values[] = {0, 10, 20, 30};
 /* 0 is the original behaviour: the screen works like a laptop trackpad */
@@ -667,9 +662,6 @@ static const char *k_touch_names[] = {N_("Trackpad"), N_("PS touch pad"), N_("Di
 /* Moving sky, by config.sky_speed (orbit.h gives each its time for one turn). */
 static const char *k_sky_speed_names[SKY_SPEED_COUNT] = {N_("Off"), N_("Very slow"), N_("Slow"), N_("Medium"), N_("Fast")};
 _Static_assert(SKY_SPEED_COUNT == ORBIT_SPEEDS, "one time for one turn per speed of the moving sky");
-/* Tests (beta): by config.test_decoder_delay; reference frames offered. */
-static const char *k_delay_names[TEST_DELAY_COUNT] = {N_("Off"), N_("Low"), N_("Mode 1"), N_("Mode 2"), N_("High")};
-static const int k_refs_values[] = {4, 2, 1};
 static const char *k_keyboard_names[] = {N_("English (US)"), N_("Spanish (Spain)"), N_("Spanish (Latin America)"),
                                           N_("Text, any PC layout")};
 
@@ -678,35 +670,34 @@ static const int k_fps_values[] = {24, 30, 40, 50, 60};
 static const int k_bitrate_values[] = {0, 2000, 3000, 4000, 5000, 6000, 8000, 10000, 12000, 15000, 20000};
 static const int k_sprint_values[] = {150, 200, 250, 300, 400, 500};
 
-/* Profiles set the display, sound, decoder catch-up, colour decoding, wait for
- * late packets and core placement at once. Original turns all of them back to
- * the app's original behaviour. */
-enum { PROFILE_SMOOTH, PROFILE_PACED, PROFILE_LATENCY, PROFILE_ORIGINAL, PROFILE_CUSTOM };
-#define PROFILE_PRESETS 4
-static const char *k_profile_names[] = {N_("Smooth"), N_("Paced"), N_("Lowest latency"), N_("Original"), N_("Custom")};
-static const int k_profile_display[] = {DISPLAY_MODE_SMOOTH, DISPLAY_MODE_PACED, DISPLAY_MODE_LOW_LATENCY,
-                                        DISPLAY_MODE_DIRECT};
+/* Profiles set the display and turn on the sound, decoder catch-up, colour
+ * decoding, wait for late packets and core placement at once. The Original
+ * profile (Direct display, all of them off) was removed in 1.6.0-beta.4: in
+ * the 1.6.0 tests it did a little worse than Lowest latency (the decoder kept
+ * one picture more, more frames lost). */
+enum { PROFILE_SMOOTH, PROFILE_PACED, PROFILE_LATENCY, PROFILE_CUSTOM };
+#define PROFILE_PRESETS 3
+static const char *k_profile_names[] = {N_("Smooth"), N_("Paced"), N_("Lowest latency"), N_("Custom")};
+static const int k_profile_display[] = {DISPLAY_MODE_SMOOTH, DISPLAY_MODE_PACED, DISPLAY_MODE_LOW_LATENCY};
 #define REORDER_DEFAULT_MS 20
 
 static int current_profile(void) {
   for (int p = 0; p < PROFILE_PRESETS; p++) {
-    bool on = p != PROFILE_ORIGINAL;
-    if (config.display_mode == k_profile_display[p] && config.low_latency_audio == on &&
-        config.decoder_catchup == on && config.decode_yuv == on && config.thread_pinning == on &&
-        config.video_reorder_wait_ms == (on ? REORDER_DEFAULT_MS : 0))
+    if (config.display_mode == k_profile_display[p] && config.low_latency_audio &&
+        config.decoder_catchup && config.decode_yuv && config.thread_pinning &&
+        config.video_reorder_wait_ms == REORDER_DEFAULT_MS)
       return p;
   }
   return PROFILE_CUSTOM;
 }
 
 static void apply_profile(int profile) {
-  bool on = profile != PROFILE_ORIGINAL;
   config.display_mode = k_profile_display[profile];
-  config.low_latency_audio = on;
-  config.decoder_catchup = on;
-  config.decode_yuv = on;
-  config.thread_pinning = on;
-  config.video_reorder_wait_ms = on ? REORDER_DEFAULT_MS : 0;
+  config.low_latency_audio = true;
+  config.decoder_catchup = true;
+  config.decode_yuv = true;
+  config.thread_pinning = true;
+  config.video_reorder_wait_ms = REORDER_DEFAULT_MS;
 }
 
 /* Resolutions the hardware decoder accepts, probed once: one start and stop of
@@ -809,12 +800,11 @@ static bool row_enabled(int id) {
     case S_TAP_TIME: return config.touchscreen_mode == 0;
     case S_SKY_DIRECTION: return config.sky_speed != SKY_STILL;
     case S_SPECIAL_KEYS_SETUP: return config.enable_front_touchzones;
-    case S_FRAME_PACER:
-    case S_VBLANK: return config.display_mode == DISPLAY_MODE_DIRECT;
     case S_DEADZONE: return config.rear_touch;
     /* Tests (beta): read when a stream starts; changed during a pause, the
      * stream is offered a restart when it resumes (ui_connect.c). */
     case S_T_IMMEDIATE: return config.display_mode == DISPLAY_MODE_LOW_LATENCY;
+    case S_T_CATCHUP_RETRY: return config.decoder_catchup;
     default: return true;
   }
 }
@@ -843,8 +833,6 @@ static bool row_is_on(int id) {
     case S_REMOTE: return config.stream.streamingRemotely != 0;
     case S_RFI: return config.enable_ref_frame_invalidation;
     case S_SOPS: return config.sops;
-    case S_FRAME_PACER: return config.enable_frame_pacer;
-    case S_VBLANK: return config.enable_vita_vblank_wait;
     case S_KEEPALIVE: return config.http_keepalive;
     case S_MSAA: return config.ui_msaa;
     case S_YUV: return config.decode_yuv;
@@ -853,7 +841,8 @@ static bool row_is_on(int id) {
     case S_REAR_TOUCH: return config.rear_touch;
     case S_T_SKIP_LATE: return config.test_skip_late;
     case S_T_IMMEDIATE: return config.test_immediate_flip;
-    case S_T_AUDIO_5MS: return config.test_audio_5ms;
+    case S_T_CATCHUP_RETRY: return config.test_catchup_retry;
+    case S_T_QUEUE_60: return config.test_queue_60;
     default: return false;
   }
 }
@@ -890,7 +879,8 @@ static void row_value(int id, char *out, size_t n) {
       break;
     case S_DISPLAY_MODE:
       snprintf(out, n, "%s", tr(k_display_names[config.display_mode >= DISPLAY_MODE_DIRECT &&
-                                                  config.display_mode <= DISPLAY_MODE_PACED ? config.display_mode : 0]));
+                                                  config.display_mode <= DISPLAY_MODE_PACED ? config.display_mode
+                                                                                            : DISPLAY_MODE_LOW_LATENCY]));
       break;
     case S_REORDER:
       if (config.video_reorder_wait_ms <= 0)
@@ -934,20 +924,6 @@ static void row_value(int id, char *out, size_t n) {
       break;
     case S_SKY_DIRECTION:
       snprintf(out, n, "%s", config.sky_anticlockwise ? tr("Anticlockwise") : tr("Clockwise"));
-      break;
-    case S_T_DELAY: {
-      int mode = config.test_decoder_delay >= 0 && config.test_decoder_delay < TEST_DELAY_COUNT ? config.test_decoder_delay : 0;
-      if (mode == TEST_DELAY_OFF && vitavideo_decoder_delay_used())
-        snprintf(out, n, "%s", tr("Off (after a restart)"));
-      else
-        snprintf(out, n, "%s", tr(k_delay_names[mode]));
-      break;
-    }
-    case S_T_REFS:
-      if (config.test_decoder_refs == TEST_REFS_DEFAULT)
-        snprintf(out, n, tr("%d (VitaMoon 1.0)"), config.test_decoder_refs);
-      else
-        snprintf(out, n, "%d", config.test_decoder_refs);
       break;
   }
 }
@@ -996,8 +972,6 @@ static bool row_change(int id, int dir) {
     case S_REMOTE: config.stream.streamingRemotely = config.stream.streamingRemotely ? 0 : 1; return true;
     case S_RFI: config.enable_ref_frame_invalidation = !config.enable_ref_frame_invalidation; return true;
     case S_SOPS: config.sops = !config.sops; return true;
-    case S_FRAME_PACER: config.enable_frame_pacer = !config.enable_frame_pacer; return true;
-    case S_VBLANK: config.enable_vita_vblank_wait = !config.enable_vita_vblank_wait; return true;
     case S_KEEPALIVE: config.http_keepalive = !config.http_keepalive; return true;
     case S_MSAA: config.ui_msaa = !config.ui_msaa; return true;
     case S_YUV: config.decode_yuv = !config.decode_yuv; return true;
@@ -1006,7 +980,8 @@ static bool row_change(int id, int dir) {
     case S_REAR_TOUCH: config.rear_touch = !config.rear_touch; return true;
     case S_T_SKIP_LATE: config.test_skip_late = !config.test_skip_late; return true;
     case S_T_IMMEDIATE: config.test_immediate_flip = !config.test_immediate_flip; return true;
-    case S_T_AUDIO_5MS: config.test_audio_5ms = !config.test_audio_5ms; return true;
+    case S_T_CATCHUP_RETRY: config.test_catchup_retry = !config.test_catchup_retry; return true;
+    case S_T_QUEUE_60: config.test_queue_60 = !config.test_queue_60; return true;
     case S_SWAP_SHOULDER:
       config.swap_shoulder_buttons = !config.swap_shoulder_buttons;
       // Mutually exclusive: the swap turns the mapping file off
@@ -1090,14 +1065,14 @@ static bool row_change(int id, int dir) {
       int profile = current_profile();
       // Custom is not a stop of its own: leaving it goes to the nearest preset
       if (profile == PROFILE_CUSTOM)
-        profile = step > 0 ? PROFILE_SMOOTH : PROFILE_ORIGINAL;
+        profile = step > 0 ? PROFILE_SMOOTH : PROFILE_PRESETS - 1;
       else
         profile = (profile + PROFILE_PRESETS + step) % PROFILE_PRESETS;
       apply_profile(profile);
       return true;
     }
     case S_DISPLAY_MODE: {
-      // offered from the default (Smooth) down to the original (Direct)
+      // offered from the default (Smooth) to the lowest latency
       const int count = sizeof(k_display_order) / sizeof(int);
       int pos = 0;
       while (pos < count && k_display_order[pos] != config.display_mode)
@@ -1187,18 +1162,6 @@ static bool row_change(int id, int dir) {
       config.tap_time_ms = value;
       return true;
     }
-    case S_T_DELAY:
-      config.test_decoder_delay = (config.test_decoder_delay + TEST_DELAY_COUNT + step) % TEST_DELAY_COUNT;
-      return true;
-    case S_T_REFS: {
-      const int count = sizeof(k_refs_values) / sizeof(int);
-      int pos = 0;
-      while (pos < count && k_refs_values[pos] != config.test_decoder_refs)
-        pos++;
-      pos = pos >= count ? 0 : (pos + count + step) % count;
-      config.test_decoder_refs = k_refs_values[pos];
-      return true;
-    }
     case S_MOUSE_ACCEL: {
       int value = config.mouse_acceleration + step * 15;
       if (value < 0) value = 0;
@@ -1237,10 +1200,9 @@ static const char *row_blocked_reason(int id) {
     case S_TAP_TIME: return tr("Only used when the front touch screen is a trackpad.");
     case S_SPECIAL_KEYS_SETUP: return tr("Turn on Corner shortcuts first.");
     case S_SKY_DIRECTION: return tr("Turn on Moving sky first.");
-    case S_FRAME_PACER:
-    case S_VBLANK: return tr("Only used by the Direct display.");
     case S_DEADZONE: return tr("Turn on Rear touch pad first.");
     case S_T_IMMEDIATE: return tr("Only used by the Low latency display (Performance > Display).");
+    case S_T_CATCHUP_RETRY: return tr("Turn on Decoder catch-up first (Performance).");
     default: return "";
   }
 }
@@ -1599,9 +1561,8 @@ void ui_settings_value(int which, char *out, size_t n) {
 }
 
 int ui_settings_tests_on(const char *names[], int max) {
-  static const int k_tests[] = {S_T_DELAY, S_T_REFS, S_T_SKIP_LATE, S_T_IMMEDIATE, S_T_AUDIO_5MS};
-  bool on[] = {config.test_decoder_delay != TEST_DELAY_OFF, config.test_decoder_refs != TEST_REFS_DEFAULT,
-               config.test_skip_late, config.test_immediate_flip, config.test_audio_5ms};
+  static const int k_tests[] = {S_T_SKIP_LATE, S_T_IMMEDIATE, S_T_CATCHUP_RETRY, S_T_QUEUE_60};
+  bool on[] = {config.test_skip_late, config.test_immediate_flip, config.test_catchup_retry, config.test_queue_60};
   int count = 0;
   for (int t = 0; t < (int)(sizeof(k_tests) / sizeof(k_tests[0])); t++) {
     if (!on[t])
@@ -1622,10 +1583,6 @@ int ui_settings_advanced_changed(void) {
   n += (config.stream.streamingRemotely != 0) != (d.stream.streamingRemotely != 0);
   n += config.enable_ref_frame_invalidation != d.enable_ref_frame_invalidation;
   n += config.sops != d.sops;
-  if (row_enabled(S_FRAME_PACER))
-    n += config.enable_frame_pacer != d.enable_frame_pacer;
-  if (row_enabled(S_VBLANK))
-    n += config.enable_vita_vblank_wait != d.enable_vita_vblank_wait;
   n += config.http_keepalive != d.http_keepalive;
   n += config.ui_msaa != d.ui_msaa;
   n += config.thread_pinning != d.thread_pinning;

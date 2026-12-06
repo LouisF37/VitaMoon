@@ -5,7 +5,7 @@ From the PC's packets to the Vita's screen and speakers. The source files are na
 ## Network: moonlight-common-c and its patches
 
 `third_party/moonlight-common-c` is a copy of the upstream library (commit e2722dc, October 2026) with
-four patches, listed in [third_party/patches/README.md](../../third_party/patches/README.md):
+five patches, listed in [third_party/patches/README.md](../../third_party/patches/README.md):
 
 1. **Reorder window** (juanjsebgarcia): on Wi-Fi about 10 % of video packets arrive out of order on a
    Vita. Upstream gives a frame up as soon as a packet of the next frame arrives; the patch holds the
@@ -20,6 +20,9 @@ four patches, listed in [third_party/patches/README.md](../../third_party/patche
 4. **Measurements** (1.6.0-beta.3): every video packet received, holes in the RTP sequence and the
    packets that filled one late, and a hook after each controller packet went out
    (`LiVitaInputSent()`, the time from VitaMoon's hand-off to the network).
+5. **Frame queue** (1.6.0-beta.4): `LiVitaDecodeQueueSize()` sets how many complete frames may wait
+   for the decoder (15 upstream, 60 with *Tests (beta) > Longer frame queue*): after a Wi-Fi freeze,
+   an overflow throws every queued frame away and waits for a key frame.
 
 The FEC is [nanors](https://github.com/sleepybishop/nanors), whose ARM NEON path the Vita toolchain
 selects. The upstream update also stops reporting losses speculatively when reference frame
@@ -54,7 +57,7 @@ blank (vita2d's `NEXTFRAME`), so no mode tears.
 | Smooth (default) | `vid_display` | the oldest waiting, one per refresh; a lasting backlog is trimmed | just in time: the thread sleeps after each blank until only the drawing budget is left |
 | Paced | `vid_display` | the newest frame that is due | at the PC's capture cadence, plus a margin (below) |
 | Lowest latency | `vid_display` | the newest, at once (older ones dropped) | as soon as it is decoded, at most two draws per refresh |
-| Direct (*Original*) | `VideoDec` | each one, drawn after decoding | immediately; the original frame pacer may drop some |
+| Direct (no longer offered since 1.6.0-beta.4; used only if the display thread cannot start) | `VideoDec` | each one, drawn after decoding | immediately; the original frame pacer may drop some |
 
 **Just-in-time drawing** (*Smooth*, *Paced*): vita2d waits for the next refresh to show a flip, a
 median 6.5 ms measured by juanjsebgarcia, during which a newer frame may arrive and the one drawn is
@@ -150,3 +153,23 @@ the percentiles of the unambiguous ones. It needs a still screen: anything else 
 picture a lot at once (an animation, a repair after losses) can be taken for an answer, which the
 counts of answers with no press waiting reveal. The press-to-picture test of the quick menu
 (`latency_test.c`) is the one to use with the test page; the meter ignores its presses.
+
+Added in 1.6.0-beta.4:
+
+- **Frames on screen, every display**: refreshes that showed a new frame (`new_vis`), those that did
+  not (`no_new`), and flips never seen (`superseded`: two flips queued before one vertical blank, the
+  Low latency display's case, where the screen shows only the second); the time from a flip to the
+  refresh that shows it (`slack_p10_us`, `slack_p50_us`). The 1.6.0 tests had to work these out by
+  hand from the intervals between flips.
+- **Stalls**: no frame for 100 ms or more writes a `stall` log line when the next one arrives (how
+  long, frames lost, frames waiting behind it, ping) and the CSV column `stall_ms`.
+- **Wi-Fi in dBm** (`SCE_NETCTL_INFO_GET_RSSI_DBM`), written as the system gives it, next to the
+  percentage.
+- **Each press** also gets the ping and the answering frame's capture + encode time, and from them
+  what the PC took to react (`pc_react_us` = first packet - press sent - ping - capture and
+  encoding). An answer must start within 0.4 s (1 s before: later jumps were other movements), and
+  the totals keep only the reliable presses: in order, unambiguous, made on a still screen.
+- **Frame trace** (Quick menu > *Trace every frame for 5 min*, `frame_trace.c`,
+  `frame_trace_logic.h`): one line per frame in `session-<date>-trace.csv` with every step from the
+  PC's capture to the refresh that shows it. The decode and display threads fill a ring of 512
+  records; the statistics thread writes each one 3 s later.

@@ -922,6 +922,10 @@ void LiVitaThreadStarted(const char* name) __attribute__((weak));
 // was queued by LiSendMultiControllerEvent() and when the send returned, both
 // on the clock of LiGetMicroseconds(). Optional for clients.
 void LiVitaInputSent(uint64_t queuedUs, uint64_t sentUs) __attribute__((weak));
+// Called when a stream starts: how many complete video frames may wait for
+// the decoder (moonlight-common-c keeps 15; 0 or less keeps that). Optional
+// for clients.
+int LiVitaDecodeQueueSize(void) __attribute__((weak));
 #endif
 
 // How long to hold the next frame's packets while the current frame is still

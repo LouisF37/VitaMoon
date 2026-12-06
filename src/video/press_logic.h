@@ -19,7 +19,11 @@
  *
  * Rules, in the order they apply to each frame:
  *  - Presses wait in a queue of PRESS_QUEUE; one that finds it full is refused
- *    (counted). A press gets no answer after PRESS_EXPIRY_US.
+ *    (counted). A press gets no answer after PRESS_EXPIRY_US: 0.4 s since
+ *    1.6.0-beta.4 (1 s before). In the beta.3 sessions the answers matched
+ *    more than 0.5 s after a press were other movements on screen, while the
+ *    right ones reached their first packet 65 to 119 ms after the press at
+ *    home and about 95 ms over the Internet.
  *  - The quiet reference is the second largest of the last PRESS_QUIET_WINDOW
  *    calm frames (second largest, so that one odd frame cannot hide an answer).
  *  - A frame number that does not follow the previous one (frames lost, a new
@@ -44,7 +48,7 @@
 #include <string.h>
 
 #define PRESS_QUEUE 4
-#define PRESS_EXPIRY_US 1000000u
+#define PRESS_EXPIRY_US 400000u
 #define PRESS_MIN_ANSWER_US 8000u
 #define PRESS_QUIET_WINDOW 8
 #define PRESS_JUMP_RATIO 3u
@@ -70,6 +74,8 @@ typedef struct {
   uint64_t assembled_us;   /* the whole frame, handed to the decoder */
   uint64_t decoded_us;     /* a picture of that frame or a later one left the decoder */
   uint64_t shown_us;       /* such a picture is on screen */
+  uint32_t host_us;        /* the jump frame's capture + encode time on the PC (0: not reported) */
+  uint32_t rtt_ms;         /* the estimated ping when the jump frame arrived (0: unknown) */
 } press_sample;
 
 typedef struct {
@@ -203,6 +209,25 @@ static inline bool press_det_on_frame(press_det *d, int frame, uint32_t bytes, b
 static inline bool press_sample_ordered(const press_sample *s) {
   return s->press.read_us <= s->first_us && s->first_us <= s->assembled_us &&
          s->assembled_us <= s->decoded_us && s->decoded_us <= s->shown_us;
+}
+
+/* A sample the totals rely on: in order, one press only could be the cause,
+ * and that press was not made while the screen was still moving (its answer
+ * could only be seen once the movement ended). */
+static inline bool press_sample_reliable(const press_sample *s) {
+  return press_sample_ordered(s) && s->waiting == 1 && !s->press.inburst;
+}
+
+/* What the PC took to react: from the press leaving the Vita to the first
+ * packet of its answer, minus the network both ways (the ping) and the
+ * capture and encoding of that frame. The game's own delay and the wait for
+ * the next capture are what remains. Can be slightly negative: the ping is an
+ * average. INT32_MIN when the ping is not known. */
+static inline int32_t press_sample_pc_react_us(const press_sample *s) {
+  if (s->rtt_ms == 0)
+    return INT32_MIN;
+  int64_t v = (int64_t)s->first_us - (int64_t)s->press.sent_us - (int64_t)s->rtt_ms * 1000 - (int64_t)s->host_us;
+  return v < INT32_MIN + 1 ? INT32_MIN + 1 : v > INT32_MAX ? INT32_MAX : (int32_t)v;
 }
 
 #endif

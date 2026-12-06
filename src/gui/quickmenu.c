@@ -15,6 +15,7 @@
 #include "../keyboardsystem.h"
 #include "../video/latency_test.h"
 #include "../video/stream_stats.h"
+#include "../video/frame_trace.h"
 
 #include <Limelight.h>
 #include <psp2/power.h>
@@ -39,8 +40,9 @@ static volatile bool config_changed = false;
 #define QM_Y      80
 #define QM_W      480
 #define QM_HEAD   76
-#define QM_ROW_H  44
-#define QM_H      (QM_HEAD + 10 + QM_COUNT * QM_ROW_H + 64)
+#define QM_ROW_H  40
+#define QM_FOOT   54
+#define QM_H      (QM_HEAD + 10 + QM_COUNT * QM_ROW_H + QM_FOOT)
 #define QM_NAME_W (QM_W - 48)
 
 /* The names in the header, already cut to QM_NAME_W (quickmenu_set_context). */
@@ -64,6 +66,10 @@ void quickmenu_set_context(const char *host, const char *game) {
   theme_prepare_text(TS_BODY, tr("Measure the delay (test page)"));
   theme_prepare_text(TS_BODY, tr("Stop the delay test"));
   theme_prepare_text(TS_BODY, tr("Mark this moment (statistics)"));
+  theme_prepare_text(TS_BODY, tr("Trace every frame for 5 min"));
+  char trace_sample[128];
+  snprintf(trace_sample, sizeof(trace_sample), "%s 0123456789", tr("Stop the frame trace (%d:%02d left)"));
+  theme_prepare_text(TS_BODY, trace_sample);
   latency_test_prepare_text();
 }
 
@@ -134,6 +140,9 @@ bool quickmenu_handle_input(uint32_t buttons) {
       case QM_ACT_MARK:
         stream_stats_mark(opened_us);
         break;
+      case QM_ACT_TRACE:
+        frame_trace_toggle();
+        break;
       case QM_ACT_PAUSE:
         LOGI("menu", "quick menu: pause");
         connection_minimize();
@@ -185,6 +194,7 @@ void quickmenu_draw(void) {
   theme_text_fit(x + 24, y + 60, TH_TEXT3, TS_SMALL, info, QM_NAME_W);
   theme_rect(x + 24, y + QM_HEAD, w - 48, 1, TH_DIVIDER);
 
+  char trace_label[96];
   for (int i = 0; i < QM_COUNT; i++) {
     float ry = y + QM_HEAD + 10 + i * QM_ROW_H;
     float cy = ry + (QM_ROW_H - 4) / 2.0f;
@@ -201,6 +211,16 @@ void quickmenu_draw(void) {
         label = latency_test_running() ? tr("Stop the delay test") : tr("Measure the delay (test page)");
         break;
       case QM_MARK: label = tr("Mark this moment (statistics)"); break;
+      case QM_TRACE:
+        if (frame_trace_active()) {
+          uint32_t left = frame_trace_seconds_left();
+          snprintf(trace_label, sizeof(trace_label), tr("Stop the frame trace (%d:%02d left)"), (int)(left / 60),
+                   (int)(left % 60));
+          label = trace_label;
+        } else {
+          label = tr("Trace every frame for 5 min");
+        }
+        break;
       case QM_PAUSE: label = tr("Pause: library and settings"); shortcut = "START + L + R"; break;
       case QM_QUIT:
         label = confirm_quit ? tr("Quit the game? Press again.") : tr("Quit game");

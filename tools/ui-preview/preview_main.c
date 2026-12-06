@@ -117,6 +117,10 @@ static bool fake_latency_running = false;
 bool latency_test_running(void) { return fake_latency_running; }
 void latency_test_toggle(void) { fake_latency_running = !fake_latency_running; }
 void latency_test_prepare_text(void) {}
+static bool fake_trace_running = false;
+void frame_trace_toggle(void) { fake_trace_running = !fake_trace_running; }
+bool frame_trace_active(void) { return fake_trace_running; }
+uint32_t frame_trace_seconds_left(void) { return 4 * 60 + 12; }
 bool send_wol_packet(const char *mac, const char *ip_broadcast, int port) { return true; }
 int sceKernelGetModelForCDialog(void) { return 0; }
 int sceIoMkdir(const char *dir, int mode) { return 0; }
@@ -657,20 +661,27 @@ static void scenario_settings_change(void) {
   preview_press(SCE_CTRL_RIGHT);
   preview_snap("settings_profile_latency");
   preview_press(SCE_CTRL_RIGHT);
-  preview_snap("settings_profile_original");
+  preview_snap("settings_profile_wraps_to_smooth");   /* three profiles since 1.6.0-beta.4 */
+  preview_press(SCE_CTRL_LEFT);
   preview_press(SCE_CTRL_DOWN); preview_press(SCE_CTRL_DOWN);
   preview_press(SCE_CTRL_CROSS);
   preview_snap("settings_profile_custom");
   preview_press(SCE_CTRL_RTRIGGER); preview_press(SCE_CTRL_RTRIGGER); preview_press(SCE_CTRL_RTRIGGER);
   preview_press(SCE_CTRL_RIGHT);
   preview_press(SCE_CTRL_DOWN); preview_press(SCE_CTRL_DOWN); preview_press(SCE_CTRL_DOWN);
-  preview_snap("settings_advanced_direct_rows");
+  preview_snap("settings_advanced_rows");
+  /* Tests (beta): the stronger catch-up's row */
+  preview_press(SCE_CTRL_CIRCLE);
+  preview_press(SCE_CTRL_RTRIGGER);
+  preview_press(SCE_CTRL_RIGHT);
+  preview_press(SCE_CTRL_DOWN); preview_press(SCE_CTRL_DOWN);
+  preview_snap("settings_tests_rows");
   /* General: change the theme twice. The setting is applied in the middle of a
    * frame that has already drawn the old background (it froze beta.5 on a
    * Vita); fake_vita2d.c breaks the preview if that background is freed too
    * early. */
   preview_press(SCE_CTRL_CIRCLE);
-  for (int i = 0; i < 5; i++) preview_press(SCE_CTRL_LTRIGGER);
+  for (int i = 0; i < 6; i++) preview_press(SCE_CTRL_LTRIGGER);
   preview_press(SCE_CTRL_RIGHT);
   preview_press(SCE_CTRL_DOWN); preview_press(SCE_CTRL_DOWN);   /* Connection, Language, Theme */
   preview_press(SCE_CTRL_RIGHT);
@@ -811,28 +822,34 @@ static void scenario_reconnect(void) {
 }
 
 /* In-game quick menu over a picture standing in for the game (the LiveArea
- * background): opened, statistics turned on, then the question of Quit. */
+ * background): opened, statistics turned on, the question of Quit, the delay
+ * test's row, then the frame trace's row while a trace runs. */
 static void scenario_quickmenu(void) {
   preview_snap("quickmenu_1_open");
   preview_snap("quickmenu_2_stats");
   preview_snap("quickmenu_3_quit");
   preview_snap("quickmenu_4_delay_test");
+  preview_snap("quickmenu_5_trace");
   preview_wait(1);
 
   vita2d_texture *game = vita2d_load_PNG_file(ASSET_PREFIX "../sce_sys/livearea/contents/bg.png");
   const unsigned combo = SCE_CTRL_SELECT | SCE_CTRL_L1 | SCE_CTRL_R1;
-  static const unsigned script[4][8] = {
+  static const unsigned script[5][8] = {
     {combo, 0},
     {SCE_CTRL_DOWN, 0, SCE_CTRL_CROSS, 0},
     {SCE_CTRL_UP, 0, SCE_CTRL_UP, 0, SCE_CTRL_CROSS, 0},
     {SCE_CTRL_DOWN, 0, SCE_CTRL_DOWN, 0, SCE_CTRL_DOWN, 0, SCE_CTRL_DOWN, 0},
+    {SCE_CTRL_DOWN, 0, SCE_CTRL_DOWN, 0},
   };
-  static const int lengths[4] = {2, 4, 6, 8};
+  static const int lengths[5] = {2, 4, 6, 8, 4};
   quickmenu_set_context("MINI-PC", "Final Fantasy IX");
   quickmenu_reset();
   config.show_fps = false;
-  for (int f = 0; f < 5; f++) {
-    for (int i = 0; f < 4 && i < lengths[f]; i++)
+  fake_trace_running = false;
+  for (int f = 0; f < 6; f++) {
+    if (f == 4)
+      fake_trace_running = true;   /* a trace started earlier: its row counts down */
+    for (int i = 0; f < 5 && i < lengths[f]; i++)
       quickmenu_handle_input(script[f][i]);
     ui_start();
     if (game)

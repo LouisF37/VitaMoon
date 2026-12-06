@@ -31,6 +31,7 @@
 #include "latency_test.h"
 #include "press_meter.h"
 #include "thread_stats.h"
+#include "frame_trace.h"
 #include "../thread_policy.h"
 
 #include <Limelight.h>
@@ -206,18 +207,19 @@ static bool pull_disabled = false;
 static uint64_t pull_floor_change_us = 0;
 #define PULL_FLOOR_DECAY_US 3000000
 
-/* Tests (beta) > Decoder delay mode: sceAvcdecSetLowDelayModeNongameapp,
- * imported under this name (cmake/vita/SceVideodecLowDelay.yml, weak import).
- * The mode values are those of the original Moonlight Vita 1.0 and its
- * FFmpeg (VITA_AVCDEC_DELAY_MODE_LOW / 1 / 2 / HIGH); index 0 is "off", where
- * the function is not called. */
-SceInt32 vitamoon_avcdec_set_low_delay_mode(SceUInt32 type, SceInt32 mode);
-static const int k_delay_mode_values[TEST_DELAY_COUNT] = {-1, 0, 2, 4, 6};
-static bool delay_mode_used = false;     /* set once during this run of the app */
-
-bool vitavideo_decoder_delay_used(void) {
-  return delay_mode_used;
+/* moonlight-common-c (third_party/patches, 0005): how many complete frames may
+ * wait for the decoder. Tests (beta) > Longer frame queue: 60 instead of its
+ * 15, so that the frames of a Wi-Fi freeze, arriving together, are not all
+ * thrown away by an overflow (which then waits for a key frame). */
+int LiVitaDecodeQueueSize(void) {
+  return config.test_queue_60 ? 60 : 0;
 }
+
+/* Tests (beta) > Stronger catch-up: an empty answer to the catch-up is tried
+ * again a little later, while nothing else waits for the decoder. */
+#define CATCHUP_RETRY_TRIES   4
+#define CATCHUP_RETRY_WAIT_US 1500
+static bool catchup_retry = false;
 
 /* Tests (beta) > Skip late frames, and the press-to-picture test. Receive
  * thread only. */
@@ -416,18 +418,10 @@ static int decoder_open(int width, int height, unsigned int refs) {
   init->numOfRefFrames = refs;
   init->numOfStreams = 1;
 
-  // Tests (beta): the decoder's delay mode is set before the library starts,
-  // as the original Moonlight Vita 1.0 does.
-  int delay = config.test_decoder_delay;
-  if (delay > TEST_DELAY_OFF && delay < TEST_DELAY_COUNT) {
-    SceInt32 r = vitamoon_avcdec_set_low_delay_mode(SCE_VIDEODEC_TYPE_HW_AVCDEC, k_delay_mode_values[delay]);
-    delay_mode_used = true;
-    if (r < 0)
-      LOGW("video", "decoder delay mode %d refused: 0x%08x", k_delay_mode_values[delay], (unsigned int)r);
-    else
-      LOGI("video", "decoder delay mode %d set (0x%08x)", k_delay_mode_values[delay], (unsigned int)r);
-  }
-
+  // The decoder's delay mode (sceAvcdecSetLowDelayModeNongameapp) was offered
+  // as a test from 1.1.0-beta.1 to 1.6.0-beta.3: Low equalled Off at 960 x 544,
+  // the other modes were refused (0x80620002), and the mode is meant for
+  // streams with B-frames, which Sunshine does not send. Removed in beta.4.
   ret = sceVideodecInitLibrary(SCE_VIDEODEC_TYPE_HW_AVCDEC, init);
   if (ret < 0) {
     LOGE("video", "sceVideodecInitLibrary failed: 0x%x (%u reference frames)", ret, refs);
@@ -587,22 +581,10 @@ static int vita_setup(int videoFormat, int width, int height, int redrawRate, vo
 
   if (video_status == INIT_FRAMEBUFFER) {
     // INIT_AVC_LIB, INIT_DECODER_MEMBLOCK, INIT_AVC_DEC
-    // Tests (beta): fewer reference frames than 1.0's 4. Reference frame
-    // invalidation (NVIDIA hosts) relies on older frames: 4 then. If the
-    // decoder refuses fewer, it is made again with 4.
-    unsigned int refs = TEST_REFS_DEFAULT;
-    if (config.test_decoder_refs == 1 || config.test_decoder_refs == 2) {
-      if (config.enable_ref_frame_invalidation)
-        LOGW("video", "%d reference frames asked, 4 kept: reference frame invalidation is on",
-             config.test_decoder_refs);
-      else
-        refs = (unsigned int)config.test_decoder_refs;
-    }
-    ret = decoder_open(width, height, refs);
-    if (ret < 0 && refs != TEST_REFS_DEFAULT) {
-      LOGW("video", "decoder with %u reference frames failed: made again with %d", refs, TEST_REFS_DEFAULT);
-      ret = decoder_open(width, height, TEST_REFS_DEFAULT);
-    }
+    // 4 reference frames, as VitaMoon 1.0. Fewer were offered as a test from
+    // 1.1.0-beta.1 to 1.6.0-beta.3: 1 at 1280 x 720 left as many pictures in
+    // the decoder and made the test page worse; removed in 1.6.0-beta.4.
+    ret = decoder_open(width, height, DECODER_REF_FRAMES);
     if (ret < 0)
       goto cleanup;
   }
@@ -640,6 +622,7 @@ static int vita_setup(int videoFormat, int width, int height, int redrawRate, vo
   sps_refs_logged = -2;
   immediate_flip = config.test_immediate_flip && display_mode == DISPLAY_MODE_LOW_LATENCY;
   immediate_failed_logged = false;
+  catchup_retry = config.test_catchup_retry && config.decoder_catchup;
 
   // Every mode draws under this lock, so that vitavideo_stop() can wait for a
   // frame being drawn before the menus take the screen back (the original
@@ -663,7 +646,7 @@ static int vita_setup(int videoFormat, int width, int height, int redrawRate, vo
   if (display_mode != DISPLAY_MODE_SMOOTH && display_mode != DISPLAY_MODE_PACED)
     vblank_clock_start();
 
-  stream_stats_session_start(width, height, redrawRate);
+  stream_stats_session_start(width, height, redrawRate, refresh_period_us);
   {
     static const char *const mode_names[] = { "direct (original)", "low latency", "smooth", "paced" };
     LOGI("video", "%dx%d at %d fps, decoder %ux%u with %u reference frames, frame memory %u KiB, %s, "
@@ -672,14 +655,13 @@ static int vita_setup(int videoFormat, int width, int height, int redrawRate, vo
          (unsigned)init->numOfRefFrames, (unsigned)(decoder->frameBuf.size / 1024),
          decode_yuv ? "YUV converted by the GPU" : "RGBA from the decoder",
          mode_names[display_mode >= 0 && display_mode <= 3 ? display_mode : 0], slot_count, refresh_hz);
-    static const char *const delay_names[TEST_DELAY_COUNT] = {"off", "low", "1", "2", "high"};
-    int delay = config.test_decoder_delay > TEST_DELAY_OFF && config.test_decoder_delay < TEST_DELAY_COUNT
-                ? config.test_decoder_delay : TEST_DELAY_OFF;
-    LOGI("video", "tests (beta): decoder delay mode %s%s, %u reference frames, skip late frames %s, "
-         "show frames at once %s%s",
-         delay_names[delay], delay == TEST_DELAY_OFF && delay_mode_used ? " (a mode set earlier stays until a restart)" : "",
-         (unsigned)init->numOfRefFrames, skip_late ? "on" : "off", immediate_flip ? "on" : "off",
-         config.test_immediate_flip && !immediate_flip ? " (asked, but only for the Low latency display)" : "");
+    LOGI("video", "tests (beta): skip late frames %s, show frames at once %s%s, stronger catch-up %s%s, "
+         "frame queue %s",
+         skip_late ? "on" : "off", immediate_flip ? "on" : "off",
+         config.test_immediate_flip && !immediate_flip ? " (asked, but only for the Low latency display)" : "",
+         catchup_retry ? "on" : "off",
+         config.test_catchup_retry && !catchup_retry ? " (asked, but Decoder catch-up is off)" : "",
+         config.test_queue_60 ? "60 frames" : "15 frames");
   }
 
   return VITA_VIDEO_INIT_OK;
@@ -706,6 +688,7 @@ static int slot_acquire_for_decode(void) {
     }
     if (pick >= 0) {
       stream_stats_on_frame_replaced();
+      frame_trace_on_replaced(slots[pick].frame_number);
       pace_catch_up = true;  // PACED: the display is behind, jump to the newest frame
     }
   }
@@ -755,6 +738,7 @@ static int slot_pick_paced(uint64_t deadline) {
     if (drop & (1u << i)) {
       slots[i].state = SLOT_FREE;
       stream_stats_on_frame_replaced();
+      frame_trace_on_replaced(slots[i].frame_number);
     }
   }
   return pick;
@@ -793,6 +777,7 @@ static int slot_pick_for_display(int *backlog, uint64_t deadline) {
         if (slots[i].state == SLOT_READY) {
           slots[i].state = SLOT_FREE;
           stream_stats_on_frame_replaced();
+          frame_trace_on_replaced(slots[i].frame_number);
         }
       }
     } else {
@@ -808,6 +793,7 @@ static int slot_pick_for_display(int *backlog, uint64_t deadline) {
         if (oldest >= 0) {
           slots[oldest].state = SLOT_FREE;
           stream_stats_on_frame_replaced();
+          frame_trace_on_replaced(slots[oldest].frame_number);
         }
         *backlog = 0;
       }
@@ -938,6 +924,7 @@ static int display_thread_main(SceSize args, void *argp) {
         stream_stats_on_display_idle(); // a refresh with no new frame
       continue;
     }
+    frame_trace_on_pick(slots[slot].frame_number, LiGetMicroseconds());
     sceKernelLockMutex(draw_mutex, 1, NULL);
     // Checked with the mutex held: vitavideo_stop() clears the flag and then takes
     // the mutex, so the menus never start drawing while a frame is being drawn here.
@@ -977,7 +964,8 @@ static int display_thread_main(SceSize args, void *argp) {
     } else {
       visible_us = visible_time(t_done);
     }
-    stream_stats_on_present(render_us, swap_us, receive_us, visible_us);
+    stream_stats_on_present(render_us, swap_us, receive_us, t_done, visible_us, !immediate_flip);
+    frame_trace_on_flip(frame_number, t_done, visible_us, !immediate_flip);
     latency_test_on_visible(frame_number, visible_us);
     press_meter_on_visible(frame_number, visible_us);
   }
@@ -1055,6 +1043,13 @@ static void display_stop(void) {
  * An empty answer means the pictures inside are not ready: the floor rises to
  * the current hold so the same level is not probed again, and steps back down
  * every few seconds. An error turns the catch-up off for the session.
+ *
+ * Tests (beta) > Stronger catch-up (1.6.0-beta.4): the floor stays at the
+ * level of the first empty answer of the stream (pull_base), so every frame
+ * above it is probed; and an empty answer is asked again up to
+ * CATCHUP_RETRY_TRIES times, CATCHUP_RETRY_WAIT_US apart, while no frame waits
+ * to be decoded (decoder_pull_later): a picture the decoder was still
+ * finishing can leave it before the next frame arrives instead of with it.
  */
 typedef enum { PULL_NOT_TRIED, PULL_GOT_PICTURE, PULL_NO_PICTURE, PULL_FAILED } pull_result;
 
@@ -1090,6 +1085,44 @@ static pull_result decoder_pull(const SceAvcdecAu *fed_au, SceAvcdecArrayPicture
   if (!pull_base_set) {
     pull_base = pull_floor;
     pull_base_set = true;
+    LOGI("video", "decoder catch-up: %u picture%s kept by the decoder at the first empty answer", (unsigned)pull_base,
+         pull_base == 1 ? "" : "s");
+  }
+  if (catchup_retry)
+    pull_floor = pull_base;
+  return PULL_NO_PICTURE;
+}
+
+/* Stronger catch-up (test): the empty answer of decoder_pull() asked again a
+ * little later, while the decoder still holds more than at the first empty
+ * answer and no frame waits to be decoded (its own call lets a picture out
+ * too). Each try is counted (stream_stats_on_pull_retry). */
+static pull_result decoder_pull_later(const SceAvcdecAu *fed_au, SceAvcdecArrayPicture *array_picture,
+                                      struct SceAvcdecPicture *picture) {
+  for (int i = 0; i < CATCHUP_RETRY_TRIES; i++) {
+    if (pull_disabled || dec_fed - dec_handed <= pull_base || LiGetPendingVideoFrames() > 0)
+      return PULL_NO_PICTURE;
+    sceKernelDelayThread(CATCHUP_RETRY_WAIT_US);
+    if (LiGetPendingVideoFrames() > 0)
+      return PULL_NO_PICTURE;
+    SceAvcdecAu pull_au = *fed_au;
+    pull_au.es.pBuf = NULL;
+    pull_au.es.size = 0;
+    picture->info.pts.lower = 0xFFFFFFFF;
+    picture->info.pts.upper = 0xFFFFFFFF;
+    array_picture->numOfOutput = 0;
+    int ret = sceAvcdecDecode(decoder, &pull_au, array_picture);
+    if (ret < 0) {
+      pull_disabled = true;
+      LOGW("video", "stronger catch-up: error 0x%x, catch-up turned off for this stream", ret);
+      return PULL_FAILED;
+    }
+    bool got = array_picture->numOfOutput == 1;
+    stream_stats_on_pull_retry(got);
+    if (got) {
+      dec_handed++;
+      return PULL_GOT_PICTURE;
+    }
   }
   return PULL_NO_PICTURE;
 }
@@ -1123,11 +1156,17 @@ static int vita_submit_decode_unit(PDECODE_UNIT decodeUnit) {
   pts_ring[(uint32_t)decodeUnit->frameNumber % PTS_RING] = decodeUnit->presentationTimeUs;
   host_ring[(uint32_t)decodeUnit->frameNumber % PTS_RING] = decodeUnit->frameHostProcessingLatency;
 
-  // 1. Statistics: frame number, size and arrival timestamps (see stream_stats.c).
+  // 1. Statistics: frame number, size and arrival timestamps (see stream_stats.c),
+  //    and the frame trace when one runs (Quick menu, frame_trace.h).
+  uint64_t t_submit = LiGetMicroseconds();
   stream_stats_on_frame(decodeUnit->frameNumber, decodeUnit->frameType, decodeUnit->fullLength,
                         decodeUnit->receiveTimeUs, decodeUnit->enqueueTimeUs,
-                        decodeUnit->frameHostProcessingLatency, LiGetMicroseconds(),
+                        decodeUnit->frameHostProcessingLatency, t_submit,
                         decodeUnit->presentationTimeUs);
+  frame_trace_on_frame(decodeUnit->frameNumber, decodeUnit->frameType == FRAME_TYPE_IDR,
+                       decodeUnit->fullLength > 0 ? (uint32_t)decodeUnit->fullLength : 0,
+                       decodeUnit->frameHostProcessingLatency, decodeUnit->presentationTimeUs,
+                       decodeUnit->receiveTimeUs, decodeUnit->enqueueTimeUs, t_submit);
 
   // The patched SPS can be a few bytes longer than the one received.
   size_t needed = (size_t)decodeUnit->fullLength + SPS_GROWTH_MAX + AV_INPUT_BUFFER_PADDING_SIZE;
@@ -1152,15 +1191,14 @@ static int vita_submit_decode_unit(PDECODE_UNIT decodeUnit) {
     if (entry->bufferType == BUFFER_TYPE_SPS) {
       gs_sps_fix(entry, GS_SPS_BITSTREAM_FIXUP, decoder_buffer, &length);
       // Logged once per stream (and when it changes): how many reference
-      // frames the PC's encoder declares, before the rewrite sets 1. Fewer
-      // reference frames in the decoder than that (Tests (beta)) would break
-      // the picture.
+      // frames the PC's encoder declares, before the rewrite sets 1. More than
+      // the decoder was made for would break the picture.
       int source_refs = gs_sps_source_ref_frames();
       if (source_refs != sps_refs_logged) {
         sps_refs_logged = source_refs;
         if (source_refs > (int)init->numOfRefFrames)
           LOGW("video", "the PC's encoder declares %d reference frames, the decoder was made for %u: "
-               "set Decoder reference frames back to 4 if the picture breaks up",
+               "the picture may break up",
                source_refs, (unsigned)init->numOfRefFrames);
         else
           LOGI("video", "the PC's encoder declares %d reference frame%s (decoder made for %u)", source_refs,
@@ -1209,6 +1247,7 @@ static int vita_submit_decode_unit(PDECODE_UNIT decodeUnit) {
   int ret = sceAvcdecDecode(decoder, &au, &array_picture);
   uint64_t t_dec1 = LiGetMicroseconds();
   uint32_t dec_us = (uint32_t)(t_dec1 - t_dec0);
+  frame_trace_on_decode(decodeUnit->frameNumber, t_dec0, t_dec1);
   if (ret < 0) {
     if (display_mode != DISPLAY_MODE_DIRECT)
       slot_set_free(slot);
@@ -1222,20 +1261,36 @@ static int vita_submit_decode_unit(PDECODE_UNIT decodeUnit) {
   if (has_output)
     dec_handed++;
   int shown_frame = has_output ? picture_frame_number(&picture, decodeUnit->frameNumber) : -1;
+  if (has_output)
+    frame_trace_on_picture(shown_frame >= 0 ? shown_frame : decodeUnit->frameNumber, t_dec1, dec_fed - dec_handed,
+                           FRAME_TRACE_FROM_DECODE);
 
   // Catch-up: take one more picture out when the decoder is holding some back.
   // A pulled picture replaces the one just decoded (same texture), which is
   // therefore skipped on screen: that skip is the delay being recovered.
-  switch (decoder_pull(&au, &array_picture, &picture, t_dec1)) {
+  int how = FRAME_TRACE_FROM_DECODE;   /* frame trace: which call gave the picture */
+  uint64_t t_out = t_dec1;
+  pull_result pulled = decoder_pull(&au, &array_picture, &picture, t_dec1);
+  if (pulled == PULL_NO_PICTURE) {
+    stream_stats_on_decoder_pull(false);
+    if (catchup_retry) {
+      pulled = decoder_pull_later(&au, &array_picture, &picture);
+      if (pulled == PULL_GOT_PICTURE)
+        how = FRAME_TRACE_FROM_RETRY;
+    }
+  } else if (pulled == PULL_GOT_PICTURE) {
+    stream_stats_on_decoder_pull(true);
+    how = FRAME_TRACE_FROM_PULL;
+  }
+  switch (pulled) {
     case PULL_GOT_PICTURE:
-      if (has_output)
+      if (has_output) {
         stream_stats_on_frame_replaced();
+        frame_trace_on_replaced(shown_frame >= 0 ? shown_frame : decodeUnit->frameNumber);
+      }
       has_output = true;
       shown_frame = picture_frame_number(&picture, decodeUnit->frameNumber);
-      stream_stats_on_decoder_pull(true);
-      break;
-    case PULL_NO_PICTURE:
-      stream_stats_on_decoder_pull(false);
+      t_out = LiGetMicroseconds();
       break;
     case PULL_FAILED:
       // The texture may be partly written: show nothing from this call.
@@ -1257,15 +1312,17 @@ static int vita_submit_decode_unit(PDECODE_UNIT decodeUnit) {
   if (shown_frame < 0)
     shown_frame = decodeUnit->frameNumber;
   uint64_t shown_receive_us = stream_stats_receive_time(shown_frame);
+  if (how != FRAME_TRACE_FROM_DECODE)
+    frame_trace_on_picture(shown_frame, t_out, dec_fed - dec_handed, how);
   // In-game delay meter: a picture of this frame left the decoder (before it is
   // handed to the display thread, which completes the measure).
-  press_meter_on_decoded(shown_frame, t_dec1);
+  press_meter_on_decoded(shown_frame, t_out);
 
   // Press-to-picture test (quick menu): the centre of the picture tells when
   // the test page turned white.
   if (latency_test_watching())
     latency_test_on_decoded(shown_frame, picture.frame.pPicture[0], decode_yuv,
-                            (int)image_scaling.texture_width, (int)image_scaling.texture_height, t_dec1,
+                            (int)image_scaling.texture_width, (int)image_scaling.texture_height, t_out,
                             shown_receive_us, (uint32_t)host_ring[(uint32_t)shown_frame % PTS_RING] * 100u);
 
   // Tests (beta) > Skip late frames: decoded (the next frames need it) but not
@@ -1280,6 +1337,7 @@ static int vita_submit_decode_unit(PDECODE_UNIT decodeUnit) {
     if (verdict == LATE_HIDE) {
       late_hidden_total++;
       stream_stats_on_late_hidden();
+      frame_trace_on_hidden(shown_frame);
       if (display_mode != DISPLAY_MODE_DIRECT)
         slot_set_free(slot);
       return DR_OK;
@@ -1303,10 +1361,13 @@ static int vita_submit_decode_unit(PDECODE_UNIT decodeUnit) {
     // the lock, so the menus never draw while this thread does.
     if (active_video_thread) {
       uint32_t render_us, swap_us;
+      uint64_t t_pick = LiGetMicroseconds();
       uint64_t t_done = draw_and_flip(frame_texture, &render_us, &swap_us);
       frame_count++;
       uint64_t visible_us = visible_time(t_done);
-      stream_stats_on_present(render_us, swap_us, shown_receive_us, visible_us);
+      stream_stats_on_present(render_us, swap_us, shown_receive_us, t_done, visible_us, true);
+      frame_trace_on_pick(shown_frame, t_pick);
+      frame_trace_on_flip(shown_frame, t_done, visible_us, true);
       latency_test_on_visible(shown_frame, visible_us);
       press_meter_on_visible(shown_frame, visible_us);
     }

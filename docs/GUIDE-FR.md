@@ -221,7 +221,13 @@ avec Sunshine, à laisser sur Non, à la maison comme à distance.
 | Fluide (par défaut) | Fluide : une image par rafraîchissement, dessinée juste à temps | Oui | 20 ms |
 | Cadencé | Cadencé : chaque image à l'instant où le PC l'a capturée, plus un petit délai | Oui | 20 ms |
 | Latence minimale | Faible latence : la dernière image tout de suite | Oui | 20 ms |
-| Original | Direct : le code d'origine | Non | Non |
+
+Le profil **Original** (affichage Direct, le code d'origine, toutes ces options à Non) a été retiré dans
+la 1.6.0-beta.4 : pendant les essais de la 1.6.0, il a fait un peu moins bien que Latence minimale
+(environ 12 ms de plus côté Vita sur la page de test, 4 à 9 ms de plus en jeu, plus d'images perdues). Un
+affichage Direct enregistré devient Faible latence. `Vitesse maximale du CPU et du GPU` est sur Non par
+défaut depuis la même version : gain imperceptible (délai côté Vita −5 ms, moins que l'écart entre deux
+sessions identiques) pour un peu plus de batterie (17,5 % par heure contre 16,4 %).
 
 Options reprises de deux forks orientés performance, avec les mesures publiées par leurs auteurs
 (sur leur Vita et leur réseau, pas encore sur les nôtres) :
@@ -245,8 +251,9 @@ plus le décodeur), file de réception de 512 paquets, correction d'erreurs (Ree
 compilation optimisée (-O2 ; la version précédente était compilée sans optimisation), délais maximaux
 sur les requêtes au PC.
 
-Autres options de la rubrique : vitesse maximale du CPU et du GPU (444 / 222 MHz ; désormais aussi pendant
-la connexion au PC, et avec le Wi-Fi en mode performance) et suivi de la fréquence exacte de l'écran.
+Autres options de la rubrique : vitesse maximale du CPU et du GPU (444 / 222 MHz, aussi pendant la
+connexion au PC, avec le Wi-Fi en mode performance ; sur Non par défaut depuis la 1.6.0-beta.4) et suivi
+de la fréquence exacte de l'écran.
 
 Rubrique Commandes, `Lire les commandes au rythme de la Vita` (activé) : les boutons sont lus une fois par
 relevé de la manette (une fois par rafraîchissement de l'écran) au lieu de toutes les 2 ms, ce qui allège le
@@ -273,13 +280,12 @@ pendant le stream) :
 1. Profil **Fluide**.
 2. Profil **Cadencé**.
 3. Profil **Latence minimale**.
-4. Profil **Original** (référence : le comportement d'avant).
-5. Puis, en partant de Fluide, une option changée à la fois : `Attendre les paquets en retard` à Non puis
+4. Puis, en partant de Fluide, une option changée à la fois : `Attendre les paquets en retard` à Non puis
    30 ms ; `Décodage rapide des couleurs` désactivé ; `Répartir le travail sur les cœurs` désactivé ;
    `Taille des paquets vidéo` à 1392 ; `Lire les commandes au rythme de la Vita` désactivé. Le plus
    simple : START + L + R, changer l'option, reprendre et accepter la relance du stream (chaque stream a
    ses propres fichiers de statistiques).
-6. Facultatif : Fluide avec `Lissage des contours` désactivé (après redémarrage de VitaMoon).
+5. Facultatif : Fluide avec `Lissage des contours` désactivé (après redémarrage de VitaMoon).
 
 Chaque session crée deux fichiers dans `ux0:data/vitamoon/stats/` : un `.csv` (une ligne par seconde)
 et un `.txt` (réglages de la session, signal Wi-Fi, légende des colonnes). Ce sont ces fichiers qu'il
@@ -296,19 +302,21 @@ visible, intervalle entre deux images affichées, durée du décodage matériel,
 de plus de 1,5 image (images affichées en retard ou répétées). Ce sont les chiffres à comparer d'un
 profil à l'autre : les moyennes cachent les saccades.
 
-## Essais de la 1.1 (bêta)
+## Essais (bêta)
 
-La 1.1.0-beta.1 ajoute des options à mesurer, toutes dans **Réglages → Essais (bêta)** et réglées
-par défaut comme en 1.0 : rien ne change tant qu'on n'y touche pas. Le détail technique est dans
-[design/tests-1.1.md](design/tests-1.1.md) (en anglais).
+Des options à mesurer, toutes dans **Réglages → Essais (bêta)** et sur Non par défaut : rien ne change
+tant qu'on n'y touche pas. Le détail technique est dans [design/tests-1.1.md](design/tests-1.1.md) (en
+anglais). Retirées dans la 1.6.0-beta.4 après les essais de la 1.6.0 : le mode de délai du décodeur
+(Faible équivalait à Non, les autres modes étaient refusés), les images de référence du décodeur
+(fixées à 4 : 1 ou 2 n'apportaient rien) et les paquets de son de 5 ms (la file du son débordait à
+chaque coupure du Wi-Fi).
 
 | Option | Ce qu'elle change | Où regarder |
 |---|---|---|
-| Mode de délai du décodeur | Non, Faible, Mode 1, Mode 2, Élevé : demande au décodeur de la Vita de rendre les images plus tôt (le Moonlight Vita 1.0 d'origine utilise Faible). Une fois utilisé, Non ne revient qu'après un redémarrage de VitaMoon | journal (`decoder delay mode`), colonnes `hold_avg_x100` et `r2p_avg_us` |
-| Images de référence du décodeur | 4 (comme en 1.0), 2 ou 1. Si le décodeur refuse, VitaMoon repasse à 4 tout seul | journal (`reference frames`), image cassée ou non |
 | Sauter les images en retard | après un gel du Wi-Fi, les images arrivées avec plus de 100 ms de retard sont décodées mais pas affichées : l'image saute au présent au lieu de rejouer le passé en accéléré | colonne `late_hidden`, journal (`late frames`) |
 | Afficher les images tout de suite | affichage **Faible latence** seulement : l'image part à l'écran sans attendre le rafraîchissement (jusqu'à 16 ms, 8 en moyenne), au risque d'une image coupée en deux | `r2p_avg_us`, déchirures à l'écran |
-| Paquets de son de 5 ms | le PC envoie le son toutes les 5 ms au lieu de 10 | `aud_underrun`, `aud_wait_max_us`, journal (`sound gap`) |
+| Rattrapage renforcé | le rattrapage du décodeur essaie à chaque image au-dessus du niveau de début de stream, puis jusqu'à 4 fois à 1,5 ms d'écart tant qu'aucune image n'attend. Demande le Rattrapage du décodeur | colonnes `pull_retry`, `pull_retry_got`, `hold_avg_x100`, `r2p_avg_us` ; colonnes `how` et `hold` de la trace |
+| File d'images plus longue | 60 images complètes peuvent attendre le décodeur au lieu de 15 : après une coupure du Wi-Fi, elles ne sont plus toutes jetées (avec une attente d'image clé) | journal (`queue overflow`, `stall`), colonne `lost` |
 
 Une option changée pendant une pause (START + L + R) s'applique en relançant le stream : VitaMoon le
 propose en reprenant.
@@ -316,7 +324,22 @@ propose en reprenant.
 Nouveau aussi, sans option : chaque coupure du son écrit une ligne `sound gap` dans le journal (depuis
 combien de temps le dernier paquet de son était arrivé, combien attendaient, combien étaient perdus).
 Une coupure longtemps après le dernier paquet désigne le Wi-Fi ou le PC ; une coupure avec un paquet
-récent désigne la Vita. C'est à lire avant d'essayer les paquets de 5 ms.
+récent désigne la Vita.
+
+Nouveau dans la 1.6.0-beta.4, sans option :
+- chaque **blocage** de 100 ms ou plus sans image écrit une ligne `stall` dans le journal (durée, images
+  perdues, images arrivées d'un coup derrière, ping), et la colonne `stall_ms` ;
+- par seconde, quel que soit l'affichage : `new_vis` (rafraîchissements avec une nouvelle image),
+  `no_new` (sans), `superseded` (images envoyées à l'écran mais jamais vues, une autre étant arrivée
+  au même rafraîchissement), `slack_p10_us` / `slack_p50_us` (marge entre l'envoi à l'écran et le
+  rafraîchissement), `wifi_dbm` (signal en dBm, tel que lu) ;
+- par appui du compteur de délai en jeu : ping, temps du PC pour l'image, et `pc_react_us`, ce que le
+  PC a mis à réagir (premier paquet − envoi − ping − capture et encodage). Une réponse doit arriver
+  dans les 0,4 s (1 s avant) et les totaux ne comptent que les appuis fiables (`reliable`) ;
+- **Menu rapide → Tracer chaque image pendant 5 min** : une ligne par image dans
+  `stats/session-<date>-trace.csv` (capture sur le PC, premier et dernier paquet, décodage, sortie du
+  décodeur, choix par l'affichage, envoi à l'écran, rafraîchissement visible, image jamais vue). La
+  même ligne du menu arrête la trace plus tôt.
 
 Ailleurs : **Réglages → Tactile → Pavé tactile arrière** coupe le pavé arrière (L2/R2 en haut, L3/R3
 en bas). Le Moonlight Vita d'origine avait mis une zone morte de 80 points par défaut, puis l'a
@@ -441,8 +464,8 @@ la Vita, pour la rapprocher du journal de Sunshine (*Dépannage* > *Journaux*). 
 fichiers `stats/session-*` de la session (les 100 derniers streams sont gardés). Les journaux des bêtas (`vitamoon.log`, `vitamoon.1.log` à
 `.4.log`) sont rangés dans `logs/` au premier lancement de la 1.0.0.
 
-- Image saccadée, figée ou absente : profil **Original**. Couleurs fausses : désactiver
-  `Décodage rapide des couleurs`.
+- Image saccadée, figée ou absente : profil **Latence minimale**, puis le journal. Couleurs fausses :
+  désactiver `Décodage rapide des couleurs`.
 - Son qui craque : désactiver `Son à faible latence`.
 - Tactile qui semble moins réactif : désactiver `Lire les commandes au rythme de la Vita`.
 - Menus lents ou erreurs de connexion après avoir activé `Garder la liaison avec le PC ouverte` : la désactiver.

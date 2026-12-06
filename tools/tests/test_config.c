@@ -57,11 +57,10 @@ static CONFIGURATION sample(void) {
   c.sky_anticlockwise = true;
   c.tap_time_ms = 150;
   c.rear_touch = false;       /* not the default: the file must carry it */
-  c.test_decoder_delay = 3;
-  c.test_decoder_refs = 2;
   c.test_skip_late = true;
   c.test_immediate_flip = true;
-  c.test_audio_5ms = true;
+  c.test_catchup_retry = true;
+  c.test_queue_60 = true;
   c.enable_ref_frame_invalidation = true;
   c.stream.streamingRemotely = 1;
   c.enable_vita_vblank_wait = true;
@@ -113,8 +112,8 @@ int main(void) {
   config_file_parse((char *)k_file, &b);
 
 #define SAME(field) CHECK(a.field == b.field, "round trip: " #field)
-  SAME(rear_touch); SAME(test_decoder_delay); SAME(test_decoder_refs); SAME(test_skip_late);
-  SAME(test_immediate_flip); SAME(test_audio_5ms);
+  SAME(rear_touch); SAME(test_skip_late); SAME(test_immediate_flip); SAME(test_catchup_retry);
+  SAME(test_queue_60);
   SAME(library_stats); SAME(twinkle_stars); SAME(sky_speed); SAME(sky_anticlockwise); SAME(tap_time_ms);
   SAME(stream.width); SAME(stream.height); SAME(stream.fps); SAME(stream.bitrate);
   SAME(auto_bitrate); SAME(away); SAME(away_bitrate); SAME(away_auto_bitrate);
@@ -182,7 +181,7 @@ int main(void) {
              "motion_controls_scalar_x = nan\nmotion_controls_scalar_y = 99\n"
              "double_tap_sprint_step_time = 5\nlanguage = 7\npacket_size = 1300\ntheme = 9\n"
              "keyboard_layout = 12\ntap_time_ms = 30\nsky_speed = 9\n"
-             "test_decoder_delay = 5\ntest_decoder_refs = 3\n");
+             "test_decoder_delay = 5\ntest_decoder_refs = 3\ntest_audio_5ms = 1\n");
   config_file_parse((char *)k_file, &c);
   config_sanitize(&c);
   CHECK(c.stream.width == 960 && c.stream.height == 544, "sanitize: resolution back to 960x544");
@@ -193,8 +192,7 @@ int main(void) {
   CHECK(c.mouse_acceleration == 150, "sanitize: mouse acceleration");
   CHECK(c.tap_time_ms == TAP_TIME_DEFAULT, "sanitize: tap time out of 100..250 back to 250");
   CHECK(c.sky_speed == SKY_STILL, "sanitize: unknown sky speed back to a still sky");
-  CHECK(c.test_decoder_delay == TEST_DELAY_OFF, "sanitize: unknown decoder delay mode back to off");
-  CHECK(c.test_decoder_refs == TEST_REFS_DEFAULT, "sanitize: 3 reference frames back to 4");
+  CHECK(!c.test_catchup_retry && !c.test_queue_60, "settings of removed tests (beta.3) are ignored");
   CHECK(c.motion_controls_scalar_x > 1.19f && c.motion_controls_scalar_x < 1.21f, "sanitize: NaN motion scale");
   CHECK(c.motion_controls_scalar_y > 0.79f && c.motion_controls_scalar_y < 0.81f, "sanitize: huge motion scale");
   CHECK(c.double_tap_sprint_step_time == 200, "sanitize: sprint tap time");
@@ -204,15 +202,18 @@ int main(void) {
   CHECK(c.stream.packetSize == 1300, "sanitize: a valid packet size is kept");
   /* Pointer acceleration 0 is "off" in the settings: it survives a restart. */
   memset(&c, 0, sizeof(c));
-  write_text("mouse_acceleration = 0\ntap_time_ms = 100\nsky_speed = 4\n"
-             "test_decoder_delay = 4\ntest_decoder_refs = 1\n");
+  write_text("mouse_acceleration = 0\ntap_time_ms = 100\nsky_speed = 4\n");
   config_file_parse((char *)k_file, &c);
   config_sanitize(&c);
   CHECK(c.mouse_acceleration == 0, "sanitize: acceleration 0 (off) is kept");
   CHECK(c.tap_time_ms == 100, "sanitize: a tap time of 100 ms is kept");
   CHECK(c.sky_speed == SKY_SPEED_COUNT - 1, "sanitize: the fastest sky is kept");
-  CHECK(c.test_decoder_delay == TEST_DELAY_COUNT - 1, "sanitize: the last decoder delay mode is kept");
-  CHECK(c.test_decoder_refs == 1, "sanitize: one reference frame is kept");
+  /* The Direct display is no longer offered (1.6.0-beta.4): a saved one becomes Low latency. */
+  memset(&c, 0, sizeof(c));
+  write_text("display_mode = 0\n");
+  config_file_parse((char *)k_file, &c);
+  config_sanitize(&c);
+  CHECK(c.display_mode == DISPLAY_MODE_LOW_LATENCY, "sanitize: a saved Direct display becomes Low latency");
   CONFIGURATION good = sample();
   CONFIGURATION copy = good;
   config_sanitize(&copy);
@@ -260,6 +261,11 @@ int main(void) {
         "config_set_defaults sets the stream and the rest as config_parse did");
   CHECK(!d.away && d.away_auto_bitrate && d.stream.streamingRemotely == 0,
         "default connection: Home, automatic Away bitrate, not optimised for the Internet");
+  CHECK(!d.boost_clocks, "maximum CPU and GPU speed off by default (1.6.0-beta.4: no noticeable gain)");
+  CHECK(d.display_mode == DISPLAY_MODE_SMOOTH && d.decoder_catchup && d.low_latency_audio,
+        "default profile: Smooth with decoder catch-up and low-latency sound");
+  CHECK(!d.test_skip_late && !d.test_immediate_flip && !d.test_catchup_retry && !d.test_queue_60,
+        "every test (beta) off by default");
 
   remove(k_file);
   return TEST_END();

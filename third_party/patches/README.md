@@ -16,9 +16,10 @@ patch step.
 | 0002 | juanjsebgarcia/moonlight-common-c, branch reorder-window | Adds `LiSetVideoReorderWaitUs()` to set or turn off that wait. |
 | 0003 | this fork | Vita hooks: `LiVitaThreadStarted()` called by each new thread (priority and core, see `src/thread_policy.c`), a 512-packet video receive queue with the granted socket buffer logged, and counters for out-of-order packets and frames repaired or lost by FEC. |
 | 0004 | this fork | Statistics: every video packet received, holes in the RTP sequence and packets that filled one late (lost packets = holes - late), in `LiGetRTPVideoStats()`; `LiVitaInputSent()`, called after each controller packet went out with when it was made and when it was sent. |
+| 0005 | this fork | `LiVitaDecodeQueueSize()`, asked when a stream starts: how many complete frames may wait for the decoder (15 upstream; 60 with *Tests (beta) > Longer frame queue*); the queue overflow log line gives the frame number. |
 
 To move to a newer upstream version: copy the new sources over, copy nanors
-again, and apply the four patches with `git apply`.
+again, and apply the five patches with `git apply`.
 
 ## mdnsniff
 
