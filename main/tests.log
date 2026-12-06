@@ -122,7 +122,10 @@ In function ‘snprintf’,
   ok    a frame already on its way is not an answer
   ok    the press is measured by the next jump
   ok    two presses could be the cause: the oldest, marked ambiguous
-  ok    a press with no answer within 1 s expires
+  ok    a press with no answer expires
+  ok    the answer must come within 0.4 s
+  ok    an answer 350 ms after the press is measured
+  ok    a jump 450 ms after the press is not taken as its answer (late answers are rejected)
   ok    a press finding the queue full is refused and counted
   ok    after lost frames the window starts again: no jump yet
   ok    once the window is full again, the answer is measured
@@ -136,7 +139,46 @@ In function ‘snprintf’,
   ok    the press made during it is then measured
   ok    points in order
   ok    a picture decoded before its frame was complete is flagged
-[press meter] 23 checks, 0 failed
+  ok    in order, unambiguous, screen still: reliable
+  ok    two presses could be the cause: not reliable
+  ok    pressed while the screen was moving: not reliable
+  ok    out of order: not reliable
+  ok    PC reaction: 90 ms - 10 ms of ping - 6 ms of capture and encoding
+  ok    unknown ping: no reaction time
+[press meter] 32 checks, 0 failed
+
+[frame trace]
+  ok    nothing recorded yet
+  ok    19 columns
+  ok    each new frame gets a record
+  ok    the newest frame is known
+  ok    an older frame number is refused (a stream restart)
+  ok    so is a frame from before the trace
+  ok    written up to the frame three seconds back
+  ok    220 frame numbers: 217 lines, 3 with no record (lost)
+  ok    the rest, at the end
+  ok    nothing is written twice
+  ok    frame 100: a full line
+  ok    host time in microseconds
+  ok    capture time counts from the first frame's
+  ok    a first packet before the trace began is negative
+  ok    picture out of the decoder
+  ok    pictures left inside then
+  ok    from the decode call
+  ok    visible at the refresh after the flip
+  ok    the key frame is marked
+  ok    a picture from the catch-up is marked
+  ok    a flip followed by another on the same refresh was never seen
+  ok    the later one was
+  ok    flips on their own refresh are seen
+  ok    a replaced picture is marked
+  ok    and has no display times
+  ok    a lost frame has no line
+  ok    without the wait for the refresh, no flip is marked never seen
+  ok    records reused before they were written are counted, the rest written
+  ok    starting from the oldest record still there
+  ok    steps that did not happen are empty
+[frame trace] 30 checks, 0 failed
 
 [url, percentiles, reconnection and PC names]
   ok    space encoded
@@ -172,20 +214,24 @@ In function ‘snprintf’,
   ok    announced name: forbidden characters become '-'
   ok    announced name '..' replaced
   ok    a presses file has the stamp of its stream
+  ok    a frame trace has the stamp of its stream
+  ok    so has a second trace of the same stream
+  ok    a trace numbered 1 is not one of them
+  ok    nor one with a letter
+  ok    nor another name of the same length
   ok    the last 100 streams are kept
-  ok    105 streams: the files of the 5 oldest are chosen (10 files and 2 presses files)
+  ok    105 streams: the files of the 5 oldest are chosen (10 files, 2 presses files, 2 traces)
   ok    only the 5 oldest streams are chosen
   ok    per-game summaries, delay test results and other files are never chosen
   ok    fewer than 100 streams: nothing chosen
-[url, percentiles, reconnection and PC names] 37 checks, 0 failed
+[url, percentiles, reconnection and PC names] 42 checks, 0 failed
 
 [config]
   ok    round trip: rear_touch
-  ok    round trip: test_decoder_delay
-  ok    round trip: test_decoder_refs
   ok    round trip: test_skip_late
   ok    round trip: test_immediate_flip
-  ok    round trip: test_audio_5ms
+  ok    round trip: test_catchup_retry
+  ok    round trip: test_queue_60
   ok    round trip: library_stats
   ok    round trip: twinkle_stars
   ok    round trip: sky_speed
@@ -263,8 +309,7 @@ In function ‘snprintf’,
   ok    sanitize: mouse acceleration
   ok    sanitize: tap time out of 100..250 back to 250
   ok    sanitize: unknown sky speed back to a still sky
-  ok    sanitize: unknown decoder delay mode back to off
-  ok    sanitize: 3 reference frames back to 4
+  ok    settings of removed tests (beta.3) are ignored
   ok    sanitize: NaN motion scale
   ok    sanitize: huge motion scale
   ok    sanitize: sprint tap time
@@ -275,8 +320,7 @@ In function ‘snprintf’,
   ok    sanitize: acceleration 0 (off) is kept
   ok    sanitize: a tap time of 100 ms is kept
   ok    sanitize: the fastest sky is kept
-  ok    sanitize: the last decoder delay mode is kept
-  ok    sanitize: one reference frame is kept
+  ok    sanitize: a saved Direct display becomes Low latency
   ok    sanitize leaves valid settings alone
     auto bitrate: 960x544@60 8000, 1280x720@60 10000, 1280x720@30 6250 kbps
   ok    auto bitrate grows with the resolution
@@ -293,6 +337,9 @@ In function ‘snprintf’,
   ok    default sky: moving (Medium), twinkling, clockwise
   ok    config_set_defaults sets the stream and the rest as config_parse did
   ok    default connection: Home, automatic Away bitrate, not optimised for the Internet
+  ok    maximum CPU and GPU speed off by default (1.6.0-beta.4: no noticeable gain)
+  ok    default profile: Smooth with decoder catch-up and low-latency sound
+  ok    every test (beta) off by default
 [config] 112 checks, 0 failed
 
 [sps rewrite]
@@ -345,9 +392,12 @@ In function ‘snprintf’,
   ok    fifth row: the marker
   ok    the marker closes the menu
   ok    the button that set the marker does not reach the game
+  ok    sixth row: the frame trace
+  ok    the frame trace closes the menu
+  ok    the button that started the trace does not reach the game
   ok    pause closes the menu
   ok    swapped buttons: Circle confirms Back to the game
-[quick menu] 31 checks, 0 failed
+[quick menu] 34 checks, 0 failed
 
 [log]
   ok    lines go in
