@@ -60,7 +60,20 @@ typedef struct _LENTRY_INTERNAL {
 
 // Init
 void initializeVideoDepacketizer(int pktSize) {
-    LbqInitializeLinkedBlockingQueue(&decodeUnitQueue, 15);
+    int queueBound = 15;
+#if defined(__vita__)
+    // The client may keep more complete frames waiting for its decoder: after
+    // a Wi-Fi freeze they arrive together, and an overflow throws them all
+    // away and waits for a key frame.
+    if (LiVitaDecodeQueueSize != NULL) {
+        int wanted = LiVitaDecodeQueueSize();
+        if (wanted > 0) {
+            queueBound = wanted;
+        }
+    }
+    Limelog("Video decode unit queue: up to %d frames\n", queueBound);
+#endif
+    LbqInitializeLinkedBlockingQueue(&decodeUnitQueue, queueBound);
 
     nextFrameNumber = 1;
     startFrameNumber = 0;
@@ -512,7 +525,12 @@ static void reassembleFrame(int frameNumber, bool frameIsLTR) {
 
             if ((VideoCallbacks.capabilities & CAPABILITY_DIRECT_SUBMIT) == 0) {
                 if (LbqOfferQueueItem(&decodeUnitQueue, qdu, &qdu->entry) == LBQ_BOUND_EXCEEDED) {
+#if defined(__vita__)
+                    Limelog("Video decode unit queue overflow at frame %d: the queued frames are dropped\n",
+                            qdu->decodeUnit.frameNumber);
+#else
                     Limelog("Video decode unit queue overflow\n");
+#endif
 
                     // RFI recovery is not supported here
                     waitingForIdrFrame = true;

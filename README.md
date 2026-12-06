@@ -32,9 +32,10 @@ what was measured by whom, is listed in [docs/design/performance.md](docs/design
 > replayed against an imitation of Sunshine, and the stream logic is covered by tests. See
 > [the checkpoint report](docs/checkpoints/2026-11-17.md).
 >
-> **To measure: *Settings > Tests (beta)*.** Options for the decoder's delay, late frames, immediate
-> display and 5 ms sound packets (all off by default), and a press-to-picture test from the quick
-> menu. See [the tests of the 1.1 betas](docs/design/tests-1.1.md).
+> **To measure: *Settings > Tests (beta)*.** Options for late frames, immediate display, a stronger
+> decoder catch-up and a longer frame queue (all off by default); from the quick menu, a
+> press-to-picture test and a trace of every frame for 5 minutes. See
+> [the tests of the betas](docs/design/tests-1.1.md).
 
 ## Screenshots
 
@@ -55,7 +56,7 @@ measurements).</sub>
 
 - **Three display modes**, chosen through profiles: *Smooth* (one frame per screen refresh, drawn just
   in time), *Paced* (frames at the cadence the PC captured them, absorbing Wi-Fi jitter) and
-  *Lowest latency* (newest frame at once); *Original* keeps the original code path for comparison.
+  *Lowest latency* (newest frame at once).
 - **Built for the Vita's Wi-Fi**: waits briefly for late or reordered packets instead of freezing the
   picture, decodes video and audio off the network thread, spreads the work over the three CPU cores,
   and warns when Wi-Fi power saving or Bluetooth is on.
@@ -134,7 +135,10 @@ bubble can then be deleted.
 | Smooth (default) | one frame per refresh, just in time | on | 20 ms |
 | Paced | at the PC's capture cadence, plus a small margin | on | 20 ms |
 | Lowest latency | newest frame at once | on | 20 ms |
-| Original | the original code path | off | off |
+
+The *Original* profile (the original code path, with all of them off) was removed in 1.6.0-beta.4: in
+the 1.6.0 tests it did a little worse than *Lowest latency* (about 12 ms more on the Vita side on the
+test page, 4 to 9 ms more in game, more frames lost).
 
 The French user and test guide, with every option and the test plan, is in
 [docs/GUIDE-FR.md](docs/GUIDE-FR.md).

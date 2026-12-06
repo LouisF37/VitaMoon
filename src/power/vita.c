@@ -87,15 +87,30 @@ static bool clocks_boosted = false;
 static bool streaming = false;
 static int busy_depth = 0;
 static int saved_arm, saved_gpu, saved_bus, saved_xbar, saved_wireless;
+static bool have_saved = false;   /* the system's own frequencies were read once */
 
 static void boost_clocks() {
-  if (clocks_boosted || !config.boost_clocks)
+  if (clocks_boosted)
     return;
+  if (!config.boost_clocks) {
+    // Setting off: the GPU and its crossbar must be at the system's own
+    // frequencies, even if an earlier restore left them high.
+    if (have_saved && (scePowerGetGpuClockFrequency() != saved_gpu ||
+                       scePowerGetGpuXbarClockFrequency() != saved_xbar)) {
+      LOGW("power", "GPU found at %d MHz (crossbar %d) with the maximum speed off: put back to %d (%d)",
+           scePowerGetGpuClockFrequency(), scePowerGetGpuXbarClockFrequency(), saved_gpu, saved_xbar);
+      scePowerSetGpuXbarClockFrequency(saved_xbar);
+      scePowerSetGpuClockFrequency(saved_gpu);
+      scePowerSetGpuXbarClockFrequency(saved_xbar);
+    }
+    return;
+  }
   saved_arm = scePowerGetArmClockFrequency();
   saved_gpu = scePowerGetGpuClockFrequency();
   saved_bus = scePowerGetBusClockFrequency();
   saved_xbar = scePowerGetGpuXbarClockFrequency();
   saved_wireless = scePowerGetUsingWireless();
+  have_saved = true;
   scePowerSetArmClockFrequency(444);
   scePowerSetGpuClockFrequency(222);
   scePowerSetBusClockFrequency(222);
@@ -106,13 +121,33 @@ static void boost_clocks() {
   clocks_boosted = true;
 }
 
+/* Puts the frequencies back. The GPU is set again after its crossbar, then
+ * read back: in the 1.6.0 tests (1/12), turning the setting off without
+ * restarting VitaMoon left the GPU at 222 MHz for the next stream while the
+ * CPU was back at 333 MHz. The likely cause, not confirmed on a Vita: the
+ * GPU at 111 MHz refused while its crossbar was still at 166 MHz. Whatever
+ * stays different is logged. */
 static void restore_clocks() {
   if (!clocks_boosted)
     return;
-  scePowerSetArmClockFrequency(saved_arm);
-  scePowerSetGpuClockFrequency(saved_gpu);
-  scePowerSetBusClockFrequency(saved_bus);
-  scePowerSetGpuXbarClockFrequency(saved_xbar);
+  int r_arm = scePowerSetArmClockFrequency(saved_arm);
+  int r_gpu = scePowerSetGpuClockFrequency(saved_gpu);
+  int r_bus = scePowerSetBusClockFrequency(saved_bus);
+  int r_xbar = scePowerSetGpuXbarClockFrequency(saved_xbar);
+  for (int tries = 0; tries < 3 && (scePowerGetGpuClockFrequency() != saved_gpu ||
+                                    scePowerGetGpuXbarClockFrequency() != saved_xbar); tries++) {
+    sceKernelDelayThread(1000);
+    r_gpu = scePowerSetGpuClockFrequency(saved_gpu);
+    r_xbar = scePowerSetGpuXbarClockFrequency(saved_xbar);
+  }
+  int arm = scePowerGetArmClockFrequency(), gpu = scePowerGetGpuClockFrequency();
+  int bus = scePowerGetBusClockFrequency(), xbar = scePowerGetGpuXbarClockFrequency();
+  if (arm != saved_arm || gpu != saved_gpu || bus != saved_bus || xbar != saved_xbar)
+    LOGW("power", "clocks not all put back: cpu %d (wanted %d, 0x%x), gpu %d (%d, 0x%x), bus %d (%d, 0x%x), "
+         "xbar %d (%d, 0x%x)", arm, saved_arm, (unsigned)r_arm, gpu, saved_gpu, (unsigned)r_gpu, bus, saved_bus,
+         (unsigned)r_bus, xbar, saved_xbar, (unsigned)r_xbar);
+  else
+    LOGD("power", "clocks put back: cpu %d, gpu %d, bus %d, xbar %d MHz", arm, gpu, bus, xbar);
   if (saved_wireless >= 0)
     scePowerSetUsingWireless(saved_wireless ? SCE_TRUE : SCE_FALSE);
   clocks_boosted = false;

@@ -20,7 +20,9 @@
 
 #define STREAM_STATS_HOLD_UNKNOWN 0xFFFFFFFFu
 
-void stream_stats_session_start(int width, int height, int fps);
+/* refresh_us: the Vita screen's refresh period (to tell flips that land on
+ * the same refresh). */
+void stream_stats_session_start(int width, int height, int fps, uint32_t refresh_us);
 void stream_stats_session_end(void);
 
 /* Video thread. pts_us: the PC's capture time of the frame (decode unit). */
@@ -29,9 +31,14 @@ void stream_stats_on_frame(int frame_number, int frame_type, int length,
                            uint16_t host_latency_tenth_ms, uint64_t submit_us, uint64_t pts_us);
 void stream_stats_on_decode(uint32_t decode_us, int result, bool has_output, uint32_t hold_frames);
 void stream_stats_on_pacer_drop(void);
-/* visible_us: when the frame becomes visible (the vertical blank after the flip). */
-void stream_stats_on_present(uint32_t render_us, uint32_t swap_us, uint64_t receive_us, uint64_t visible_us);
+/* flip_us: when the buffer flip was queued; visible_us: when the frame becomes
+ * visible (the vertical blank after the flip). on_vblank: false when the flip
+ * does not wait for the vertical blank (Tests (beta) > Show frames at once),
+ * where two flips in one refresh are both partly seen. */
+void stream_stats_on_present(uint32_t render_us, uint32_t swap_us, uint64_t receive_us, uint64_t flip_us,
+                             uint64_t visible_us, bool on_vblank);
 void stream_stats_on_decoder_pull(bool got_picture);  /* decoder catch-up attempt */
+void stream_stats_on_pull_retry(bool got_picture);    /* Tests (beta) > Stronger catch-up: a later try */
 /* First-packet time of a frame recently seen by stream_stats_on_frame (0 if unknown). Receive thread only. */
 uint64_t stream_stats_receive_time(int frame_number);
 /* Display thread (LOW_LATENCY / SMOOTH modes) */

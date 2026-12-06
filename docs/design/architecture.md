@@ -19,6 +19,8 @@ Embedded.
 | `src/video/late_frames.h` | *Tests (beta) > Skip late frames*: which frames came too late (pure logic, tested on a PC) |
 | `src/video/latency_test.c`, `latency_logic.h` | press-to-picture test from the quick menu (state machine tested on a PC); test page in `tools/latency/` |
 | `src/video/stream_stats.c` | per-second statistics, overlay, CSV and session summary; `histogram.h` for percentiles |
+| `src/video/press_meter.c`, `press_logic.h` | in-game delay meter (detector tested on a PC) |
+| `src/video/frame_trace.c`, `frame_trace_logic.h` | frame trace from the quick menu: every step of each frame for 5 minutes (records and lines tested on a PC) |
 | `src/audio/vita.c` | Opus decoding and audio output, classic and low-latency (adaptive buffer) |
 | `src/input/` | controls: buttons, sticks, front and rear touch, motion, keyboard, shortcuts, mapping files |
 | `src/power/vita.c` | clock boost while connecting and streaming, Wi-Fi and Bluetooth settings read from the registry |
@@ -29,7 +31,6 @@ Embedded.
 | `src/route.c`, `src/net_address.c` | the Home and Away connections: which address of a PC each uses, the two addresses kept apart (`route.c`, tested on a PC); names looked up with the Vita's resolver and the box's public address asked to a STUN server (`net_address.c`) |
 | `libgamestream/` | HTTP(S) requests to the PC, pairing, SPS rewrite (`sps.c`), URL encoding |
 | `third_party/` | moonlight-common-c (vendored, patched), ENet, inih, h264bitstream, libuuid, mDNS sniffer |
-| `cmake/vita/` | import stub made at build time (the decoder's delay mode, weak import) |
 | `tools/` | PC tests, interface preview, translations, developer scripts, Sunshine helpers, LiveArea art |
 
 ## Threads and cores
@@ -46,12 +47,12 @@ them. Priorities: smaller is more urgent; 64 is the highest for applications, 16
 | `VideoDec` | moonlight-common-c | 64 | 2 | hardware H.264 decode into a frame slot (`vita_submit_decode_unit`) |
 | `AudioDec` | moonlight-common-c | 64 | 2 | Opus decode, classic output |
 | `vita_audio_out` | audio/vita.c | 64 | 2 | low-latency audio output (5.33 ms blocks) |
-| `vid_display` | video/vita.c | 64 | 0 | picks the frame and draws it (all modes but *Original*) |
-| `vid_vblank` | video/vita.c | 64 | 0 | screen timing for *Lowest latency* and *Original* |
+| `vid_display` | video/vita.c | 64 | 0 | picks the frame and draws it (every display offered) |
+| `vid_vblank` | video/vita.c | 64 | 0 | screen timing for *Lowest latency* (and the Direct display, kept only as a fallback) |
 | input (pthread) | input/vita.c | 96 | 0 | buttons, touch, sends controller events |
 | `InputSend` | moonlight-common-c | default | 0 | sends input packets |
-| motion, stats (pthreads) | input/motion.c, stream_stats.c | default | 0 | gyro/accelerometer, statistics once a second |
-| `frame_pacer` | video/vita.c | 0, as in the original code | any | original frame pacer: in direct display mode with *Frame pacer* on, drops frames above the stream rate |
+| motion, stats (pthreads) | input/motion.c, stream_stats.c | default | 0 | gyro/accelerometer, statistics once a second (and the lines of a frame trace) |
+| `frame_pacer` | video/vita.c | 0, as in the original code | any | original frame pacer: in the Direct display (a fallback since 1.6.0-beta.4) with `enable_frame_pacer`, drops frames above the stream rate |
 | `boxart` (pthread) | gui/boxart.c | 176 | any | cover art download, paused while streaming |
 | `log_writer` | log.c | 191 | any | writes the log ring to the memory card, once a second or sooner |
 | `startup` | gui/splash.c | default | any | at start-up only: the steps of `main.c` (network, controls, PCs) while the menu thread renders the fonts |

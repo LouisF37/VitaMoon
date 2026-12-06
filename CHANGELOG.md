@@ -3,6 +3,66 @@
 All notable changes of this project. Versions follow [Semantic Versioning](https://semver.org);
 milestones are named after the phases of the moon ([docs/RELEASING.md](docs/RELEASING.md)).
 
+## 1.6.0-beta.4 "Premier Croissant" (2026-12-06)
+
+What the week of tests of 1.6.0-beta.3 settled (23 November to 5 December 2026, Final Fantasy IX at 60
+frames a second, at home and over the Internet), two options to try, and the measurements that were
+missing to explain the rest.
+
+- **Defaults**: *Maximum CPU and GPU speed* is off. At 444 / 222 MHz the Vita decoded and drew faster
+  (4.3 → 3.8 ms, 4.8 → 3.0 ms) but the delay fell by 5 ms only, less than between two identical
+  sessions, for 17.5 % of battery an hour against 16.4 %. A setting already saved is kept.
+- **Removed**:
+  - the *Original* profile and the *Direct* display (with its *Frame pacer* and *Wait for the screen
+    refresh* rows): a little worse than *Lowest latency* in the tests (about 12 ms more on the Vita
+    side on the test page, 4 to 9 ms more in game, more frames lost). A saved Direct display becomes
+    Low latency; the Direct path stays only as the fallback if the display thread cannot start;
+  - from *Tests (beta)*: the decoder's delay mode (Low equalled Off at 960 x 544; Mode 1, Mode 2 and
+    High refused with 0x80620002; meant for B-frames, which Sunshine does not send), the decoder's
+    reference frames (now always 4; 1 at 1280 x 720 left as many pictures in the decoder), and the 5 ms
+    sound packets (the sound queue then held 150 ms instead of 300 and overflowed at each Wi-Fi freeze
+    of 0.15 s or more). The build no longer makes the decoder's import stub (`cmake/vita/`).
+  - Kept in *Tests (beta)*: *Show frames at once* (about 9 ms less, but tearing) and *Skip late frames*.
+- **New in Tests (beta)**, off by default:
+  - **Stronger catch-up**: the decoder catch-up probes every frame above the level of the stream's
+    first empty answer (logged), and asks again up to 4 times, 1.5 ms apart, while no frame waits to be
+    decoded. In game the decoder still kept 3 pictures where the test page kept 2; this tries to get
+    the third out before the next frame arrives. Needs *Decoder catch-up*.
+  - **Longer frame queue**: 60 complete frames may wait for the decoder instead of 15, so that the
+    frames held back by a Wi-Fi freeze, arriving together, are not all thrown away by an overflow
+    (which then waits for a key frame). moonlight-common-c patch 0005 (`LiVitaDecodeQueueSize()`); its
+    overflow log line now gives the frame number.
+- **Quick menu > Trace every frame for 5 min**: one line per frame in `stats/session-<date>-trace.csv`,
+  from the PC's capture and its capture + encode time to the first packet, the whole frame, the
+  decoder call, the picture leaving the decoder (pictures still inside, which call gave it), the
+  display taking it, the flip and the refresh that shows it; replaced, never seen, hidden as late. The
+  same row shows the time left and ends it sooner. Written 3 s behind the stream, about 8 KB a second (2.3 MB in all)
+  (`src/video/frame_trace.c`, `frame_trace_logic.h`).
+- **New per-second columns**, for every display: refreshes with a new frame (`new_vis`), without
+  (`no_new`), frames flipped but never seen because a later flip landed on the same refresh
+  (`superseded`), flip to that refresh (`slack_p10_us`, `slack_p50_us`), Wi-Fi in dBm as the Vita gives
+  it (`wifi_dbm`), the longest stall of the second (`stall_ms`), the stronger catch-up's tries
+  (`pull_retry`, `pull_retry_got`) and whether a trace runs (`trace`). The `.txt` summary adds new
+  frames on screen a second, flip to refresh, and the stalls.
+- **Stalls**: no frame for 100 ms or more writes a `stall` log line when the next one arrives (how long,
+  frames lost, frames waiting behind it, ping).
+- **In-game delay meter**: each press also gets the ping, the answering frame's capture + encode time,
+  and what the PC took to react (`pc_react_us` = first packet − press sent − ping − capture and
+  encoding: the game and the wait for its next capture). An answer must start within 0.4 s of the
+  press (1 s before: in the beta.3 sessions, answers matched over 0.5 s late were other movements;
+  the right ones reached their first packet 65 to 119 ms after the press). The CSV, the minute's log
+  line and the summary count only the reliable presses (in order, unambiguous, made on a still
+  screen), marked `reliable` in the presses file.
+- **Fix**: with *Maximum CPU and GPU speed* turned off without restarting VitaMoon, the GPU stayed at
+  222 MHz for the next stream (the CPU was back at 333). Putting the clocks back now sets the GPU again
+  after its crossbar, reads them back and logs any that differ; a stream with the setting off puts the
+  GPU back if it finds it high. The likely cause (the GPU at 111 MHz refused while its crossbar was
+  still at 166) is not confirmed on a Vita: the log will say.
+- Tests: `test_trace.c` 30 checks (the trace against a simulated stream); `test_press.c` 32 (the 0.4 s
+  limit, reliable presses, the PC's reaction); `test_config.c` (defaults, a saved Direct display,
+  removed settings ignored); `test_misc.c` (trace files pruned with their stream); `test_quickmenu.c`
+  (the new row). The quick menu screenshot shows its eight rows.
+
 ## 1.6.0-beta.3 "Premier Croissant" (2026-11-28)
 
 Measurements only, for a week of tests: nothing changes in the stream itself. Each stream's files say

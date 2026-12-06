@@ -1,7 +1,8 @@
 /*
  * Which statistics files to delete: every stream writes session-<stamp>.txt and
  * session-<stamp>.csv in <data>/stats (about 2 MB an hour since 1.6.0-beta.3),
- * and session-<stamp>-presses.csv when a press was measured; they were never
+ * session-<stamp>-presses.csv when a press was measured, and a frame trace
+ * (Quick menu, about 2.3 MB for 5 minutes) when one was asked; they were never
  * deleted before, so the folder grew without end. The newest
  * STATS_KEEP_SESSIONS stamps are kept (100 since 1.6.0-beta.3, 30 before); the
  * stamp (YYYYMMDD-HHMMSS) sorts as the date does.
@@ -16,17 +17,23 @@
 #define STATS_KEEP_SESSIONS 100
 #define STATS_STAMP_LEN 15   /* YYYYMMDD-HHMMSS */
 
-/* The stamp of a session file name ("session-<stamp>.txt", ".csv" or
- * "-presses.csv"), or NULL. */
+/* The stamp of a session file name ("session-<stamp>.txt", ".csv",
+ * "-presses.csv", and since 1.6.0-beta.4 the frame traces "-trace.csv" and
+ * "-trace-2.csv" to "-trace-9.csv"), or NULL. */
 static inline const char *stats_session_stamp(const char *name) {
   size_t n = strlen(name);
   if (strncmp(name, "session-", 8) != 0)
     return NULL;
+  const char *end = name + 8 + STATS_STAMP_LEN;
   if (n == 8 + STATS_STAMP_LEN + 4) {
-    if (strcmp(name + n - 4, ".txt") != 0 && strcmp(name + n - 4, ".csv") != 0)
+    if (strcmp(end, ".txt") != 0 && strcmp(end, ".csv") != 0)
+      return NULL;
+  } else if (n == 8 + STATS_STAMP_LEN + 10) {
+    if (strcmp(end, "-trace.csv") != 0)
       return NULL;
   } else if (n == 8 + STATS_STAMP_LEN + 12) {
-    if (strcmp(name + n - 12, "-presses.csv") != 0)
+    bool trace = strncmp(end, "-trace-", 7) == 0 && end[7] >= '2' && end[7] <= '9' && strcmp(end + 8, ".csv") == 0;
+    if (strcmp(end, "-presses.csv") != 0 && !trace)
       return NULL;
   } else {
     return NULL;

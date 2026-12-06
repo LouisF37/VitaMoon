@@ -26,7 +26,11 @@
 
 #define MAX_INPUTS 6
 
-/* Display modes, see src/video/vita.c */
+/* Display modes, see src/video/vita.c. DIRECT (the original path) is no longer
+ * offered in the settings since 1.6.0-beta.4 (a little worse than Low latency
+ * in the 1.6.0 tests: about 12 ms more on the Vita side on the test page, 4 to
+ * 9 ms more in game, more frames lost); it stays as the fallback when the display
+ * thread cannot start, and a saved 0 becomes Low latency (config_sanitize). */
 enum { DISPLAY_MODE_DIRECT = 0, DISPLAY_MODE_LOW_LATENCY = 1, DISPLAY_MODE_SMOOTH = 2,
        DISPLAY_MODE_PACED = 3 };
 
@@ -126,20 +130,17 @@ typedef struct _CONFIGURATION {
   bool sky_anticlockwise;   // ... the other way round
   int tap_time_ms;      // trackpad: longest touch that is a click (TAP_TIME_MIN..MAX)
   bool rear_touch;      // the rear touch pad acts as buttons (L2/R2 top, L3/R3 bottom by default)
-  // Tests of the 1.1 betas (Settings > Tests (beta)). Their defaults keep 1.0's
-  // behaviour; docs/design/tests-1.1.md says what each one measures.
-  int test_decoder_delay;   // TEST_DELAY_OFF, or one of the decoder's delay modes
-  int test_decoder_refs;    // reference frames the decoder is created with: 4, 2 or 1
+  // Tests of the betas (Settings > Tests (beta)), all off by default;
+  // docs/design/tests-1.1.md says what each one measures.
   bool test_skip_late;      // frames over 100 ms late are decoded but not shown
   bool test_immediate_flip; // Low latency display: a frame goes on screen at once
-  bool test_audio_5ms;      // the PC sends 5 ms sound packets instead of 10
+  bool test_catchup_retry;  // stronger decoder catch-up: lowest floor, retried a little later
+  bool test_queue_60;       // moonlight-common-c keeps up to 60 complete frames instead of 15
 } CONFIGURATION, *PCONFIGURATION;
 
-/* Tests (beta): decoder delay modes offered, in the order of the settings.
- * 0 leaves the decoder alone; src/video/vita.c gives each its mode value. */
-#define TEST_DELAY_OFF 0
-#define TEST_DELAY_COUNT 5
-#define TEST_REFS_DEFAULT 4
+/* Reference frames the decoder is created with, as in 1.0 (Tests (beta) also
+ * offered 2 and 1 until 1.6.0-beta.3: removed, see docs/design/tests-1.1.md). */
+#define DECODER_REF_FRAMES 4
 
 /* Trackpad tap: the settings offer 100 to 250 ms in steps of 50. */
 #define TAP_TIME_MIN 100

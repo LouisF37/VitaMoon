@@ -212,16 +212,14 @@ static int ini_handle(void *out, const char *section, const char *name,
       config->tap_time_ms = INT(value);
     } else if (strcmp(name, "rear_touch") == 0) {
       config->rear_touch = BOOL(value);
-    } else if (strcmp(name, "test_decoder_delay") == 0) {
-      config->test_decoder_delay = INT(value);
-    } else if (strcmp(name, "test_decoder_refs") == 0) {
-      config->test_decoder_refs = INT(value);
     } else if (strcmp(name, "test_skip_late") == 0) {
       config->test_skip_late = BOOL(value);
     } else if (strcmp(name, "test_immediate_flip") == 0) {
       config->test_immediate_flip = BOOL(value);
-    } else if (strcmp(name, "test_audio_5ms") == 0) {
-      config->test_audio_5ms = BOOL(value);
+    } else if (strcmp(name, "test_catchup_retry") == 0) {
+      config->test_catchup_retry = BOOL(value);
+    } else if (strcmp(name, "test_queue_60") == 0) {
+      config->test_queue_60 = BOOL(value);
     }
   }
   return 0;
@@ -254,6 +252,9 @@ void config_sanitize(PCONFIGURATION config) {
     config->stream.packetSize = PACKET_SIZE_DEFAULT;
   if (config->display_mode < DISPLAY_MODE_DIRECT || config->display_mode > DISPLAY_MODE_PACED)
     config->display_mode = DISPLAY_MODE_SMOOTH;
+  // The Direct display is no longer offered (1.6.0-beta.4): its nearest mode.
+  if (config->display_mode == DISPLAY_MODE_DIRECT)
+    config->display_mode = DISPLAY_MODE_LOW_LATENCY;
   if (config->touchscreen_mode < 0 || config->touchscreen_mode > 3)
     config->touchscreen_mode = 0;
   if (config->controller_type < 1 || config->controller_type > 4)
@@ -265,10 +266,6 @@ void config_sanitize(PCONFIGURATION config) {
     config->tap_time_ms = TAP_TIME_DEFAULT;
   if (config->sky_speed < SKY_STILL || config->sky_speed >= SKY_SPEED_COUNT)
     config->sky_speed = SKY_STILL;
-  if (config->test_decoder_delay < TEST_DELAY_OFF || config->test_decoder_delay >= TEST_DELAY_COUNT)
-    config->test_decoder_delay = TEST_DELAY_OFF;
-  if (config->test_decoder_refs != 1 && config->test_decoder_refs != 2 && config->test_decoder_refs != 4)
-    config->test_decoder_refs = TEST_REFS_DEFAULT;
   if (!(config->motion_controls_scalar_x >= 0.1f && config->motion_controls_scalar_x <= 5.0f))
     config->motion_controls_scalar_x = 1.2f;
   if (!(config->motion_controls_scalar_y >= 0.1f && config->motion_controls_scalar_y <= 5.0f))
@@ -360,11 +357,10 @@ void config_save(const char* filename, PCONFIGURATION config) {
   write_config_bool(fd, "sky_anticlockwise", config->sky_anticlockwise);
   write_config_int(fd, "tap_time_ms", config->tap_time_ms);
   write_config_bool(fd, "rear_touch", config->rear_touch);
-  write_config_int(fd, "test_decoder_delay", config->test_decoder_delay);
-  write_config_int(fd, "test_decoder_refs", config->test_decoder_refs);
   write_config_bool(fd, "test_skip_late", config->test_skip_late);
   write_config_bool(fd, "test_immediate_flip", config->test_immediate_flip);
-  write_config_bool(fd, "test_audio_5ms", config->test_audio_5ms);
+  write_config_bool(fd, "test_catchup_retry", config->test_catchup_retry);
+  write_config_bool(fd, "test_queue_60", config->test_queue_60);
   write_config_int(fd, "controller_type", config->controller_type); // top level
   
 
@@ -483,7 +479,11 @@ void config_set_defaults(PCONFIGURATION config) {
   config->mouse_acceleration = 150;
   config->enable_ref_frame_invalidation = false;
   config->enable_vita_vblank_wait = false;
-  config->boost_clocks = true;
+  // Off since 1.6.0-beta.4: in the 1.6.0 tests 444 / 222 MHz decoded and drew
+  // faster (4.3 -> 3.8 ms, 4.8 -> 3.0 ms) but the delay fell by 5 ms only, less
+  // than between two identical sessions, for more battery (17.5 % an hour
+  // against 16.4 %).
+  config->boost_clocks = false;
   config->match_refresh_rate = true;
   config->low_latency_audio = true;
   config->display_mode = DISPLAY_MODE_SMOOTH;
@@ -519,11 +519,10 @@ void config_set_defaults(PCONFIGURATION config) {
   config->sky_speed = SKY_MEDIUM;
   config->sky_anticlockwise = false;
   config->rear_touch = true;
-  config->test_decoder_delay = TEST_DELAY_OFF;
-  config->test_decoder_refs = TEST_REFS_DEFAULT;
   config->test_skip_late = false;
   config->test_immediate_flip = false;
-  config->test_audio_5ms = false;
+  config->test_catchup_retry = false;
+  config->test_queue_60 = false;
 
   config->double_tap_sprint_step_time = 200;
 

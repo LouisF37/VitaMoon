@@ -48,7 +48,7 @@ Sources:
 | Optimised build (-O2; everything was built at -O0 before) | always | juan (same fix, -O2); dubleyu builds at -O3 | — |
 | Streaming threads at priority 64, network on core 1, decoding on core 2, display and input on core 0 | *Spread work over the cores* (on) | dubleyu | no figure |
 | Pthreads for input, motion, statistics and cover art | always | dubleyu | crashes in `sem_timedwait` with kernel threads |
-| Clocks 444/222/222/166 MHz while connecting and streaming, Wi-Fi in performance mode | *Maximum CPU and GPU speed* (on) | dubleyu, juan (while connecting), VitaRPS5 | juan: battery 426 mA in his balanced preset vs 312 mA in his battery preset (about 5 h vs 7 h) |
+| Clocks 444/222/222/166 MHz while connecting and streaming, Wi-Fi in performance mode | *Maximum CPU and GPU speed* (off since 1.6.0-beta.4: no noticeable gain in the 1.6.0 tests, decode 4.3 → 3.8 ms and drawing 4.8 → 3.0 ms, but the delay 5 ms lower only, less than between two identical sessions; 17.5 % of battery an hour against 16.4 %) | dubleyu, juan (while connecting), VitaRPS5 | juan: battery 426 mA in his balanced preset vs 312 mA in his battery preset (about 5 h vs 7 h) |
 | Controls read once per controller sample | *Read the controls in step with the Vita* (on) | juan | no figure |
 | Ask the PC to capture at the screen's exact rate (59.94 Hz) | *Match the Vita screen rate* (on) | this project | at 60.00 fps one frame in about 1000 (every ~17 s) cannot be shown; applies if Sunshine accepts the rate |
 | Warn when Wi-Fi power saving or Bluetooth is on | Computers page | this project, juan | juan: frame loss ~50 per minute → 0 with a strong signal and Bluetooth off |

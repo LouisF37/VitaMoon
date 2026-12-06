@@ -1,23 +1,36 @@
-# Tests of the 1.1 betas
+# Tests of the betas
 
-VitaMoon 1.1.0-beta.1 adds options to measure, not to keep: each is set to 1.0's behaviour by default,
-grouped in *Settings > Tests (beta)*. Sessions with and without each one decide what a later version
-keeps as a default; the category then goes away. 1.5.0 was released before these sessions: it keeps
-the category, every option still off by default. One change at a time, five minutes at the same place in the
-same game, and the `stats` files and the log of each session.
+VitaMoon 1.1.0-beta.1 added options to measure, not to keep: each is off by default, grouped in
+*Settings > Tests (beta)*. Sessions with and without each one decide what a later version keeps as a
+default; the category then goes away. 1.5.0 was released before these sessions: it kept the category,
+every option still off. One change at a time, five minutes at the same place in the same game, and the
+`stats` files and the log of each session.
 
 | Option | What it changes | Where to look |
 |---|---|---|
-| Decoder delay mode | Off, Low, Mode 1, Mode 2, High | log `decoder delay mode`, CSV `hold_avg_x100`, `r2p_avg_us` |
-| Decoder reference frames | 4 (1.0), 2, 1 | log `reference frames`, CSV `dec_err`, the picture |
 | Skip late frames | frames over 100 ms late are decoded, not shown | CSV `late_hidden`, log `late frames` |
 | Show frames at once | Low latency display: no wait for the refresh | CSV `r2p_avg_us`, tearing on screen |
-| 5 ms sound packets | the PC sends 5 ms of sound per packet instead of 10 | CSV `aud_underrun`, `aud_wait_max_us`, log `sound gap` |
+| Stronger catch-up (1.6.0-beta.4) | the decoder catch-up probes every frame above the stream's first level, and tries again a little later | CSV `pull_retry`, `pull_retry_got`, `hold_avg_x100`; trace columns `how`, `hold` |
+| Longer frame queue (1.6.0-beta.4) | 60 complete frames may wait for the decoder instead of 15 | log `queue overflow` and `stall`, CSV `lost` |
+
+Removed in 1.6.0-beta.4, after the tests of 1.6.0 (sessions of 23 November to 5 December 2026, on
+Final Fantasy IX at 60 frames a second):
+- the *decoder delay mode*: Low gave the same hold as Off at 960 x 544, in Smooth and in Low latency
+  (it sends the value 0, probably the decoder's default); Mode 1, Mode 2 and High were refused at
+  1280 x 720 with 0x80620002 (an invalid parameter); and the mode is meant for streams with B-frames,
+  which Sunshine does not send;
+- the *decoder reference frames*: 1 at 1280 x 720 left as many pictures in the decoder and made the
+  test page worse; the runs planned at 960 x 544 (2 and 1) were not made, and 4 stays, as in 1.0;
+- the *5 ms sound packets*: the sound queue, a fixed number of packets (about 30), then held 150 ms
+  instead of 300 and overflowed at each Wi-Fi freeze of 0.15 s or more.
+
+The decoder is made for 4 reference frames, its delay mode is not set, and the PC sends 10 ms sound
+packets. Their sections below are kept as the record of what was measured.
 
 The quick menu's *Measure the delay* (below) gives the delay a player feels, press to picture, which
 the statistics cannot: it is the measure that compares these options best.
 
-## Decoder delay mode
+## Decoder delay mode (removed in 1.6.0-beta.4)
 
 The Vita's hardware decoder keeps 3 to 4 pictures before handing one back (`hold_avg_x100` about 360
 in the 1.0.0 sessions): about 60 ms at 60 frames a second, and about 170 ms on a still screen, when the
@@ -36,7 +49,7 @@ its FFmpeg port offers the four values 0, 2, 4 and 6 (`VITA_AVCDEC_DELAY_MODE_LO
   VitaMoon restarts (the setting shows it).
 - Expected if it works: `hold_avg_x100` well below 360, and `r2p_avg_us` lower by up to 50 ms.
 
-## Decoder reference frames
+## Decoder reference frames (removed in 1.6.0-beta.4)
 
 The decoder is created for 4 reference frames, while the PC's encoder declares how many it uses in
 each stream header (the log says it once per stream: `the PC's encoder declares 1 reference frame`).
@@ -69,7 +82,7 @@ two (tearing). The statistics count such a frame as visible when it is flipped. 
 Borealis interface has the same option; its default went back to the next-frame flip in September
 2026 (`da1a0d5`, *prefer next-frame presentation*).
 
-## 5 ms sound packets
+## 5 ms sound packets (removed in 1.6.0-beta.4)
 
 moonlight-common-c asks the PC for 10 ms sound packets when the renderer declares a slow Opus decoder
 (`CAPABILITY_SLOW_OPUS_DECODER`, which VitaMoon has always declared) and 5 ms ones otherwise. This
@@ -81,6 +94,44 @@ ran out) now writes a log line with how long ago the last packet came, how many 
 many were lost. A gap long after the last packet points to the Wi-Fi or the PC; a gap with a recent
 packet points to the Vita's side. The CSV column `aud_wait_max_us` is the longest wait between two
 packets in each second.
+
+## Stronger catch-up
+
+The decoder catch-up (*Performance > Decoder catch-up*, `decoder_pull()` in `src/video/vita.c`) asks
+the decoder for a picture with an empty access unit right after each decode call, when it holds more
+pictures than a floor. An empty answer raises the floor to the current hold, and the floor steps back
+down every 3 s to the level of the stream's first empty answer (`pull_base`, logged). In game, at
+960 x 544, the decoder still kept 3 pictures where the test page kept 2.
+
+With this option, the floor stays at `pull_base`, so every frame above it is probed, and an empty
+answer is asked again up to 4 times, 1.5 ms apart, as long as the decoder holds more than `pull_base`
+and no frame waits to be decoded (`LiGetPendingVideoFrames()`): a picture the decoder was still
+finishing may then leave before the next frame arrives instead of with it. The cost is up to 6 ms of
+waiting on the decode thread per frame, ended as soon as a frame arrives. Expected if it works: fewer
+pictures held in game (`hold_avg_x100` towards 200) and a lower `r2p_avg_us`; the CSV counts the later
+tries and those that returned a picture, and a frame trace marks each picture's call (`how` 2).
+
+## Longer frame queue
+
+moonlight-common-c keeps up to 15 complete frames waiting for the decoder. After a Wi-Fi freeze, the
+frames held back arrive together; if they overflow that queue, all of them are thrown away and a key
+frame is asked for (the picture waits for it). With this option the queue holds 60 frames
+(`LiVitaDecodeQueueSize()`, moonlight-common-c patch 0005); the overflow log line now gives the frame
+number. The freeze itself stays; what should go away is the frames lost after it and the wait for a
+key frame. To compare across two quarter-hour stalls with and without it: log `queue overflow` and
+`stall` lines, CSV `lost` and `idr`.
+
+## Frame trace (Quick menu)
+
+*Trace every frame for 5 min* in the quick menu writes one line per video frame to
+`stats/session-<date>-trace.csv` (`-trace-2.csv` and so on for later ones in the same stream): the
+PC's capture time and its capture + encode time, then on the Vita's clock the first packet, the whole
+frame, the hand-off to VitaMoon, the decoder call, the picture leaving the decoder (with the pictures
+still inside and the call that gave it), the display taking it, the flip and the refresh it shows at,
+and whether it was replaced before drawing, never seen (another flip on the same refresh) or hidden as
+late. The lines are written a few seconds behind the stream (about 8 KB a second, 2.3 MB for 5
+minutes), so the file is complete even if the stream ends early; the same row ends a trace sooner.
+Logic and file format: `src/video/frame_trace_logic.h`, tested on a PC (`tools/tests/test_trace.c`).
 
 ## Measure the delay (press to picture)
 

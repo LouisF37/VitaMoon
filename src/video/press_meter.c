@@ -105,7 +105,8 @@ static void dec_sync(uint32_t gen) {
   __atomic_store_n(&dec_gen, gen, __ATOMIC_RELEASE);   /* after the reset: see press_meter_counters */
 }
 
-void press_meter_on_frame(int frame, uint32_t bytes, bool key_frame, uint64_t first_us, uint64_t assembled_us) {
+void press_meter_on_frame(int frame, uint32_t bytes, bool key_frame, uint64_t first_us, uint64_t assembled_us,
+                          uint32_t host_us, uint32_t rtt_ms) {
   uint32_t gen = __atomic_load_n(&s_gen, __ATOMIC_ACQUIRE);
   dec_sync(gen);
   entry_t v;
@@ -124,6 +125,8 @@ void press_meter_on_frame(int frame, uint32_t bytes, bool key_frame, uint64_t fi
   press_sample m;
   if (!press_det_on_frame(&det, frame, bytes, key_frame, first_us, assembled_us, &m))
     return;
+  m.host_us = host_us;
+  m.rtt_ms = rtt_ms;
   for (int i = 0; i < HELD_N; i++) {
     if (!dec_used[i]) {
       dec_held[i].s = m;

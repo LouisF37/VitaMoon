@@ -1,6 +1,6 @@
 #!/bin/bash
 # PC-side tests of the parts of the app that do not need a Vita: pacing of
-# the "Paced" display, late frames, press-to-picture test, in-game delay meter, settings file, SPS rewrite, URL encoding, session
+# the "Paced" display, late frames, press-to-picture test, in-game delay meter, frame trace, settings file, SPS rewrite, URL encoding, session
 # percentiles, quick menu, log ring, title font coverage, waiting moon,
 # start-up screen, library order, home screen, rounded covers, twinkling stars, trackpad tap and
 # the Home and Away connections (addresses of a PC).
@@ -24,6 +24,7 @@ $cc -I"$here" -I"$root/src/video" "$here/test_pacing.c" "$root/src/video/pacing.
 $cc -I"$here" -I"$root/src/video" "$here/test_late.c" -o "$out/test_late"
 $cc -I"$here" -I"$root/src/video" "$here/test_latency.c" -o "$out/test_latency"
 $cc -I"$here" -I"$root/src/video" "$here/test_press.c" -o "$out/test_press"
+$cc -I"$here" -I"$root/src/video" "$here/test_trace.c" -o "$out/test_trace"
 $cc -I"$here" -I"$root/libgamestream" -I"$root/src/video" -I"$root/src" -I"$root/third_party/moonlight-common-c/src" \
     "$here/test_misc.c" "$root/libgamestream/url.c" -o "$out/test_misc"
 $cc -w -fcommon -D__vita__ -I"$here" -I"$out/inc" -I"$root/src" -I"$root/third_party/inih" \
@@ -48,7 +49,7 @@ $cc -w -I"$here" -I"$root/libgamestream" -I"$hb" -I"$root/third_party/moonlight-
     -o "$out/test_sps"
 
 status=0
-for t in test_pacing test_late test_latency test_press test_misc test_config test_sps test_quickmenu test_log test_ui test_mdns test_splash test_library test_home test_cover test_route; do
+for t in test_pacing test_late test_latency test_press test_trace test_misc test_config test_sps test_quickmenu test_log test_ui test_mdns test_splash test_library test_home test_cover test_route; do
   "$out/$t" || status=1
 done
 # The release archiving script (tools/dev/archive_betas.py), against an imitation of GitHub.

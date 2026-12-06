@@ -26,9 +26,11 @@ void press_meter_session_start(void);
  * state just handed to moonlight-common-c. */
 void press_meter_on_press(uint64_t read_us, uint64_t sent_us);
 
-/* Decode thread: every frame received, in order; then every picture out of
- * the decoder (frame: the frame it belongs to). */
-void press_meter_on_frame(int frame, uint32_t bytes, bool key_frame, uint64_t first_us, uint64_t assembled_us);
+/* Decode thread: every frame received, in order, with its capture + encode
+ * time on the PC and the estimated ping then (0: unknown); then every picture
+ * out of the decoder (frame: the frame it belongs to). */
+void press_meter_on_frame(int frame, uint32_t bytes, bool key_frame, uint64_t first_us, uint64_t assembled_us,
+                          uint32_t host_us, uint32_t rtt_ms);
 void press_meter_on_decoded(int frame, uint64_t t_us);
 
 /* Display thread (the decode thread in Direct mode): a picture of `frame`

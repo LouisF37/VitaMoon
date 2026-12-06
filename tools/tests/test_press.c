@@ -114,12 +114,24 @@ int main(void) {
   CHECK(sim_answer(&s) && s.last.press.seq == 1 && s.last.waiting == 2 && s.d.ambiguous == 1,
         "two presses could be the cause: the oldest, marked ambiguous");
 
-  /* No answer within a second */
+  /* No answer within 0.4 s */
   sim_init(&s);
   sim_quiet(&s, 12);
   press_det_add_press(&s.d, 1, s.t, s.t + 300);
   sim_quiet(&s, 70);   /* 1.17 s */
-  CHECK(s.d.expired == 1 && s.d.qn == 0, "a press with no answer within 1 s expires");
+  CHECK(s.d.expired == 1 && s.d.qn == 0, "a press with no answer expires");
+  CHECK(PRESS_EXPIRY_US == 400000u, "the answer must come within 0.4 s");
+  sim_init(&s);
+  sim_quiet(&s, 12);
+  press_det_add_press(&s.d, 1, s.t, s.t + 300);
+  sim_quiet(&s, 21);   /* 350 ms */
+  CHECK(sim_answer(&s) && s.last.press.seq == 1 && s.d.expired == 0, "an answer 350 ms after the press is measured");
+  sim_init(&s);
+  sim_quiet(&s, 12);
+  press_det_add_press(&s.d, 1, s.t, s.t + 300);
+  sim_quiet(&s, 27);   /* 450 ms */
+  CHECK(!sim_answer(&s) && s.d.expired == 1 && s.d.unmatched == 1,
+        "a jump 450 ms after the press is not taken as its answer (late answers are rejected)");
 
   /* A full queue */
   sim_init(&s);
@@ -178,6 +190,28 @@ int main(void) {
   CHECK(press_sample_ordered(&p), "points in order");
   p.decoded_us = 250;
   CHECK(!press_sample_ordered(&p), "a picture decoded before its frame was complete is flagged");
+
+  /* Which samples the totals keep, and the PC's reaction */
+  p.decoded_us = 400;
+  p.waiting = 1;
+  p.press.inburst = false;
+  CHECK(press_sample_reliable(&p), "in order, unambiguous, screen still: reliable");
+  p.waiting = 2;
+  CHECK(!press_sample_reliable(&p), "two presses could be the cause: not reliable");
+  p.waiting = 1;
+  p.press.inburst = true;
+  CHECK(!press_sample_reliable(&p), "pressed while the screen was moving: not reliable");
+  p.press.inburst = false;
+  p.decoded_us = 250;
+  CHECK(!press_sample_reliable(&p), "out of order: not reliable");
+  memset(&p, 0, sizeof(p));
+  p.press.sent_us = 1000000;
+  p.first_us = 1090000;   /* 90 ms after it left */
+  p.host_us = 6000;
+  p.rtt_ms = 10;
+  CHECK(press_sample_pc_react_us(&p) == 74000, "PC reaction: 90 ms - 10 ms of ping - 6 ms of capture and encoding");
+  p.rtt_ms = 0;
+  CHECK(press_sample_pc_react_us(&p) == INT32_MIN, "unknown ping: no reaction time");
 
   return TEST_END();
 }

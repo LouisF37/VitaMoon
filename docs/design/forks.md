@@ -12,7 +12,7 @@ none of these commits (it forked 0.13.2). Read at commit `d77bc0d` (1.0.1).
 
 | Item | In VitaMoon | Notes |
 |---|---|---|
-| Decoder delay mode (`sceAvcdecSetLowDelayModeNongameapp`, lowest mode, 4 reference frames) | test option (1.1.0-beta.1) | same import library and NIDs, weak import; *Tests (beta) > Decoder delay mode* |
+| Decoder delay mode (`sceAvcdecSetLowDelayModeNongameapp`, lowest mode, 4 reference frames) | test option (1.1.0-beta.1), removed in 1.6.0-beta.4 | the lowest mode equalled no call at 960 x 544, the others were refused; 4 reference frames kept ([tests-1.1.md](tests-1.1.md)) |
 | Stale frames dropped over 100 ms with a key-frame request (`0e9d823`, removed by `f064cc5`) | reworked, test option | decoded but not shown, drift-proof reference (`src/video/late_frames.h`) |
 | Immediate presentation (default reverted to next-frame by `da1a0d5`) | test option | *Low latency* display only |
 | Rear touch zones: an on/off switch; margins of 80 by default, then back to 0 (`ConfigManager.cpp`, rear-touch schema 2) | the switch | *Touch > Rear touch pad*; the dead zone stays at 0 by default, as the original went back to |
@@ -115,4 +115,4 @@ rest was read for what a Vita client needs whatever the protocol.
 | Delay probes: decoder hold, receive backlog, audio gaps, presentation order | mostly | VitaMoon's per-second CSV has decoder hold, receive and queue times, audio buffer and gaps, late and repeated frames |
 | Button-press-to-picture meter (`PIPE/PRESS`: matches a press to the next big frame) | yes, reworked | 1.1.0-beta.1: VitaMoon presses A itself and watches a test page turn white (quick menu > *Measure the delay*), so no frame has to be guessed |
 | Microphone, PSN, console wake-up over the Internet | no | not in the Moonlight protocol, or done by Sunshine |
-| Latency presets that change several settings at once | yes | *Profile* (Smooth, Paced, Lowest latency, Original) |
+| Latency presets that change several settings at once | yes | *Profile* (Smooth, Paced, Lowest latency; *Original* until 1.6.0-beta.3) |

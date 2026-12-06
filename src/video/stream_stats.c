@@ -40,6 +40,7 @@
 #include "latency_test.h"
 #include "press_meter.h"
 #include "thread_stats.h"
+#include "frame_trace.h"
 
 #ifndef BUILD_ID
 #define BUILD_ID "unknown"
@@ -48,6 +49,8 @@
 #define OVERLAY_LINES 1      /* frame rate, latency, bitrate: the rest is in the CSV */
 #define OVERLAY_LINE_LEN 96
 #define RX_RING 64
+#define STALL_MIN_US 100000   /* no frame for this long: a stall, logged */
+#define WIFI_DBM_UNKNOWN -999
 
 /* ---- lock-free accumulators (one writer thread, reset by the stats thread) ---- */
 
@@ -113,11 +116,23 @@ static uint32_t interval_over;                 /* intervals over 1.5 frame times
  * Unambiguous samples in order only. Statistics thread. */
 static hist_t h_press_first = {.step_us = 1000};   /* 0-512 ms */
 static hist_t h_press_shown = {.step_us = 1000};
+static hist_t h_press_react = {.step_us = 1000};   /* the PC's reaction (press_sample_pc_react_us), negatives as 0 */
+/* Flip queued -> the refresh it shows at (display thread). */
+static hist_t h_slack = {.step_us = 100};          /* 0-51.2 ms */
+static uint64_t last_flip_visible_us;              /* display thread: refresh of the previous flip */
+static uint32_t s_half_refresh_us = 8341;
+/* Stalls (decode thread writes, statistics thread reads at the end) */
+static uint32_t sess_stalls, sess_stall_ms, sess_stall_lost, sess_stall_max_ms;
 
 /* First packet -> visible of the current second, 1 ms buckets (the last holds
  * 256 ms and more), for the per-second median and 95th percentile. */
 #define R2P_SEC_BUCKETS 256
 static uint32_t r2p_sec[R2P_SEC_BUCKETS + 1];
+/* Flip -> visible of the current second, 0.25 ms buckets (the last holds 25 ms
+ * and more), for its 10th percentile and median. */
+#define SLACK_SEC_BUCKETS 100
+#define SLACK_SEC_STEP_US 250
+static uint32_t slack_sec[SLACK_SEC_BUCKETS + 1];
 
 static struct {
   uint32_t recv;       /* decode units handed to the renderer */
@@ -166,6 +181,11 @@ static struct {
   acc_t in_proc_us;      /* controller read -> handed to moonlight-common-c */
   acc_t in_wire_us;      /* handed to moonlight-common-c -> sent (LiVitaInputSent) */
   uint32_t marks;        /* Quick menu > Mark this moment, whole stream */
+  uint32_t new_vis;      /* screen refreshes that showed a new frame */
+  uint32_t superseded;   /* flips never seen: a later flip landed on the same refresh */
+  uint32_t pull_retry;   /* Tests (beta) > Stronger catch-up: later tries */
+  uint32_t pull_retry_got;  /* ... that returned a picture */
+  uint32_t stall_max_ms; /* longest stall that ended during the second (0: none) */
 } c;
 
 /* Frames this large (about three packets) give the speed at which a frame's
@@ -177,6 +197,7 @@ static RTP_VIDEO_STATS rtp_prev;
 
 /* Video-thread-only state */
 static int last_frame_number = -1;
+static uint64_t stall_prev_receive_us;   /* first packet of the previous frame */
 static uint64_t last_pts_us, last_receive_us;   /* of last_frame_number */
 static uint64_t rx_ring_us[RX_RING];
 static int rx_ring_fn[RX_RING];
@@ -187,7 +208,9 @@ static uint32_t marks_written;        /* markers already in the CSV */
 static uint64_t mark_us;              /* when the last marker's quick menu opened (input thread, atomic) */
 static SceUID s_press_fd = -1;        /* session-<date>-presses.csv, opened at the first sample */
 static char s_press_path[640];
+static char s_trace_base[600];        /* <stats>/session-<date>, for the frame traces */
 static uint32_t sess_presses, sess_samples, sess_clean;
+static uint64_t sess_vblanks, sess_new_vis, sess_superseded;
 
 /* Session state */
 static volatile bool s_running = false;
@@ -222,6 +245,33 @@ void stream_stats_on_frame(int frame_number, int frame_type, int length,
   }
   if (frame_type == FRAME_TYPE_IDR)
     cnt_add(&c.idr, 1);
+
+  // A stall: no frame for STALL_MIN_US or more. Logged when the next one
+  // arrives, with the frames that never came and those that arrived with it.
+  if (receive_us != 0) {
+    if (stall_prev_receive_us != 0 && receive_us > stall_prev_receive_us &&
+        receive_us - stall_prev_receive_us >= STALL_MIN_US) {
+      uint32_t gap_ms = (uint32_t)((receive_us - stall_prev_receive_us) / 1000);
+      int lost = last_frame_number >= 0 && frame_number > last_frame_number + 1
+                 ? frame_number - last_frame_number - 1 : 0;
+      int behind = LiGetPendingVideoFrames();
+      uint32_t ping_ms = 0;
+      if (!LiGetEstimatedRttInfo(&ping_ms, NULL))
+        ping_ms = 0;
+      LOGW("stall", "%u ms without a frame until frame %d: %d frame%s lost, %d more waiting behind it, ping %u ms",
+           (unsigned)gap_ms, frame_number, lost, lost == 1 ? "" : "s", behind, (unsigned)ping_ms);
+      sess_stalls++;
+      sess_stall_ms += gap_ms;
+      sess_stall_lost += (uint32_t)lost;
+      if (gap_ms > sess_stall_max_ms)
+        sess_stall_max_ms = gap_ms;
+      uint32_t cur = __atomic_load_n(&c.stall_max_ms, __ATOMIC_RELAXED);
+      while (gap_ms > cur &&
+             !__atomic_compare_exchange_n(&c.stall_max_ms, &cur, gap_ms, true, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {
+      }
+    }
+    stall_prev_receive_us = receive_us;
+  }
 
   bool follows = last_frame_number >= 0 && frame_number == last_frame_number + 1;
   if (last_frame_number >= 0) {
@@ -267,8 +317,11 @@ void stream_stats_on_frame(int frame_number, int frame_type, int length,
     min_add(&c.host_min_us, (uint32_t)host_latency_tenth_ms * 100);
   }
 
+  uint32_t rtt_ms = 0;
+  if (!LiGetEstimatedRttInfo(&rtt_ms, NULL))
+    rtt_ms = 0;
   press_meter_on_frame(frame_number, length > 0 ? (uint32_t)length : 0, frame_type == FRAME_TYPE_IDR,
-                       receive_us, enqueue_us);
+                       receive_us, enqueue_us, (uint32_t)host_latency_tenth_ms * 100u, rtt_ms);
 }
 
 void stream_stats_on_input_read(uint32_t gap_us) {
@@ -312,8 +365,26 @@ uint64_t stream_stats_receive_time(int frame_number) {
   return rx_ring_fn[slot] == frame_number ? rx_ring_us[slot] : 0;
 }
 
-void stream_stats_on_present(uint32_t render_us, uint32_t swap_us, uint64_t receive_us, uint64_t visible_us) {
+void stream_stats_on_present(uint32_t render_us, uint32_t swap_us, uint64_t receive_us, uint64_t flip_us,
+                             uint64_t visible_us, bool on_vblank) {
   cnt_add(&c.shown, 1);
+  // A new frame on screen, or a flip never seen: the previous flip shows at
+  // the same refresh as this one (two flips queued before one vertical blank,
+  // Low latency display), so that refresh shows only this one.
+  if (on_vblank && last_flip_visible_us != 0 &&
+      (visible_us > last_flip_visible_us ? visible_us - last_flip_visible_us
+                                         : last_flip_visible_us - visible_us) < s_half_refresh_us)
+    cnt_add(&c.superseded, 1);
+  else
+    cnt_add(&c.new_vis, 1);
+  last_flip_visible_us = visible_us;
+  // How long before the refresh that shows it the flip was queued.
+  if (visible_us >= flip_us && flip_us != 0) {
+    uint32_t slack = visible_us - flip_us > UINT32_MAX ? UINT32_MAX : (uint32_t)(visible_us - flip_us);
+    hist_add(&h_slack, slack);
+    uint32_t b = slack / SLACK_SEC_STEP_US;
+    __atomic_fetch_add(&slack_sec[b > SLACK_SEC_BUCKETS ? SLACK_SEC_BUCKETS : b], 1, __ATOMIC_RELAXED);
+  }
   acc_add(&c.render_us, render_us);
   acc_add(&c.swap_us, swap_us);
   if (receive_us != 0 && visible_us >= receive_us) {
@@ -336,6 +407,12 @@ void stream_stats_on_decoder_pull(bool got_picture) {
   cnt_add(&c.pull_try, 1);
   if (got_picture)
     cnt_add(&c.pull_got, 1);
+}
+
+void stream_stats_on_pull_retry(bool got_picture) {
+  cnt_add(&c.pull_retry, 1);
+  if (got_picture)
+    cnt_add(&c.pull_retry_got, 1);
 }
 
 void stream_stats_on_display_late(void) {
@@ -471,9 +548,23 @@ static const char *k_legend =
   "  in_proc_*       controller read -> handed to moonlight-common-c\n"
   "  in_wire_*       handed to moonlight-common-c -> sent on the network\n"
   "  in_gap_max_us   longest gap between two controller reads\n"
-  "  presses         button presses sent; press_n: presses matched to the frame that\n"
-  "                  answered them (in-game delay meter, see below); press_avg_us:\n"
-  "                  their average press -> visible\n"
+  "  presses         button presses sent; press_n: reliable presses matched to the\n"
+  "                  frame that answered them (in-game delay meter, see below);\n"
+  "                  press_avg_us: their average press -> visible\n"
+  "  new_vis         screen refreshes that showed a new frame (every display)\n"
+  "  no_new          refreshes that showed no new frame (vblank - new_vis): the\n"
+  "                  picture stayed the same\n"
+  "  superseded      frames flipped but never seen: a later flip landed on the same\n"
+  "                  refresh (Low latency display)\n"
+  "  slack_p10_us, slack_p50_us  flip queued -> the refresh that shows it: 10th\n"
+  "                  percentile and median (upper bound of 0.25 ms buckets)\n"
+  "  wifi_dbm        Wi-Fi signal in dBm as the Vita gives it (SCE_NETCTL_INFO_GET_\n"
+  "                  RSSI_DBM), written as read; -999 = not readable\n"
+  "  stall_ms        longest wait without a frame that ended during the second, when\n"
+  "                  100 ms or more (each one is in the log with the frames lost)\n"
+  "  pull_retry, pull_retry_got  Tests (beta) > Stronger catch-up: later tries /\n"
+  "                  that returned a picture\n"
+  "  trace           1 while a frame trace runs (see the end of this file)\n"
   "  cpu_<thread>_us time the thread ran during the second; pre_<thread>: times it\n"
   "                  was interrupted or pushed aside. vrecv/vdec: video reception and\n"
   "                  decoding, disp: display, arecv/adec: sound reception and\n"
@@ -503,7 +594,33 @@ static const char *k_legend =
   "  waiting         presses that could have been the cause (1 = unambiguous)\n"
   "  inburst         1 if pressed while the screen was still moving\n"
   "  ordered         1 if the points are in order\n"
-  "Keep waiting=1 and ordered=1; frame_bytes several times quiet_bytes.\n";
+  "  rtt_ms          estimated ping when the answer's first packet arrived\n"
+  "  host_us         capture + encode time of the answering frame on the PC\n"
+  "  pc_react_us     first_us - sent_us - ping - host_us: what the PC took to react\n"
+  "                  (the game, and the wait for its next capture); empty when the\n"
+  "                  ping is not known\n"
+  "  reliable        1 if ordered, waiting=1 and inburst=0: the only presses in the\n"
+  "                  totals of the CSV, the log and the end of this file\n"
+  "An answer must start within 0.4 s of the press (1 s until 1.6.0-beta.3): a\n"
+  "later jump is another movement on screen.\n"
+  "\n"
+  "Frame trace (Quick menu > Trace every frame): session-<date>-trace.csv, one line\n"
+  "per frame for 5 minutes (-trace-2.csv and so on for the next ones). Vita times\n"
+  "in microseconds since the trace began; empty when the step did not happen:\n"
+  "  frame, key, bytes  frame number, 1 for a key frame, its size\n"
+  "  host_us         capture + encode on the PC\n"
+  "  pc_capture_us   capture time on the PC's clock, since the trace's first frame\n"
+  "  first_us, assembled_us  first packet received; whole frame queued\n"
+  "  submit_us       handed to VitaMoon for decoding\n"
+  "  dec_start_us, dec_end_us  the decoder call that took the frame in\n"
+  "  picture_us      its picture left the decoder; hold: pictures still inside then;\n"
+  "                  how: 0 that call, 1 the catch-up right after, 2 a stronger\n"
+  "                  catch-up try\n"
+  "  replaced        1 if that picture was dropped for a newer one before drawing\n"
+  "  pick_us, flip_us  the display took it; its buffer flip was queued\n"
+  "  visible_us      the refresh at which it shows\n"
+  "  superseded      1 if a later flip landed on the same refresh: never seen\n"
+  "  hidden          1 if not shown, over 100 ms late (Tests (beta) > Skip late frames)\n";
 
 /* One line in the log each minute of stream: the CSV has every second, the
  * log keeps the shape of the session (src/log.h). */
@@ -524,7 +641,7 @@ static void minute_log(const char *what) {
   uint32_t n = m->seconds;
   LOGI("health", "%s %u s: %.1f fps shown of %.1f received, %u lost, %u key frames, %u decode errors, %u late, "
        "%u Mbps, ping %u ms, PC %.1f ms, decode %.1f ms, to screen %.1f ms (max %.1f), sound gaps %u, "
-       "poor link %u s, Wi-Fi min %d %%, packets lost %u of %u, presses %u (measured %u, to screen %.0f ms)",
+       "poor link %u s, Wi-Fi min %d %%, packets lost %u of %u, presses %u (reliable %u, to screen %.0f ms)",
        what, n, m->shown / (float)n, m->recv / (float)n, m->lost, m->idr, m->dec_err, m->late,
        (unsigned)((m->kbps / n + 500) / 1000), (unsigned)(m->rtt / n), m->host_us / (float)n / 1000.0f,
        m->dec_us / (float)n / 1000.0f, m->r2p_us / (float)n / 1000.0f, m->r2p_max_us / 1000.0f,
@@ -592,7 +709,7 @@ static void open_session_files(void) {
   if (info >= 0) {
     float refresh = 0.0f;
     sceDisplayGetRefreshRate(&refresh);
-    char line[512];
+    char line[768];
     snprintf(line, sizeof(line),
              APP_NAME " stream statistics\n"
              "build: %s\n"
@@ -616,22 +733,26 @@ static void open_session_files(void) {
     write_fd(info, line);
     SceNetCtlInfo net;
     int signal = sceNetCtlInetGetInfo(SCE_NETCTL_INFO_GET_RSSI_PERCENTAGE, &net) >= 0 ? (int)net.rssi_percentage : -1;
+    int dbm = sceNetCtlInetGetInfo(SCE_NETCTL_INFO_GET_RSSI_DBM, &net) >= 0 ? (int)net.rssi_dbm : WIFI_DBM_UNKNOWN;
     int channel = sceNetCtlInetGetInfo(SCE_NETCTL_INFO_GET_CHANNEL, &net) >= 0 ? (int)net.channel : -1;
     snprintf(line, sizeof(line),
              "this build: decoder_catchup=%d auto_bitrate=%d keep_link_open=%d smooth_edges=%d (4x multisampling in use: %d)\n"
              "performance: yuv_decode=%d reorder_wait_ms=%d thread_pinning=%d\n"
              "controls: read in step with the controller=%d\n"
-             "Wi-Fi: signal %d %%, channel %d, power-save registry value %d (-1 = not readable; 1 is assumed to mean on)\n"
+             "Wi-Fi: signal %d %%, %d dBm as read (-999 = not readable), channel %d, power-save registry value %d "
+             "(-1 = not readable; 1 is assumed to mean on)\n"
              "Bluetooth: %d (1 on, 0 off, -1 not readable)\n\n",
              config.decoder_catchup, config.auto_bitrate, config.http_keepalive, config.ui_msaa,
              gui_msaa_active(), config.decode_yuv, config.video_reorder_wait_ms, config.thread_pinning,
-             config.input_sync, signal, channel, vitapower_wifi_power_save(), vitapower_bluetooth());
+             config.input_sync, signal, dbm, channel, vitapower_wifi_power_save(), vitapower_bluetooth());
     write_fd(info, line);
     snprintf(line, sizeof(line),
-             "tests (beta): decoder_delay=%d (0 off, 1 low, 2 mode 1, 3 mode 2, 4 high) decoder_refs=%d "
-             "skip_late=%d immediate_flip=%d (low latency display only) audio_5ms=%d rear_touch=%d\n\n",
-             config.test_decoder_delay, config.test_decoder_refs, config.test_skip_late,
-             config.test_immediate_flip, config.test_audio_5ms, config.rear_touch);
+             "decoder: %d reference frames, delay mode not set (both fixed since 1.6.0-beta.4)\n"
+             "tests (beta): skip_late=%d immediate_flip=%d (low latency display only) catchup_retry=%d "
+             "(stronger catch-up, needs decoder_catchup) queue_60=%d (frames waiting for the decoder: 60, else 15) "
+             "rear_touch=%d\n\n",
+             DECODER_REF_FRAMES, config.test_skip_late, config.test_immediate_flip, config.test_catchup_retry,
+             config.test_queue_60, config.rear_touch);
     write_fd(info, line);
     write_fd(info, k_legend);
     sceIoClose(info);
@@ -656,7 +777,8 @@ static void open_session_files(void) {
                  "host_min_us;r2p_p50_us;r2p_p95_us;fbytes_avg;fbytes_max;rx_rate_kbps;"
                  "pc_int_max_us;pc_int_over;net_jit_avg_us;net_jit_max_us;pkts;pkt_gaps;pkt_late;"
                  "in_sends;in_proc_avg_us;in_proc_max_us;in_wire_avg_us;in_wire_max_us;in_gap_max_us;"
-                 "presses;press_n;press_avg_us;");
+                 "presses;press_n;press_avg_us;"
+                 "new_vis;no_new;superseded;slack_p10_us;slack_p50_us;wifi_dbm;stall_ms;pull_retry;pull_retry_got;trace;");
   char cols[256] = "";
   for (int i = 0; i < TS_COUNT; i++) {
     size_t used = strlen(cols);
@@ -671,6 +793,8 @@ static void open_session_files(void) {
   memset(&rtp_prev, 0, sizeof(rtp_prev));
   // The in-game presses file: its name only, opened at the first measured press.
   snprintf(s_press_path, sizeof(s_press_path), "%s/session-%s-presses.csv", dir, stamp);
+  // Frame traces (Quick menu): "-trace.csv" and so on, opened when one starts.
+  snprintf(s_trace_base, sizeof(s_trace_base), "%s/session-%s", dir, stamp);
 }
 
 /* Writes the presses measured since the previous second (press_meter.h) to
@@ -692,13 +816,19 @@ static void take_presses(uint32_t *n_out, uint32_t *avg_us_out) {
           s_press_path[0] = 0;   /* not tried again for this stream */
         }
         write_fd(s_press_fd, "press;t_ms;sent_us;first_us;assembled_us;decoded_us;shown_us;"
-                             "frame;frame_bytes;quiet_bytes;waiting;inburst;ordered\n");
+                             "frame;frame_bytes;quiet_bytes;waiting;inburst;ordered;"
+                             "rtt_ms;host_us;pc_react_us;reliable\n");
       }
       // The press times are on moonlight-common-c's clock (LiGetMicroseconds),
       // so t_ms counts from that clock's reading at the start of the session.
       int64_t t_ms = ((int64_t)p->press.read_us - (int64_t)s_start_li_us) / 1000;
-      char line[256];
-      snprintf(line, sizeof(line), "%u;%lld;%lld;%lld;%lld;%lld;%lld;%d;%u;%u;%d;%d;%d\n",
+      bool reliable = press_sample_reliable(p);
+      int32_t react = press_sample_pc_react_us(p);
+      char react_text[16] = "";
+      if (react != INT32_MIN)
+        snprintf(react_text, sizeof(react_text), "%ld", (long)react);
+      char line[320];
+      snprintf(line, sizeof(line), "%u;%lld;%lld;%lld;%lld;%lld;%lld;%d;%u;%u;%d;%d;%d;%u;%u;%s;%d\n",
                (unsigned)p->press.seq, (long long)t_ms,
                (long long)((int64_t)p->press.sent_us - (int64_t)p->press.read_us),
                (long long)((int64_t)p->first_us - (int64_t)p->press.read_us),
@@ -706,18 +836,22 @@ static void take_presses(uint32_t *n_out, uint32_t *avg_us_out) {
                (long long)((int64_t)p->decoded_us - (int64_t)p->press.read_us),
                (long long)((int64_t)p->shown_us - (int64_t)p->press.read_us),
                p->frame, (unsigned)p->frame_bytes, (unsigned)p->quiet_bytes, p->waiting,
-               p->press.inburst ? 1 : 0, ordered ? 1 : 0);
+               p->press.inburst ? 1 : 0, ordered ? 1 : 0, (unsigned)p->rtt_ms, (unsigned)p->host_us, react_text,
+               reliable ? 1 : 0);
       write_fd(s_press_fd, line);
       sess_samples++;
-      if (ordered) {
+      // Only the reliable presses count, in the CSV line, the log and the
+      // session's summary (1.6.0-beta.3 also counted presses with two
+      // possible causes or made while the screen was moving).
+      if (reliable) {
         uint64_t shown = p->shown_us - p->press.read_us;
         sum += shown;
         n++;
-        if (p->waiting == 1) {
-          sess_clean++;
-          hist_add(&h_press_first, (uint32_t)(p->first_us - p->press.read_us));
-          hist_add(&h_press_shown, shown > UINT32_MAX ? UINT32_MAX : (uint32_t)shown);
-        }
+        sess_clean++;
+        hist_add(&h_press_first, (uint32_t)(p->first_us - p->press.read_us));
+        hist_add(&h_press_shown, shown > UINT32_MAX ? UINT32_MAX : (uint32_t)shown);
+        if (react != INT32_MIN)
+          hist_add(&h_press_react, react > 0 ? (uint32_t)react : 0);
       }
     }
   }
@@ -773,6 +907,33 @@ static void emit_second(uint64_t t_us, uint64_t win_us, int vblanks) {
   acc_snap_t in_gap = acc_take(&c.in_gap_us);
   acc_snap_t in_proc = acc_take(&c.in_proc_us);
   acc_snap_t in_wire = acc_take(&c.in_wire_us);
+  uint32_t new_vis = cnt_take(&c.new_vis);
+  uint32_t superseded = cnt_take(&c.superseded);
+  uint32_t no_new = (uint32_t)vblanks > new_vis ? (uint32_t)vblanks - new_vis : 0;
+  uint32_t pull_retry = cnt_take(&c.pull_retry);
+  uint32_t pull_retry_got = cnt_take(&c.pull_retry_got);
+  uint32_t stall_ms = cnt_take(&c.stall_max_ms);
+
+  // 10th percentile and median of flip -> visible over the second.
+  uint32_t slack_counts[SLACK_SEC_BUCKETS + 1];
+  uint32_t slack_total = 0;
+  for (int b = 0; b <= SLACK_SEC_BUCKETS; b++) {
+    slack_counts[b] = __atomic_exchange_n(&slack_sec[b], 0, __ATOMIC_RELAXED);
+    slack_total += slack_counts[b];
+  }
+  uint32_t slack_p10 = 0, slack_p50 = 0;
+  if (slack_total) {
+    uint32_t rank10 = (slack_total * 10 + 99) / 100, rank50 = (slack_total * 50 + 99) / 100, seen = 0;
+    for (int b = 0; b <= SLACK_SEC_BUCKETS; b++) {
+      seen += slack_counts[b];
+      if (!slack_p10 && seen >= rank10)
+        slack_p10 = (uint32_t)(b + 1) * SLACK_SEC_STEP_US;
+      if (seen >= rank50) {
+        slack_p50 = (uint32_t)(b + 1) * SLACK_SEC_STEP_US;
+        break;
+      }
+    }
+  }
 
   // Median and 95th percentile of r2p over the second.
   uint32_t r2p_counts[R2P_SEC_BUCKETS + 1];
@@ -852,6 +1013,7 @@ static void emit_second(uint64_t t_us, uint64_t win_us, int vblanks) {
   rtp_prev = rtp;
   SceNetCtlInfo net;
   int wifi_pct = sceNetCtlInetGetInfo(SCE_NETCTL_INFO_GET_RSSI_PERCENTAGE, &net) >= 0 ? (int)net.rssi_percentage : -1;
+  int wifi_dbm = sceNetCtlInetGetInfo(SCE_NETCTL_INFO_GET_RSSI_DBM, &net) >= 0 ? (int)net.rssi_dbm : WIFI_DBM_UNKNOWN;
 
   s_min.seconds++;
   s_min.shown += shown;
@@ -912,6 +1074,10 @@ static void emit_second(uint64_t t_us, uint64_t win_us, int vblanks) {
                     pc_int.max, pc_int_over, net_jit.avg, net_jit.max, pkts, pkt_gaps, pkt_late,
                     in_proc.n, in_proc.avg, in_proc.max, in_wire.avg, in_wire.max, in_gap.max,
                     presses, press_n, press_avg_us);
+  if (len > 0 && (size_t)len < sizeof(line))
+    len += snprintf(line + len, sizeof(line) - len, "%u;%u;%u;%u;%u;%d;%u;%u;%u;%d;",
+                    new_vis, no_new, superseded, slack_p10, slack_p50, wifi_dbm, stall_ms, pull_retry,
+                    pull_retry_got, frame_trace_active() ? 1 : 0);
   for (int i = 0; i < TS_COUNT && len > 0 && (size_t)len < sizeof(line); i++)
     len += snprintf(line + len, sizeof(line) - len, "%u;", (unsigned)cpu_us[i]);
   for (int i = 0; i < TS_COUNT && len > 0 && (size_t)len < sizeof(line); i++)
@@ -922,6 +1088,9 @@ static void emit_second(uint64_t t_us, uint64_t win_us, int vblanks) {
   write_fd(s_fd, line);
 
   sess_ms += win_ms;
+  sess_vblanks += (uint32_t)vblanks;
+  sess_new_vis += new_vis;
+  sess_superseded += superseded;
   sess_shown += shown;
   sess_lost += lost;
   sess_r2p_sum += (uint64_t)r2p.avg * r2p.n;
@@ -970,6 +1139,7 @@ static void *stats_thread_main(void *argp) {
      * seen as -65476 in sessions of 1.0.0-beta.11). */
     emit_second(now - t_start, now - t_prev, (vc - vc_prev) & 0xFFFF);
     latency_test_poll();   /* a press-to-picture test that just ended: its result file */
+    frame_trace_poll();    /* the finished lines of a frame trace */
     t_prev = now;
     vc_prev = vc;
   }
@@ -979,20 +1149,28 @@ static void *stats_thread_main(void *argp) {
 /* ---- session ---- */
 
 /* Called when the video decoder is set up (start of a stream) and torn down. */
-void stream_stats_session_start(int width, int height, int fps) {
+void stream_stats_session_start(int width, int height, int fps, uint32_t refresh_us) {
   if (s_running)
     stream_stats_session_end();
 
   memset(&c, 0, sizeof(c));
   c.host_min_us = UINT32_MAX;
   memset(r2p_sec, 0, sizeof(r2p_sec));
+  memset(slack_sec, 0, sizeof(slack_sec));
   sess_ms = sess_shown = sess_lost = sess_r2p_sum = sess_r2p_n = 0;
+  sess_vblanks = sess_new_vis = sess_superseded = 0;
   sess_presses = sess_samples = sess_clean = 0;
+  sess_stalls = sess_stall_ms = sess_stall_lost = sess_stall_max_ms = 0;
   hist_reset(&h_r2p);
   hist_reset(&h_interval);
   hist_reset(&h_decode);
   hist_reset(&h_press_first);
   hist_reset(&h_press_shown);
+  hist_reset(&h_press_react);
+  hist_reset(&h_slack);
+  last_flip_visible_us = 0;
+  stall_prev_receive_us = 0;
+  s_half_refresh_us = (refresh_us ? refresh_us : 16683) / 2;
   memset(&press_prev, 0, sizeof(press_prev));
   marks_written = 0;
   press_meter_session_start();
@@ -1016,7 +1194,9 @@ void stream_stats_session_start(int width, int height, int fps) {
   memset(&s_min, 0, sizeof(s_min));
   s_min.wifi_min = 100;
   s_press_path[0] = 0;
+  s_trace_base[0] = 0;
   open_session_files();
+  frame_trace_session_start(s_trace_base, fps, refresh_us);
   if (s_info_path[0])
     LOGI("stats", "this stream's statistics: %s and .csv", s_info_path);
 
@@ -1045,6 +1225,7 @@ void stream_stats_session_end(void) {
     uint32_t n, avg;
     take_presses(&n, &avg);   /* presses finished since the last second */
   }
+  frame_trace_session_end();   /* a trace in progress: written to the end */
   if (s_fd >= 0) {
     sceIoClose(s_fd);
     s_fd = -1;
@@ -1057,17 +1238,22 @@ void stream_stats_session_end(void) {
   latency_test_poll();   /* a test stopped by the end of the stream: what it measured */
   if (was_running) {
     minute_log("last");
-    if (sess_ms >= 1000)
+    if (sess_ms >= 1000) {
       LOGI("stats", "whole stream %u s: %.1f frames shown a second, %u lost, to screen %.1f ms on average",
            (unsigned)(sess_ms / 1000), sess_shown * 1000.0f / (float)sess_ms, (unsigned)sess_lost,
            sess_r2p_n ? (float)(sess_r2p_sum / sess_r2p_n) / 1000.0f : 0.0f);
+      LOGI("stats", "whole stream: %.1f new frames on screen a second, %u flips never seen, %u stalls of 100 ms "
+           "or more (%u ms in all, longest %u ms, %u frames lost in them)",
+           sess_new_vis * 1000.0f / (float)sess_ms, (unsigned)sess_superseded, (unsigned)sess_stalls,
+           (unsigned)sess_stall_ms, (unsigned)sess_stall_max_ms, (unsigned)sess_stall_lost);
+    }
   }
 
   /* Percentiles of the whole session, at the end of its description file. */
   if (was_running && s_info_path[0]) {
     SceUID fd = sceIoOpen(s_info_path, SCE_O_WRONLY | SCE_O_APPEND, 0777);
     if (fd >= 0) {
-      char line[256];
+      char line[384];
       snprintf(line, sizeof(line),
                "\nwhole session, %u s (percentiles: upper bound of buckets of 0.5 / 0.25 / 0.05 ms):\n",
                (unsigned)(sess_ms / 1000));
@@ -1084,11 +1270,31 @@ void stream_stats_session_end(void) {
       write_fd(fd, line);
       hist_format(line, sizeof(line), "hardware decode", &h_decode);
       write_fd(fd, line);
+      // Frames on screen: refreshes with a new frame, without, flips never seen.
+      uint64_t refreshes = sess_vblanks;
+      uint64_t no_new = refreshes > sess_new_vis ? refreshes - sess_new_vis : 0;
+      snprintf(line, sizeof(line),
+               "  %-32s %u.%u a second; refreshes with no new frame %u.%u %%; flips never seen %u\n",
+               "new frames on screen", (unsigned)(sess_ms ? sess_new_vis * 1000 / sess_ms : 0),
+               (unsigned)(sess_ms ? sess_new_vis * 10000 / sess_ms % 10 : 0),
+               (unsigned)(refreshes ? no_new * 100 / refreshes : 0),
+               (unsigned)(refreshes ? no_new * 1000 / refreshes % 10 : 0), (unsigned)sess_superseded);
+      write_fd(fd, line);
+      uint32_t s10 = hist_percentile(&h_slack, 10), s50 = hist_percentile(&h_slack, 50);
+      snprintf(line, sizeof(line), "  %-32s p10 %u.%02u ms, p50 %u.%02u ms (%u flips)\n",
+               "flip -> the refresh that shows it", (unsigned)(s10 / 1000), (unsigned)(s10 % 1000 / 10),
+               (unsigned)(s50 / 1000), (unsigned)(s50 % 1000 / 10), (unsigned)h_slack.n);
+      write_fd(fd, line);
+      snprintf(line, sizeof(line), "  %-32s %u (%u ms in all, longest %u ms, %u frames lost in them)\n",
+               "stalls of 100 ms or more", (unsigned)sess_stalls, (unsigned)sess_stall_ms,
+               (unsigned)sess_stall_max_ms, (unsigned)sess_stall_lost);
+      write_fd(fd, line);
       press_counters pc;
       press_meter_counters(&pc);
       snprintf(line, sizeof(line),
-               "\nin-game delay meter: %u presses sent, %u measured (%u unambiguous and in order); "
-               "no answer within 1 s %u, queue full %u, answers with no press waiting %u, lost %u\n",
+               "\nin-game delay meter: %u presses sent, %u measured, %u reliable (in order, unambiguous, "
+               "screen still); no answer within 0.4 s %u, queue full %u, answers with no press waiting %u, "
+               "lost %u\n",
                (unsigned)sess_presses, (unsigned)sess_samples, (unsigned)sess_clean, (unsigned)pc.expired,
                (unsigned)pc.full, (unsigned)pc.unmatched, (unsigned)pc.lost);
       write_fd(fd, line);
@@ -1097,6 +1303,10 @@ void stream_stats_session_end(void) {
         write_fd(fd, line);
         hist_format(line, sizeof(line), "press -> visible", &h_press_shown);
         write_fd(fd, line);
+        if (h_press_react.n > 0) {
+          hist_format(line, sizeof(line), "PC reaction (below 0 counted as 0)", &h_press_react);
+          write_fd(fd, line);
+        }
       }
       sceIoClose(fd);
     }
