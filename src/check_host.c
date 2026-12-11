@@ -19,6 +19,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <arpa/inet.h>
+#include <errno.h>
+#include <poll.h>
+#include <sys/socket.h>
 #include <netdb.h>
 #include <unistd.h>
 #include "debug.h"
@@ -124,6 +127,9 @@ static SceUInt64 internet_lookup_us[MAX_HOSTS];
 
 static bool scan_running(void);
 
+/* The name lookup of the scan in progress, ended by stop_host_scan_thread(). */
+static volatile int scan_resolver = -1;
+
 /* True when the PC answers at its Internet address. */
 static bool internet_answers(int i, const device_info_t *info) {
     if (!route_internet_address_usable(info->external))
@@ -133,7 +139,7 @@ static bool internet_answers(int i, const device_info_t *info) {
         if (internet_lookup_us[i] != 0 && now - internet_lookup_us[i] < INTERNET_LOOKUP_EVERY_US)
             return false;
         internet_lookup_us[i] = now;
-        if (!net_resolve_ipv4(info->external, internet_ip[i], sizeof(internet_ip[i]))) {
+        if (!net_resolve_ipv4_abortable(info->external, internet_ip[i], sizeof(internet_ip[i]), &scan_resolver)) {
             internet_ip[i][0] = '\0';
             return false;
         }
@@ -352,13 +358,22 @@ void start_host_scan_thread() {
 }
 
 void stop_host_scan_thread() {
+    if (host_scan_thread_count == 0)
+        return;
+    SceUInt64 start = sceKernelGetProcessTimeWide();
     if (g_host_scan_thread_status == 1)
         g_host_scan_thread_status = 2;
-    // It notices within 100 ms, or once the ping in flight returns: wait for
-    // it, so that it no longer uses the network or the sniffer after this.
+    // Its waits (mDNS, a PC's answer) check the flag every 100 ms, and a name
+    // lookup in flight is ended here. Waited for, so that it no longer uses
+    // the network or the sniffer after this. Up to 2 s were lost here in 1.6
+    // (blocking connections), more with a slow name server.
+    net_resolve_abort(&scan_resolver);
     reap_scan_threads(2000 * 1000);
+    unsigned int ms = (unsigned int)((sceKernelGetProcessTimeWide() - start) / 1000);
     if (host_scan_thread_count > 0)
-        vita_debug_log("[SCAN] The scan did not end within 2 s; it will be deleted once it has\n");
+        LOGW("scan", "the scan did not end within 2 s; it will be deleted once it has");
+    else
+        LOGI("scan", "scan stopped in %u ms", ms);
 }
 #endif
 
@@ -375,10 +390,26 @@ static bool ping_host(const char *ip, uint16_t port) {
         close(sock);
         return false;
     }
-    struct timeval tv = { .tv_sec = 1, .tv_usec = 0 };
-    setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tv, sizeof tv);
-    setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, (const char*)&tv, sizeof tv);
-    int res = connect(sock, (struct sockaddr*)&addr, sizeof(addr));
+    // Non-blocking, so that a scan asked to stop does not wait for the answer:
+    // up to 1 s, looked at every 100 ms (as moonlight-common-c on the Vita).
+    int on = 1;
+    setsockopt(sock, SOL_SOCKET, SO_NONBLOCK, (const char *)&on, sizeof on);
+    bool answers = connect(sock, (struct sockaddr*)&addr, sizeof(addr)) == 0;
+    if (!answers && (errno == EINPROGRESS || errno == EWOULDBLOCK || errno == EAGAIN)) {
+        for (int t = 0; t < 10 && scan_running(); t++) {
+            struct pollfd pfd = { .fd = sock, .events = POLLOUT, .revents = 0 };
+            int ready = poll(&pfd, 1, 100);
+            if (ready < 0)
+                break;
+            if (ready > 0) {
+                int err = 0;
+                socklen_t len = sizeof(err);
+                getsockopt(sock, SOL_SOCKET, SO_ERROR, (char *)&err, &len);
+                answers = err == 0 && !(pfd.revents & (POLLERR | POLLHUP));
+                break;
+            }
+        }
+    }
     close(sock);
-    return res == 0;
+    return answers;
 }

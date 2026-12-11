@@ -366,11 +366,34 @@ void theme_text_center(float cx, float y, unsigned int color, int size, const ch
   theme_text(cx - theme_text_width(size, text) / 2.0f, y, color, size, text);
 }
 
+/* Texts already seen to fit their width: menus fit the same labels at every
+ * frame, and measuring them each time showed in the frame rate of Settings.
+ * A table of hashes of (size, width, text); a text that does not fit is
+ * measured again, which is rare. */
+#define FIT_CACHE 256
+static uint32_t fit_cache[FIT_CACHE];
+
+static uint32_t fit_key(int size, int max_w, const char *text) {
+  uint32_t h = 2166136261u;   /* FNV-1a */
+  for (const unsigned char *p = (const unsigned char *)text; *p; p++)
+    h = (h ^ *p) * 16777619u;
+  h = (h ^ (uint32_t)size) * 16777619u;
+  h = (h ^ (uint32_t)max_w) * 16777619u;
+  return h ? h : 1;
+}
+
 void theme_ellipsize(int size, const char *text, int max_w, char *out, int outlen) {
   static const char ellipsis[] = "\xE2\x80\xA6"; /* U+2026 */
   snprintf(out, outlen, "%s", text ? text : "");
-  if (max_w <= 0 || theme_text_width(size, out) <= max_w)
+  if (max_w <= 0 || !*out)
     return;
+  uint32_t key = fit_key(size, max_w, out);
+  if (fit_cache[key % FIT_CACHE] == key)
+    return;
+  if (theme_text_width(size, out) <= max_w) {
+    fit_cache[key % FIT_CACHE] = key;
+    return;
+  }
 #ifdef UI_PREVIEW
   fprintf(stderr, "TRUNCATED (%d px > %d): %s\n", theme_text_width(size, out), max_w, out);
 #endif
