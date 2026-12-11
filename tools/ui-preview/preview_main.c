@@ -861,6 +861,8 @@ static void scenario_quickmenu(void) {
   }
 }
 
+void ui_settings_preview_check_help(void);   /* ui_settings.c, UI_PREVIEW only */
+
 /* Connection warning over the game (netwarn.c): a weak connection in words
  * (statistics shown), then the sign; no picture in words, then the sign; the
  * Line style. */
@@ -1010,6 +1012,7 @@ int main(int argc, char **argv) {
   else if (!strcmp(s, "reconnect")) scenario_reconnect();
   else if (!strcmp(s, "quickmenu")) scenario_quickmenu();
   else if (!strcmp(s, "net_warning")) scenario_net_warning();
+  else if (!strcmp(s, "settings_help")) ui_settings_preview_check_help();
   else if (!strcmp(s, "connecting")) scenario_connecting();
   else {
     fprintf(stderr, "unknown scenario %s\n", s);
