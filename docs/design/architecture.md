@@ -19,6 +19,7 @@ Embedded.
 | `src/video/latency_test.c`, `latency_logic.h` | press-to-picture test from the quick menu (state machine tested on a PC); test page in `tools/latency/` |
 | `src/video/stream_stats.c` | per-second statistics, overlay, CSV and session summary; `histogram.h` for percentiles |
 | `src/video/press_meter.c`, `press_logic.h` | in-game delay meter (detector tested on a PC) |
+| `src/video/net_indicator_logic.h`, `src/gui/netwarn.c` | connection warning over the stream: what to show (tested on a PC), and its drawing |
 | `src/video/frame_trace.c`, `frame_trace_logic.h` | frame trace from the quick menu: every step of each frame for 5 minutes (records and lines tested on a PC) |
 | `src/audio/vita.c` | Opus decoding and audio output, classic and low-latency (adaptive buffer) |
 | `src/input/` | controls: buttons, sticks, front and rear touch, motion, keyboard, shortcuts, mapping files |
