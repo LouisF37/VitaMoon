@@ -1339,11 +1339,17 @@ static void settings_draw_screen(settings_view *v) {
       snprintf(text, sizeof(text), "%s", row_blocked_reason(row->id));
     else
       snprintf(text, sizeof(text), "%s", row_help(row));
-    char lines[4][256];
-    int n = theme_wrap(TS_SMALL, text, SET_PANE_W - 36, lines, 4);
+    /* cut into lines only when the text changes, not at every frame */
+    static char wrapped_text[512];
+    static char lines[4][256];
+    static int n = -1;
+    if (n < 0 || strcmp(text, wrapped_text) != 0) {
+      snprintf(wrapped_text, sizeof(wrapped_text), "%s", text);
+      n = theme_wrap(TS_SMALL, text, SET_PANE_W - 36, lines, 4);
 #ifdef UI_PREVIEW
-    if (n > 2) fprintf(stderr, "HELP TOO LONG (%d lines): %s\n", n, text);
+      if (n > 2) fprintf(stderr, "HELP TOO LONG (%d lines): %s\n", n, text);
 #endif
+    }
     for (int i = 0; i < n && i < 2; i++)
       theme_text(SET_PANE_X + 18, SET_HELP_Y + i * 19, TH_TEXT2, TS_SMALL, lines[i]);
   }
@@ -1395,6 +1401,7 @@ void ui_settings_menu_at(int category) {
 int ui_settings_menu() {
   PREVIEW_SCREEN("settings");
   ui_end();
+  gui_perf_page("settings");
   gui_touch_reset();
   ui_settings_probe_wait();
 

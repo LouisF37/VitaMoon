@@ -203,6 +203,7 @@ static void draw_page(int topic, float focus_y, float alpha) {
 void ui_help(int topic) {
   PREVIEW_SCREEN("help");
   ui_end();
+  gui_perf_page("help");
   gui_touch_reset();
   ui_help_refresh();
   if (topic < 0 || topic >= HELP_COUNT)

@@ -11,6 +11,16 @@
 
 
 bool net_resolve_ipv4(const char *host, char *out, size_t n) {
+  return net_resolve_ipv4_abortable(host, out, n, NULL);
+}
+
+void net_resolve_abort(volatile int *resolver) {
+  int rid = *resolver;
+  if (rid >= 0)
+    sceNetResolverAbort(rid, 0);
+}
+
+bool net_resolve_ipv4_abortable(const char *host, char *out, size_t n, volatile int *resolver) {
   if (n > 0)
     out[0] = '\0';
   if (host == NULL || host[0] == '\0' || n < 16)
@@ -28,7 +38,11 @@ bool net_resolve_ipv4(const char *host, char *out, size_t n) {
   memset(&addr, 0, sizeof(addr));
   // Timeout and retries left to the system (0, 0), as vitasdk's own
   // gethostbyname() and getaddrinfo() do: their units are not documented.
+  if (resolver != NULL)
+    *resolver = rid;
   int ret = sceNetResolverStartNtoa(rid, host, &addr, 0, 0, 0);
+  if (resolver != NULL)
+    *resolver = -1;
   sceNetResolverDestroy(rid);
   if (ret < 0) {
     LOGW("net", "%s: name not found (0x%08X)", host, (unsigned int)ret);

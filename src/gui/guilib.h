@@ -68,6 +68,11 @@ void gui_touch_reset(void);
  * ui_end() presents it. Both do nothing when called twice in a row. */
 void ui_start(void);
 void ui_end(void);
+
+/* Menu smoothness, logged per page: the page now drawn is `name` (a literal);
+ * the figures of the page before (frames, worst frame, drawing time) go to
+ * the log. NULL logs them without starting another page. */
+void gui_perf_page(const char *name);
 int read_buttons(void);
 
 #include "theme.h"

@@ -1111,6 +1111,7 @@ static void before_page(bool stop_scan) {
 }
 
 static void after_page(void) {
+  gui_perf_page("home");
   load_view();
   layout_now();
   home_nav_fix(&nav, &panel);
@@ -1207,12 +1208,18 @@ static void act_computers(int item) {
   }
 }
 
+/* The scan goes on while Settings is open (stopping it first froze the screen
+ * for up to 2 s in 1.6); it starts again when the connection changed there,
+ * so that it forgets what it found for the other one. */
 static void open_settings(int category) {
-  before_page(true);
+  bool away = config.away;
+  before_page(false);
   if (category < 0)
     ui_settings_menu();
   else
     ui_settings_menu_at(category);
+  if (config.away != away)
+    stop_host_scan_thread();
   after_page();
 }
 
@@ -1298,6 +1305,7 @@ void ui_home(void) {
 #else
   snprintf(version_text, sizeof(version_text), "%s", VERSION_TEXT);
 #endif
+  gui_perf_page("home");
   load_view();
   nav = (home_nav){true, HOME_MENU_HOME, 0};
   layout_now();

@@ -21,6 +21,8 @@
 #include "../i18n.h"
 #include "moon.h"
 #include "preview_hooks.h"
+#include "../log.h"
+#include <psp2/kernel/processmgr.h>
 
 #ifndef ASSET_PREFIX
 #define ASSET_PREFIX "app0:assets/"
@@ -135,10 +137,37 @@ bool gui_msaa_active(void) {
   return msaa_active;
 }
 
+/* Menu frame times of the current page (gui_perf_page). */
+static struct {
+  const char *page;
+  SceUInt64 since_us, last_end_us, start_us;
+  uint32_t frames, slow, worst_us, first_us;
+  uint64_t draw_total_us;
+  uint32_t draw_worst_us;
+} perf;
+
+void gui_perf_page(const char *name) {
+  if (perf.page != NULL && perf.frames > 0) {
+    SceUInt64 span = perf.last_end_us - perf.since_us;
+    LOGI("menu", "%s: first frame after %u ms, then %u frames in %u ms (%.1f a second), worst %u ms, "
+         "%u over 20 ms; drawing %u ms on average, %u at most",
+         perf.page, perf.first_us / 1000, perf.frames - 1, (unsigned)(span / 1000),
+         span ? (perf.frames - 1) * 1000000.0 / span : 0.0, perf.worst_us / 1000, perf.slow,
+         (unsigned)(perf.draw_total_us / perf.frames / 1000), perf.draw_worst_us / 1000);
+  }
+  /* A page's first frame counts from the last frame of the page before: the
+   * wait between them is what the user sees as a freeze. */
+  SceUInt64 from = perf.page != NULL ? perf.last_end_us : sceKernelGetProcessTimeWide();
+  memset(&perf, 0, sizeof(perf));
+  perf.page = name;
+  perf.last_end_us = from;
+}
+
 void ui_start(void) {
   if (frame_open)
     return;
   frame_open = true;
+  perf.start_us = sceKernelGetProcessTimeWide();
   vita2d_start_drawing();
   vita2d_clear_screen();
   theme_set_alpha(1.0f);
@@ -149,10 +178,26 @@ void ui_end(void) {
   if (!frame_open)
     return;
   frame_open = false;
+  SceUInt64 built = sceKernelGetProcessTimeWide();
   vita2d_end_drawing();
   vita2d_wait_rendering_done();
   theme_end_frame();   // textures the frame used can go now
   vita2d_swap_buffers();
+  if (perf.page != NULL) {
+    SceUInt64 now = sceKernelGetProcessTimeWide();
+    uint32_t frame_us = (uint32_t)(now - perf.last_end_us);
+    uint32_t draw_us = (uint32_t)(built - perf.start_us);
+    perf.last_end_us = now;
+    if (perf.frames++ == 0) {
+      perf.first_us = frame_us;   /* the frames after it are what the figures are about */
+      perf.since_us = now;
+    } else {
+      if (frame_us > perf.worst_us) perf.worst_us = frame_us;
+      if (frame_us > 20000) perf.slow++;
+    }
+    perf.draw_total_us += draw_us;
+    if (draw_us > perf.draw_worst_us) perf.draw_worst_us = draw_us;
+  }
 }
 
 /* ---------------- menus ---------------- */

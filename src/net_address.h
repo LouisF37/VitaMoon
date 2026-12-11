@@ -9,6 +9,11 @@
  * timeout applies. False when the name is not found. */
 bool net_resolve_ipv4(const char *host, char *out, size_t n);
 
+/* As net_resolve_ipv4; while the lookup runs, *resolver holds its id (else
+ * -1), so that another thread can end it at once with net_resolve_abort(). */
+bool net_resolve_ipv4_abortable(const char *host, char *out, size_t n, volatile int *resolver);
+void net_resolve_abort(volatile int *resolver);
+
 /* The public IPv4 the home box shows to the Internet, asked to a STUN server
  * (Moonlight's own, as Moonlight on PC does). Only meaningful at home, behind
  * the box. Waits a few seconds when a server does not answer (the scan asks
