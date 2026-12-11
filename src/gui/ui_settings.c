@@ -523,7 +523,7 @@ static const setting_row k_rows[] = {
   {S_SKY_DIRECTION, CAT_GENERAL, ROW_CHOICE, N_("Turning direction"),
    N_("Which way the stars of the moving sky turn around the moon.")},
   {S_SHOW_STATS, CAT_GENERAL, ROW_TOGGLE, N_("Statistics while streaming"),
-   N_("Frames, delay, network and sound at the top of the screen, updated every second.")},
+   N_("Frame rate, delay and bitrate at the top left, every second. Also switched from the quick menu.")},
   {S_NET_INDICATOR, CAT_GENERAL, ROW_CHOICE, N_("Connection warning"),
    N_("How a weak or lost connection shows during a stream.")},
   {S_LIBRARY_STATS, CAT_GENERAL, ROW_TOGGLE, N_("Statistics in the library"),
@@ -551,7 +551,7 @@ static const setting_row k_rows[] = {
 
   /* Performance */
   {S_PROFILE, CAT_PERFORMANCE, ROW_CHOICE, N_("Profile"),
-   N_("Sets the options below at once. Smooth is the default.")},
+   N_("Sets the options below at once. At home is the default.")},
   {S_DISPLAY_MODE, CAT_PERFORMANCE, ROW_CHOICE, N_("Display"),
    N_("Smooth: one frame per refresh. Paced: frames at the PC's pace, a little later. Low latency: newest at once.")},
   {S_LL_AUDIO, CAT_PERFORMANCE, ROW_TOGGLE, N_("Low-latency sound"),
@@ -642,12 +642,6 @@ static const char *row_label(const setting_row *row) {
   if (row->id == S_BITRATE && config.away)
     return tr("Away bitrate");
   return tr(row->label);
-}
-
-static const char *row_help(const setting_row *row) {
-  if (row->id == S_BITRATE && config.away)
-    return tr("For the Away connection. Each Mbps uses about 450 MB of data an hour. X: type a value.");
-  return tr(row->help);
 }
 
 /* ---- values ---- */
@@ -1202,6 +1196,131 @@ static bool row_change(int id, int dir) {
   return false;
 }
 
+/* ---- help line ---- */
+
+/* The help of the row as its value is now: what that value does, its measured
+ * cost and when to choose it. Figures are those of the 1.6 tests at home (FF9,
+ * 960 x 544, the test page; docs/design/tests-1.6.md and the test workbook).
+ * *warn: the tests found this value worse (the line is drawn in orange). */
+static const char *row_help_now(const setting_row *row, char *buf, size_t n, bool *warn) {
+  *warn = false;
+  bool on = row->type == ROW_TOGGLE && row_is_on(row->id);
+  switch (row->id) {
+    case S_CONNECTION:
+      return config.away ? tr("Over the Internet, with the PC's Internet address and the Away bitrate. Back home, choose At home.")
+                         : tr("The PC on your home network. Choose Away to play over the Internet from somewhere else.");
+    case S_NET_INDICATOR:
+      switch (config.net_indicator) {
+        case NET_INDICATOR_LINE:
+          return tr("A thin line across the top of the screen. Orange: weak connection. Red: no picture for half a second.");
+        case NET_INDICATOR_OFF:
+          return tr("Nothing on screen. A weak connection is still written in the statistics of the session.");
+        default:
+          return tr("In words at the top for 3 s, then a small sign in the corner. Orange: weak connection. Red: no picture.");
+      }
+    case S_RESOLUTION:
+      if (config.stream.width == 960 && config.stream.height == 544)
+        return tr("The Vita screen itself. In the tests, one frame (17 ms) sooner than 1280 x 720, and a third of its lost frames.");
+      if (config.stream.width > 960 || config.stream.height > 544) {
+        *warn = true;
+        return tr("Larger than the screen, shrunk to it. In the tests 1280 x 720 cost one frame (17 ms) and 3 times more lost frames.");
+      }
+      return tr(row->help);
+    case S_FPS:
+      if (config.stream.fps >= 60)
+        return tr("60 matches the Vita screen: one new frame at each refresh.");
+      return tr("Less data for a very weak link, but the picture moves less smoothly than at 60.");
+    case S_BITRATE:
+      if (config.away)
+        return tr("For the Away connection. Each Mbps uses about 450 MB of data an hour. X: type a value.");
+      if (config.auto_bitrate)
+        return tr("Auto: 8 Mbps at 960 x 544, 10 at 1280 x 720. X: type a value.");
+      if (config.stream.width == 960 && config.stream.height == 544 && config.stream.bitrate > 8000) {
+        *warn = true;
+        return tr("At 960 x 544, 10 Mbps brought no visible gain in the tests, and almost 3 times more gaps in the sound.");
+      }
+      return tr("Less data suits a weak link; the picture gets softer in motion. X: type a value.");
+    case S_PROFILE:
+      switch (current_profile()) {
+        case PROFILE_SMOOTH:
+          return tr("Smooth display and all of VitaMoon's optimisations: the choice of the tests at home.");
+        case PROFILE_PACED:
+          return tr("Paced display: frames at the PC's pace, for a link where they arrive unevenly (away). Smooth's delay.");
+        case PROFILE_LATENCY:
+          return tr("Low latency display: one frame (17 ms) sooner than At home, but about one frame in five repeated.");
+        default:
+          return tr("Options below changed by hand. Choosing a profile sets them all again.");
+      }
+    case S_DISPLAY_MODE:
+      switch (config.display_mode) {
+        case DISPLAY_MODE_PACED:
+          return tr("At the PC's pace (margin of 0 to 33 ms): for uneven arrivals, away. At home, 55 new frames a second.");
+        case DISPLAY_MODE_LOW_LATENCY:
+        case DISPLAY_MODE_DIRECT:
+          return tr("The newest frame at once: 17 ms sooner than Smooth, but about one frame in five repeated (jerky).");
+        default:
+          return tr("One new frame at each refresh: the smoothest (57 new frames a second), 17 ms later than Low latency.");
+      }
+    case S_LL_AUDIO:
+      return on ? tr("5 ms blocks and a cushion that adapts to the Wi-Fi link; sound piled up after a freeze is dropped.")
+                : tr("The original: 20 ms blocks, and up to 60 ms of sound kept after a freeze.");
+    case S_CATCHUP:
+      return on ? tr("Takes back frames the video decoder keeps, 17 ms of delay each. It still kept 2 to 3 in the tests.")
+                : tr("Off: the frames the video decoder keeps are not taken back, 17 ms of delay each.");
+    case S_YUV:
+      return on ? tr("The graphics chip converts the colours instead of the decoder: about 2 ms less per frame.")
+                : tr("The decoder converts the colours: about 2 ms more per frame.");
+    case S_REORDER:
+      if (config.video_reorder_wait_ms <= 0)
+        return tr("No wait: a frame missing a packet is given up at once, and the picture waits for a key frame.");
+      snprintf(buf, n, tr("Waits up to %d ms for packets the Wi-Fi delivers out of order, before giving a frame up."),
+               config.video_reorder_wait_ms);
+      return buf;
+    case S_BOOST:
+      if (on) {
+        *warn = true;
+        return tr("444 / 222 MHz: no visible gain in the tests (decoding 2.7 ms instead of 3.2), and more battery used.");
+      }
+      return tr("333 / 111 MHz, the Vita's usual speeds. The maximum speeds brought no visible gain in the tests.");
+    case S_T_IMMEDIATE:
+      if (on) {
+        *warn = true;
+        return tr("About 9 ms sooner in the tests, but frames show torn in two. Low latency display only.");
+      }
+      return tr("Frames wait for the screen refresh. On: about 9 ms sooner in the tests, but frames torn in two.");
+    default:
+      return tr(row->help);
+  }
+}
+
+/* 1: the value now chosen is the recommended one; 0: another; -1: the row has
+ * none (a matter of taste). Performance follows the profile in use (At home
+ * when the options were changed by hand). */
+static int row_recommended(int id) {
+  int profile = current_profile();
+  if (profile == PROFILE_CUSTOM)
+    profile = PROFILE_SMOOTH;
+  switch (id) {
+    case S_RESOLUTION: return config.stream.width == 960 && config.stream.height == 544;
+    case S_FPS: return config.stream.fps == 60;
+    case S_BITRATE: return config.away ? config.away_auto_bitrate : config.auto_bitrate;
+    case S_PROFILE: return current_profile() == PROFILE_SMOOTH;
+    case S_DISPLAY_MODE: return config.display_mode == k_profile_display[profile];
+    case S_LL_AUDIO: return config.low_latency_audio;
+    case S_CATCHUP: return config.decoder_catchup;
+    case S_YUV: return config.decode_yuv;
+    case S_REORDER: return config.video_reorder_wait_ms == REORDER_DEFAULT_MS;
+    case S_BOOST: return !config.boost_clocks;
+    case S_MATCH_REFRESH: return config.match_refresh_rate;
+    case S_PACKET_SIZE: return config.stream.packetSize == PACKET_SIZE_DEFAULT;
+    case S_PINNING: return config.thread_pinning;
+    case S_REMOTE: return config.stream.streamingRemotely == 0;
+    case S_RFI: return !config.enable_ref_frame_invalidation;
+    case S_T_IMMEDIATE: return !config.test_immediate_flip;
+    default: return -1;
+  }
+}
+
 /* Why a greyed-out row cannot be changed. */
 static const char *row_blocked_reason(int id) {
   switch (id) {
@@ -1248,6 +1367,28 @@ static int category_rows(int category, int out[ROW_COUNT]) {
     if (k_rows[i].category == category)
       out[n++] = i;
   return n;
+}
+
+/* The help line of a row as the page shows it: its text, whether it is a
+ * warning, the "Recommended" tag if any; returns the width it is cut to. */
+static int help_for(const setting_row *row, char *text, size_t n, bool *warn, const char **tag) {
+  char buf[256];
+  *warn = false;
+  *tag = NULL;
+  if (!row_enabled(row->id)) {
+    snprintf(text, n, "%s", row_blocked_reason(row->id));
+  } else {
+    snprintf(text, n, "%s", row_help_now(row, buf, sizeof(buf), warn));
+    if (row_recommended(row->id) == 1)
+      *tag = tr("Recommended");
+  }
+  static const char *tag_measured = NULL;
+  static int tag_w = 0;
+  if (*tag && *tag != tag_measured) {
+    tag_w = theme_text_width(TS_SMALL, *tag);
+    tag_measured = *tag;
+  }
+  return SET_PANE_W - 36 - (*tag ? tag_w + 16 : 0);
 }
 
 static void settings_draw_screen(settings_view *v) {
@@ -1331,27 +1472,31 @@ static void settings_draw_screen(settings_view *v) {
                        RGBA8(255, 255, 255, 70));
   }
 
-  /* ---- description of the focused row (two lines at most) ---- */
+  /* ---- description of the focused row's value (two lines at most), with a
+   * "Recommended" tag on the right when it is the recommended one ---- */
   if (v->in_rows && v->row < count) {
     const setting_row *row = &k_rows[rows[v->row]];
     char text[512];
-    if (!row_enabled(row->id))
-      snprintf(text, sizeof(text), "%s", row_blocked_reason(row->id));
-    else
-      snprintf(text, sizeof(text), "%s", row_help(row));
+    bool warn = false;
+    const char *tag = NULL;
+    int wrap_w = help_for(row, text, sizeof(text), &warn, &tag);
     /* cut into lines only when the text changes, not at every frame */
     static char wrapped_text[512];
+    static int wrapped_w = 0;
     static char lines[4][256];
     static int n = -1;
-    if (n < 0 || strcmp(text, wrapped_text) != 0) {
+    if (n < 0 || wrap_w != wrapped_w || strcmp(text, wrapped_text) != 0) {
       snprintf(wrapped_text, sizeof(wrapped_text), "%s", text);
-      n = theme_wrap(TS_SMALL, text, SET_PANE_W - 36, lines, 4);
+      wrapped_w = wrap_w;
+      n = theme_wrap(TS_SMALL, text, wrap_w, lines, 4);
 #ifdef UI_PREVIEW
       if (n > 2) fprintf(stderr, "HELP TOO LONG (%d lines): %s\n", n, text);
 #endif
     }
     for (int i = 0; i < n && i < 2; i++)
-      theme_text(SET_PANE_X + 18, SET_HELP_Y + i * 19, TH_TEXT2, TS_SMALL, lines[i]);
+      theme_text(SET_PANE_X + 18, SET_HELP_Y + i * 19, warn ? TH_WARN : TH_TEXT2, TS_SMALL, lines[i]);
+    if (tag)
+      theme_text_right(SET_PANE_X + SET_PANE_W - 18, SET_HELP_Y, TH_OK, TS_SMALL, tag);
   }
   theme_set_alpha(1.0f);
 
@@ -1608,3 +1753,37 @@ int ui_settings_advanced_changed(void) {
   n += config.thread_pinning != d.thread_pinning;
   return n;
 }
+
+#ifdef UI_PREVIEW
+/* UI preview: the help line of every value of every row, in the language in
+ * use and at home then away, cut as the page cuts it; one that needs more than
+ * the two lines shown is reported. */
+static void preview_check_row(const setting_row *row) {
+  char text[512], lines[4][256];
+  bool warn;
+  const char *tag;
+  int w = help_for(row, text, sizeof(text), &warn, &tag);
+  int n = theme_wrap(TS_SMALL, text, w, lines, 4);
+  if (n > 2)
+    fprintf(stderr, "HELP TOO LONG (%d lines): %s\n", n, text);
+}
+
+void ui_settings_preview_check_help(void) {
+  CONFIGURATION saved = config;
+  for (int away = 0; away < 2; away++) {
+    for (int r = 0; r < ROW_COUNT; r++) {
+      const setting_row *row = &k_rows[r];
+      if (row->type == ROW_ACTION || row->id == S_LANGUAGE || row->id == S_THEME)
+        continue;
+      config = saved;
+      config.away = away;
+      for (int k = 0; k < 16; k++) {
+        preview_check_row(row);
+        if ((row->type == ROW_TOGGLE && k >= 1) || !row_change(row->id, 1))
+          break;
+      }
+    }
+  }
+  config = saved;
+}
+#endif
