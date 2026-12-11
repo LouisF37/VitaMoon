@@ -31,6 +31,8 @@
 #include "press_meter.h"
 #include "thread_stats.h"
 #include "frame_trace.h"
+#include "net_indicator_logic.h"
+#include "../gui/netwarn.h"
 #include "../thread_policy.h"
 
 #include <Limelight.h>
@@ -54,7 +56,8 @@ extern double_click_tracker dc_tracker;
 
 void draw_streaming(vita2d_texture *frame_texture);
 void draw_fps();
-void draw_indicators();
+static void draw_indicators(bool new_picture);
+static void redraw_for_warning(void);
 
 enum {
   VITA_VIDEO_INIT_OK                    = 0,
@@ -148,6 +151,7 @@ enum VideoStatus video_status = NOT_INIT;
 #define LATCH_MARGIN_START_US 2000
 #define LATCH_MARGIN_MIN_US   1500
 #define LATCH_MARGIN_MAX_US   5000
+#define LATCH_BUDGET_MENU_US  15000  /* quick menu open: drawn 1.7 ms after the blank */
 #define FLIP_GUARD_US         400    /* a flip queued this close to the blank counts as late */
 
 /* vita2d has 3 screen buffers: a third draw inside one refresh would go into
@@ -163,6 +167,7 @@ typedef struct {
   uint64_t receive_us;   /* first packet of that frame, for latency statistics */
   uint64_t pts_us;       /* when the PC captured it (its clock), for PACED */
   uint32_t seq;          /* order in which frames became ready */
+  uint32_t gen;          /* decodes into this slot: its picture is unchanged while it stays */
 } video_slot;
 
 /* PACED: when the PC captured each recent frame, by frame number. */
@@ -266,16 +271,22 @@ SceUID pacer_thread = -1;
 SceVideodecQueryInitInfoHwAvcdec *init = NULL;
 SceAvcdecQueryDecoderInfo *decoder_info = NULL;
 
-typedef struct {
-  bool activated;
-  uint8_t alpha;
-  bool plus;
-} indicator_status;
-
 //static unsigned numframes;
 static bool active_video_thread = true;
 static bool active_pacer_thread = false;
-static indicator_status poor_net_indicator = {0};
+
+/* General > Connection warning (net_indicator_logic.h). net_poor is set by
+ * moonlight-common-c's callback, the rest belongs to the display thread. */
+static volatile bool net_poor = false;
+static volatile bool net_reset = true;     /* a stream starts or resumes */
+static ni_state net_state;
+static ni_view net_drawn;                  /* what the last flip showed */
+static uint64_t last_picture_us = 0;       /* the last new picture drawn */
+static int last_drawn_slot = -1;           /* its slot, and the slot's gen then */
+static uint32_t last_drawn_gen = 0;
+
+/* Quick menu > Display: Smooth or Low latency, switched by the display thread. */
+static volatile int pending_display_mode = -1;
 
 uint32_t frame_count = 0;
 uint32_t need_drop = 0;
@@ -665,6 +676,10 @@ static int vita_setup(int videoFormat, int width, int height, int redrawRate, vo
 
   pace_reset(&pace);
   pace_catch_up = false;
+  net_poor = false;
+  net_reset = true;
+  last_drawn_slot = -1;
+  pending_display_mode = -1;
   memset(pts_ring, 0, sizeof(pts_ring));
   memset(host_ring, 0, sizeof(host_ring));
   sps_refs_logged = -2;
@@ -752,6 +767,7 @@ static int slot_acquire_for_decode(void) {
   if (pick < 0)
     pick = 0; /* cannot happen with one decoder and one drawer; stay safe */
   slots[pick].state = SLOT_DECODING;
+  slots[pick].gen++;
   sceKernelUnlockMutex(slot_mutex, 1);
   return pick;
 }
@@ -901,12 +917,15 @@ static bool present_now(void) {
 
 /* Draws one frame and queues the buffer flip. Returns when the flip is queued.
  * *render_us covers drawing until the GPU is done, *swap_us the flip call. */
-static uint64_t draw_and_flip(vita2d_texture *tex, uint32_t *render_us, uint32_t *swap_us) {
+static uint64_t draw_and_flip(vita2d_texture *tex, uint32_t *render_us, uint32_t *swap_us, bool new_picture) {
   uint64_t t0 = LiGetMicroseconds();
   vita2d_start_drawing();
   draw_streaming(tex);
-  draw_fps();
-  draw_indicators();
+  // Under the open quick menu the statistics would be dimmed anyway: not drawn,
+  // which keeps the frame light enough for the Smooth display.
+  if (!quickmenu_is_open())
+    draw_fps();
+  draw_indicators(new_picture);
   quickmenu_draw();                   // over everything, when it is open
   vita2d_end_drawing();
   vita2d_wait_rendering_done();       // the GPU has finished reading the texture
@@ -922,6 +941,24 @@ static uint64_t draw_and_flip(vita2d_texture *tex, uint32_t *render_us, uint32_t
   return t2;
 }
 
+/* Display thread: Quick menu > Display. Smooth and Low latency use the same
+ * frame slots (Paced has more, so it can be left too); Low latency needs the
+ * clock of the vertical blank, which Smooth and Paced keep themselves. The
+ * setting is saved by the quick menu, for the next streams. */
+static void switch_display_mode(int mode) {
+  static const char *const names[] = { "direct", "low latency", "smooth", "paced" };
+  if (mode == display_mode || display_mode == DISPLAY_MODE_DIRECT)
+    return;
+  int was = display_mode;
+  if (mode == DISPLAY_MODE_LOW_LATENCY && !vblank_running)
+    vblank_clock_start();
+  display_mode = mode;
+  if (mode != DISPLAY_MODE_LOW_LATENCY)
+    vblank_clock_stop();
+  immediate_flip = config.test_immediate_flip && display_mode == DISPLAY_MODE_LOW_LATENCY;
+  LOGI("video", "display switched from the quick menu: %s, now %s", names[was & 3], names[mode & 3]);
+}
+
 static int display_thread_main(SceSize args, void *argp) {
   int backlog = 0;
   // SMOOTH: time kept before the vertical blank = measured cost + safety margin.
@@ -935,6 +972,14 @@ static int display_thread_main(SceSize args, void *argp) {
   while (display_running) {
     uint64_t t_vblank = 0;      // SMOOTH: start of the current refresh
     uint64_t t_latch = 0;       // SMOOTH: when the frame was picked
+    bool menu_open = false;     // SMOOTH: the quick menu was open at the latch
+
+    int wanted_mode = pending_display_mode;
+    if (wanted_mode >= 0) {
+      pending_display_mode = -1;
+      switch_display_mode(wanted_mode);
+      backlog = 0;
+    }
 
     bool latched = display_mode == DISPLAY_MODE_SMOOTH || display_mode == DISPLAY_MODE_PACED;
     if (latched) {
@@ -949,6 +994,13 @@ static int display_thread_main(SceSize args, void *argp) {
         uint32_t budget = cost_peak_us + margin_us;
         if (budget < LATCH_BUDGET_MIN_US) budget = LATCH_BUDGET_MIN_US;
         if (budget > LATCH_BUDGET_MAX_US) budget = LATCH_BUDGET_MAX_US;
+        // The quick menu doubles the cost of a frame (12 ms instead of 6 in
+        // 1.6): with the usual budget every frame missed its refresh (30 a
+        // second), and the misses raised the margin for minutes after. While
+        // it is open the frame is drawn early, and the cost is not learnt.
+        menu_open = quickmenu_is_open();
+        if (menu_open)
+          budget = refresh_period_us > LATCH_BUDGET_MENU_US + 1000 ? LATCH_BUDGET_MENU_US : refresh_period_us - 1000;
         latch_budget_us = budget;
         if (refresh_period_us > budget + 500)
           sceKernelDelayThread(refresh_period_us - budget);
@@ -957,8 +1009,10 @@ static int display_thread_main(SceSize args, void *argp) {
       t_latch = LiGetMicroseconds();
     } else {
       SceUInt timeout = 100000;
-      if (sceKernelWaitSema(ready_sema, 1, &timeout) < 0)
+      if (sceKernelWaitSema(ready_sema, 1, &timeout) < 0) {
+        redraw_for_warning();
         continue;
+      }
       // Never draw into the buffer that is still on screen: after two draws in
       // one refresh, wait for the next one (the newest frame is picked then).
       if (vblank_running) {
@@ -979,6 +1033,7 @@ static int display_thread_main(SceSize args, void *argp) {
     if (slot < 0) {
       if (latched && active_video_thread)
         stream_stats_on_display_idle(); // a refresh with no new frame
+      redraw_for_warning();
       continue;
     }
     frame_trace_on_pick(slots[slot].frame_number, LiGetMicroseconds());
@@ -993,7 +1048,9 @@ static int display_thread_main(SceSize args, void *argp) {
     uint32_t render_us, swap_us;
     uint64_t receive_us = slots[slot].receive_us;
     int frame_number = slots[slot].frame_number;
-    uint64_t t_done = draw_and_flip(slots[slot].tex, &render_us, &swap_us);
+    last_drawn_slot = slot;
+    last_drawn_gen = slots[slot].gen;
+    uint64_t t_done = draw_and_flip(slots[slot].tex, &render_us, &swap_us, true);
     slot_set_free(slot);                // drawing is finished: the texture can be reused
     sceKernelUnlockMutex(draw_mutex, 1);
     draws_this_refresh++;
@@ -1005,15 +1062,18 @@ static int display_thread_main(SceSize args, void *argp) {
       uint64_t deadline = t_vblank + refresh_period_us;
       bool late = t_done + FLIP_GUARD_US > deadline;
       uint32_t cost = (uint32_t)(t_done - t_latch);
-      // Peak cost with a slow decay towards the current cost (about 1 s).
-      cost_peak_us = cost > cost_peak_us ? cost : cost_peak_us - (cost_peak_us - cost) / 64;
-      if (late) {
+      if (late)
         stream_stats_on_display_late();
-        if (margin_us < LATCH_MARGIN_MAX_US) margin_us += 500;
-        on_time_run = 0;
-      } else if (++on_time_run >= 600) {      // ~10 s without a miss: tighten a little
-        if (margin_us > LATCH_MARGIN_MIN_US) margin_us -= 100;
-        on_time_run = 0;
+      if (!menu_open) {
+        // Peak cost with a slow decay towards the current cost (about 1 s).
+        cost_peak_us = cost > cost_peak_us ? cost : cost_peak_us - (cost_peak_us - cost) / 64;
+        if (late) {
+          if (margin_us < LATCH_MARGIN_MAX_US) margin_us += 500;
+          on_time_run = 0;
+        } else if (++on_time_run >= 600) {    // ~10 s without a miss: tighten a little
+          if (margin_us > LATCH_MARGIN_MIN_US) margin_us -= 100;
+          on_time_run = 0;
+        }
       }
       visible_us = late ? deadline + refresh_period_us : deadline;
     } else if (immediate_flip) {
@@ -1441,7 +1501,7 @@ static int vita_submit_decode_unit(PDECODE_UNIT decodeUnit) {
     if (active_video_thread) {
       uint32_t render_us, swap_us;
       uint64_t t_pick = LiGetMicroseconds();
-      uint64_t t_done = draw_and_flip(frame_texture, &render_us, &swap_us);
+      uint64_t t_done = draw_and_flip(frame_texture, &render_us, &swap_us, true);
       frame_count++;
       uint64_t visible_us = visible_time(t_done);
       stream_stats_on_present(render_us, swap_us, shown_receive_us, t_done, visible_us, true);
@@ -1487,25 +1547,64 @@ void draw_fps() {
   }
 }
 
-void draw_indicators() {
-  if (poor_net_indicator.activated) {
-    vita2d_font_draw_text(font, 40, 500, RGBA8(0xFF, 0xFF, 0xFF, poor_net_indicator.alpha), 64, ICON_NETWORK);
-    poor_net_indicator.alpha += (0x4 * (poor_net_indicator.plus ? 1 : -1));
-    if (poor_net_indicator.alpha == 0) {
-      poor_net_indicator.plus = !poor_net_indicator.plus;
-      poor_net_indicator.alpha += (0x4 * (poor_net_indicator.plus ? 1 : -1));
-    }
+/* General > Connection warning, over the picture (net_indicator_logic.h).
+ * new_picture: a new frame is being drawn (else the last one again). */
+static void draw_net_warning(bool new_picture) {
+  uint64_t now = LiGetMicroseconds();
+  if (net_reset) {
+    net_reset = false;
+    memset(&net_state, 0, sizeof(net_state));
+    last_picture_us = 0;
   }
+  if (new_picture)
+    last_picture_us = now;
+  ni_view v = ni_update(&net_state, ni_cause(net_poor, last_picture_us, now), now);
+  net_drawn = v;
+  if (config.net_indicator != NET_INDICATOR_OFF)
+    netwarn_draw(v.level, v.phrase, config.net_indicator, config.show_fps && !quickmenu_is_open());
+}
+
+static void draw_indicators(bool new_picture) {
+  draw_net_warning(new_picture);
 
   if (dc_tracker.currently_sprinting) {
     vita2d_font_draw_text(font, 40, 50, RGBA8(0xFF, 0xFF, 0xFF, 0xAA), 48, ICON_SPRINTING);
   }
 
   latency_test_draw();   /* press-to-picture test: progress, then its result */
+}
 
+/* Display thread, no new frame to draw: the last picture is drawn again when
+ * the warning must change (the picture stopped, its words give way to the
+ * sign), else a frozen stream would show nothing. Only while that picture is
+ * still in its slot, untouched by the decoder. */
+static void redraw_for_warning(void) {
+  if (config.net_indicator == NET_INDICATOR_OFF || last_drawn_slot < 0 || !active_video_thread || net_reset)
+    return;
+  uint64_t now = LiGetMicroseconds();
+  ni_state probe = net_state;
+  ni_view v = ni_update(&probe, ni_cause(net_poor, last_picture_us, now), now);
+  if (v.level == net_drawn.level && v.phrase == net_drawn.phrase)
+    return;
+  int slot = last_drawn_slot;
+  sceKernelLockMutex(slot_mutex, 1, NULL);
+  bool same = slots[slot].state == SLOT_FREE && slots[slot].gen == last_drawn_gen;
+  if (same)
+    slots[slot].state = SLOT_DRAWING;
+  sceKernelUnlockMutex(slot_mutex, 1);
+  if (!same)
+    return;
+  sceKernelLockMutex(draw_mutex, 1, NULL);
+  if (active_video_thread) {
+    uint32_t render_us, swap_us;
+    draw_and_flip(slots[slot].tex, &render_us, &swap_us, false);
+  }
+  sceKernelUnlockMutex(draw_mutex, 1);
+  slot_set_free(slot);
 }
 
 void vitavideo_start() {
+  net_reset = true;   /* the pause is not a lost picture */
   active_video_thread = true;
   // The display thread paces itself; vita2d must not block its swaps.
   vita2d_set_vblank_wait(display_mode == DISPLAY_MODE_DIRECT ? config.enable_vita_vblank_wait : false);
@@ -1523,12 +1622,16 @@ void vitavideo_stop() {
 }
 
 void vitavideo_show_poor_net_indicator() {
-  poor_net_indicator.activated = true;
+  net_poor = true;
 }
 
 void vitavideo_hide_poor_net_indicator() {
-  //poor_net_indicator.activated = false;
-  memset(&poor_net_indicator, 0, sizeof(indicator_status));
+  net_poor = false;
+}
+
+void vitavideo_request_display_mode(int mode) {
+  if (mode == DISPLAY_MODE_SMOOTH || mode == DISPLAY_MODE_LOW_LATENCY)
+    pending_display_mode = mode;
 }
 
 int vitavideo_initialized() {

@@ -22,6 +22,7 @@
 #include "route.h"
 #include "connection.h"
 #include "quickmenu.h"
+#include "netwarn.h"
 #include "client.h"
 #include "errors.h"
 #include "i18n.h"
@@ -67,6 +68,7 @@ void vitapower_start(void) {}
 void vitapower_stop(void) {}
 void vitavideo_show_poor_net_indicator(void) {}
 void vitavideo_hide_poor_net_indicator(void) {}
+void vitavideo_request_display_mode(int mode) {}
 void stream_stats_on_conn_status(bool poor) {}
 void save_device_info(const device_info_t *info) {}
 bool update_device(device_info_t *info) { return true; }
@@ -834,14 +836,14 @@ static void scenario_quickmenu(void) {
 
   vita2d_texture *game = vita2d_load_PNG_file(ASSET_PREFIX "../sce_sys/livearea/contents/bg.png");
   const unsigned combo = SCE_CTRL_SELECT | SCE_CTRL_L1 | SCE_CTRL_R1;
-  static const unsigned script[5][8] = {
+  static const unsigned script[5][10] = {
     {combo, 0},
     {SCE_CTRL_DOWN, 0, SCE_CTRL_CROSS, 0},
     {SCE_CTRL_UP, 0, SCE_CTRL_UP, 0, SCE_CTRL_CROSS, 0},
-    {SCE_CTRL_DOWN, 0, SCE_CTRL_DOWN, 0, SCE_CTRL_DOWN, 0, SCE_CTRL_DOWN, 0},
+    {SCE_CTRL_DOWN, 0, SCE_CTRL_DOWN, 0, SCE_CTRL_DOWN, 0, SCE_CTRL_DOWN, 0, SCE_CTRL_DOWN, 0},
     {SCE_CTRL_DOWN, 0, SCE_CTRL_DOWN, 0},
   };
-  static const int lengths[5] = {2, 4, 6, 8, 4};
+  static const int lengths[5] = {2, 4, 6, 10, 4};
   quickmenu_set_context("MINI-PC", "Final Fantasy IX");
   quickmenu_reset();
   config.show_fps = false;
@@ -857,6 +859,37 @@ static void scenario_quickmenu(void) {
     quickmenu_draw();
     ui_end();
   }
+}
+
+/* Connection warning over the game (netwarn.c): a weak connection in words
+ * (statistics shown), then the sign; no picture in words, then the sign; the
+ * Line style. */
+static void scenario_net_warning(void) {
+  static const char *names[] = {"netwarn_1_weak", "netwarn_2_weak_sign", "netwarn_3_lost", "netwarn_4_lost_sign",
+                                "netwarn_5_line"};
+  for (int i = 0; i < 5; i++)
+    preview_snap(names[i]);
+  preview_wait(1);
+  vita2d_texture *game = vita2d_load_PNG_file(ASSET_PREFIX "../sce_sys/livearea/contents/bg.png");
+  static const int level[5] = {1, 1, 2, 2, 2};
+  static const bool phrase[5] = {true, false, true, false, false};
+  static const int style[5] = {NET_INDICATOR_PILL, NET_INDICATOR_PILL, NET_INDICATOR_PILL, NET_INDICATOR_PILL,
+                               NET_INDICATOR_LINE};
+  netwarn_prepare_text();
+  for (int f = 0; f < 6; f++) {
+    int k = f < 5 ? f : 4;
+    ui_start();
+    if (game)
+      vita2d_draw_texture_scale(game, 0, 0, 960.0f / 840.0f, 544.0f / 500.0f);
+    config.show_fps = k == 0;
+    if (config.show_fps) {
+      theme_rounded_rect(8, 8, 380, 31, 10, TH_PANEL);   /* the statistics' place */
+      theme_text(19, 26, TH_TEXT, TS_SMALL, "60.0 fps  ·  92 ms  ·  8.0 Mbps");
+    }
+    netwarn_draw(level[k], phrase[k], style[k], config.show_fps);
+    ui_end();
+  }
+  config.show_fps = false;
 }
 
 /* Stream start: the moon before the PC is asked for the game, then at a few
@@ -976,6 +1009,7 @@ int main(int argc, char **argv) {
   else if (!strcmp(s, "restart")) scenario_restart();
   else if (!strcmp(s, "reconnect")) scenario_reconnect();
   else if (!strcmp(s, "quickmenu")) scenario_quickmenu();
+  else if (!strcmp(s, "net_warning")) scenario_net_warning();
   else if (!strcmp(s, "connecting")) scenario_connecting();
   else {
     fprintf(stderr, "unknown scenario %s\n", s);

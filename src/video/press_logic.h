@@ -39,6 +39,12 @@
  *    before the jump frame's first packet (a frame already on its way cannot be
  *    the answer). `waiting` is how many presses could have been the cause:
  *    1 means unambiguous. A jump with none is counted as unmatched.
+ *  - Since 1.7: a jump whose first packet comes more than PRESS_DOUBTFUL_US
+ *    after the press, on a screen so still that its reference is under
+ *    PRESS_STILL_REF bytes, is not taken as the answer (counted as doubtful;
+ *    the press is dropped). In the 1.6 FF9 sessions the five such answers
+ *    (224 to 313 ms to the first packet, all on a still screen of about
+ *    1 KB) were other movements; the right ones took 65 to 120 ms.
  */
 #ifndef VIDEO_PRESS_LOGIC_H
 #define VIDEO_PRESS_LOGIC_H
@@ -55,6 +61,8 @@
 #define PRESS_JUMP_MIN_EXTRA 1536u
 #define PRESS_CALM_MARGIN 1024u
 #define PRESS_BURST_END_CALM 8
+#define PRESS_DOUBTFUL_US 200000u
+#define PRESS_STILL_REF 2048u
 
 typedef struct {
   uint32_t seq;        /* press number, from 1 */
@@ -88,7 +96,7 @@ typedef struct {
   press_t q[PRESS_QUEUE];   /* oldest first */
   int qn;
   /* counters since the reset */
-  uint32_t presses, full, expired, unmatched, ambiguous, inburst, jumps;
+  uint32_t presses, full, expired, unmatched, ambiguous, inburst, jumps, doubtful;
 } press_det;
 
 static inline void press_det_reset(press_det *d) {
@@ -188,6 +196,12 @@ static inline bool press_det_on_frame(press_det *d, int frame, uint32_t bytes, b
     eligible++;
   if (eligible == 0) {
     d->unmatched++;
+    return false;
+  }
+  if (first_us - d->q[0].read_us > PRESS_DOUBTFUL_US && ref < PRESS_STILL_REF) {
+    d->doubtful++;
+    memmove(&d->q[0], &d->q[1], (size_t)(d->qn - 1) * sizeof(d->q[0]));
+    d->qn--;
     return false;
   }
   memset(out, 0, sizeof(*out));

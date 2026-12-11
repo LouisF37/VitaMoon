@@ -25,6 +25,9 @@ void quickmenu_reset(void);
 /* Display thread: draws the menu over the frame when it is open. */
 void quickmenu_draw(void);
 
+/* Display thread: whether the menu is drawn over the game. */
+bool quickmenu_is_open(void);
+
 /* Menu thread, once the stream is paused or over: what was asked from the
  * menu, each returned once. */
 bool quickmenu_take_quit_request(void);

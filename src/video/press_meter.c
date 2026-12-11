@@ -212,4 +212,5 @@ void press_meter_counters(press_counters *out) {
   out->ambiguous = __atomic_load_n(&det.ambiguous, __ATOMIC_RELAXED);
   out->inburst = __atomic_load_n(&det.inburst, __ATOMIC_RELAXED);
   out->jumps = __atomic_load_n(&det.jumps, __ATOMIC_RELAXED);
+  out->doubtful = __atomic_load_n(&det.doubtful, __ATOMIC_RELAXED);
 }

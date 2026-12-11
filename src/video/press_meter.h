@@ -42,6 +42,7 @@ int press_meter_take(press_sample *out, int max);
 
 typedef struct {
   uint32_t presses, full, expired, unmatched, ambiguous, inburst, jumps;
+  uint32_t doubtful;   /* late answers on a still screen, not taken (press_logic.h) */
   uint32_t lost;   /* samples dropped: a ring was full, or no picture came within a second */
 } press_counters;
 

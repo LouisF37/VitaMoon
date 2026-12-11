@@ -8,6 +8,7 @@
 #include "quickmenu_logic.h"
 #include "theme.h"
 #include "guilib.h"
+#include "netwarn.h"
 #include "../config.h"
 #include "../connection.h"
 #include "../debug.h"
@@ -16,6 +17,7 @@
 #include "../video/latency_test.h"
 #include "../video/stream_stats.h"
 #include "../video/frame_trace.h"
+#include "../video/vita.h"
 
 #include <Limelight.h>
 #include <psp2/power.h>
@@ -37,10 +39,10 @@ static volatile bool quit_request = false;
 static volatile bool config_changed = false;
 
 #define QM_X      TH_MARGIN
-#define QM_Y      80
+#define QM_Y      64
 #define QM_W      480
 #define QM_HEAD   76
-#define QM_ROW_H  40
+#define QM_ROW_H  36
 #define QM_FOOT   54
 #define QM_H      (QM_HEAD + 10 + QM_COUNT * QM_ROW_H + QM_FOOT)
 #define QM_NAME_W (QM_W - 48)
@@ -64,6 +66,12 @@ void quickmenu_set_context(const char *host, const char *game) {
            tr("%d h %02d of battery"), tr("%d min of battery"), tr("charging"));
   theme_prepare_text(TS_SMALL, sample);
   theme_prepare_text(TS_BODY, tr("Measure the delay (test page)"));
+  char display_sample[160];
+  snprintf(display_sample, sizeof(display_sample), "%s %s %s %s", tr("Display"), tr("Smooth"), tr("Low latency"),
+           tr("Paced"));
+  theme_prepare_text(TS_BODY, display_sample);
+  // The connection warning, drawn over the game (video/vita.c).
+  netwarn_prepare_text();
   theme_prepare_text(TS_BODY, tr("Stop the delay test"));
   theme_prepare_text(TS_BODY, tr("Mark this moment (statistics)"));
   theme_prepare_text(TS_BODY, tr("Trace every frame for 5 min"));
@@ -130,6 +138,17 @@ bool quickmenu_handle_input(uint32_t buttons) {
         config.show_fps = !config.show_fps;
         config_changed = true;
         break;
+      case QM_ACT_TOGGLE_DISPLAY: {
+        // Smooth or Low latency, at once; marked in the statistics, so that a
+        // session can compare both, and kept for the next streams.
+        int mode = config.display_mode == DISPLAY_MODE_LOW_LATENCY ? DISPLAY_MODE_SMOOTH : DISPLAY_MODE_LOW_LATENCY;
+        LOGI("menu", "quick menu: display %s", mode == DISPLAY_MODE_SMOOTH ? "Smooth" : "Low latency");
+        config.display_mode = mode;
+        config_changed = true;
+        vitavideo_request_display_mode(mode);
+        stream_stats_mark(LiGetMicroseconds());
+        break;
+      }
       case QM_ACT_KEYBOARD:
         LOGI("menu", "quick menu: keyboard");
         keyboardsystem_open_keyboard();
@@ -159,6 +178,10 @@ bool quickmenu_handle_input(uint32_t buttons) {
   bool blocks = qm_blocks(&st, buttons);
   publish();
   return blocks;
+}
+
+bool quickmenu_is_open(void) {
+  return shown_open;
 }
 
 bool quickmenu_take_quit_request(void) {
@@ -206,6 +229,7 @@ void quickmenu_draw(void) {
     switch (i) {
       case QM_RESUME: label = tr("Back to the game"); break;
       case QM_STATS: label = tr("Statistics while streaming"); break;
+      case QM_DISPLAY: label = tr("Display"); break;
       case QM_KEYBOARD: label = tr("Keyboard"); shortcut = tr("START + Left"); break;
       case QM_LATENCY:
         label = latency_test_running() ? tr("Stop the delay test") : tr("Measure the delay (test page)");
@@ -232,6 +256,14 @@ void quickmenu_draw(void) {
     if (i == QM_STATS) {
       theme_toggle(right - 44, cy, config.show_fps ? 1.0f : 0.0f);
       label_max -= 60;
+    } else if (i == QM_DISPLAY) {
+      // the display of this stream; confirm switches to the other one
+      const char *value = config.display_mode == DISPLAY_MODE_LOW_LATENCY ? tr("Low latency")
+                          : config.display_mode == DISPLAY_MODE_PACED     ? tr("Paced")
+                                                                          : tr("Smooth");
+      int vw = theme_text_width(TS_BODY, value);
+      theme_text_right(right, cy + 6, i == selected ? TH_TEXT : TH_TEXT2, TS_BODY, value);
+      label_max -= vw + 16;
     } else if (shortcut) {
       int sw = theme_text_width(TS_SMALL, shortcut);
       theme_text_right(right, cy + 5, TH_TEXT3, TS_SMALL, shortcut);
