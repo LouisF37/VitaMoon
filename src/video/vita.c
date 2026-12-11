@@ -27,7 +27,6 @@
 #include "sps.h"
 #include "stream_stats.h"
 #include "pacing.h"
-#include "late_frames.h"
 #include "latency_test.h"
 #include "press_meter.h"
 #include "thread_stats.h"
@@ -208,11 +207,11 @@ static uint64_t pull_floor_change_us = 0;
 #define PULL_FLOOR_DECAY_US 3000000
 
 /* moonlight-common-c (third_party/patches, 0005): how many complete frames may
- * wait for the decoder. Tests (beta) > Longer frame queue: 60 instead of its
- * 15, so that the frames of a Wi-Fi freeze, arriving together, are not all
- * thrown away by an overflow (which then waits for a key frame). */
+ * wait for the decoder. 60 instead of its 15 since 1.7 (a test of the 1.6
+ * betas, T6): the frames of a Wi-Fi freeze, arriving together, are no longer
+ * thrown away by an overflow, which then waits for a key frame. */
 int LiVitaDecodeQueueSize(void) {
-  return config.test_queue_60 ? 60 : 0;
+  return 60;
 }
 
 /* Tests (beta) > Stronger catch-up: an empty answer to the catch-up is tried
@@ -221,11 +220,38 @@ int LiVitaDecodeQueueSize(void) {
 #define CATCHUP_RETRY_WAIT_US 1500
 static bool catchup_retry = false;
 
-/* Tests (beta) > Skip late frames, and the press-to-picture test. Receive
- * thread only. */
-static late_state late;
-static bool skip_late = false;
-static uint32_t late_hidden_total = 0;
+/* Frame number of each frame fed to the decoder, by feeding count: the decoder
+ * hands pictures back in the order it was fed (Sunshine sends no B-frames), so
+ * the n-th picture out is the n-th frame in. With timestamps on (the default)
+ * this order is only checked against them (order_checked, order_mismatch,
+ * logged at the end of the stream); with Tests (beta) > Frames without
+ * timestamps it is what tells which frame a picture is. Receive thread only. */
+#define FED_RING 64
+static int fed_ring[FED_RING];
+static uint32_t order_checked = 0;
+static uint32_t order_mismatch = 0;
+
+/* Tests (beta) > Frames without timestamps: frames reach the decoder with an
+ * empty pts, as FFmpeg's h264_vita sends them with AV_CODEC_FLAG_LOW_DELAY
+ * (Vita Moonlight: "without it, h264_vita retains 1 extra frame"). */
+static bool void_pts = false;
+
+/* Tests (beta) > Spaced decoder calls: a frame is fed at least SPACING_MIN_US
+ * after the start of the previous feed, unless SPACING_SKIP_QUEUE frames or
+ * more wait. In the 1.6 traces, feeds closer than 8 ms gave no picture 7 to
+ * 10 % of the time (0 to 1 % from 9 ms), and each of these leaves one picture
+ * more inside the decoder. Gaps and empty answers are counted in every stream
+ * (gap_calls, gap_empty: [0] closer than 8 ms, [1] the others). */
+#define SPACING_MIN_US     10000
+#define SPACING_SKIP_QUEUE 3
+#define SPACING_CLOSE_US   8000
+static bool decode_spacing = false;
+static uint64_t last_feed_us = 0;
+static uint32_t spacing_waits = 0;
+static uint64_t spacing_wait_total_us = 0;
+static uint32_t gap_calls[2], gap_empty[2];
+
+/* The press-to-picture test. Receive thread only. */
 static uint16_t host_ring[PTS_RING];     /* the PC's time for each recent frame, 0.1 ms */
 static int sps_refs_logged = -2;         /* reference frames of the stream's SPS, once logged */
 
@@ -264,6 +290,8 @@ typedef struct {
   float region_y1;
   float region_x2;
   float region_y2;
+  float scale_x;   /* 1 but for a stream smaller than the screen, stretched to it */
+  float scale_y;
 } image_scaling_settings;
 
 static image_scaling_settings image_scaling = {0};
@@ -277,6 +305,23 @@ void update_scaling_settings(int width, int height) {
   image_scaling.region_y1 = 0;
   image_scaling.region_x2 = image_scaling.texture_width;
   image_scaling.region_y2 = image_scaling.texture_height;
+  image_scaling.scale_x = 1.0f;
+  image_scaling.scale_y = 1.0f;
+
+  // A stream smaller than the screen both ways (Tests (beta) > Stream in
+  // 848 x 480): decoded at its own size into a texture of that size, which
+  // the GPU stretches to the whole screen.
+  if (width < SCREEN_WIDTH && height < SCREEN_HEIGHT) {
+    image_scaling.texture_width = VITA_DECODER_RESOLUTION(width);
+    image_scaling.texture_height = VITA_DECODER_RESOLUTION(height);
+    image_scaling.region_x2 = width;
+    image_scaling.region_y2 = height;
+    image_scaling.scale_x = (float)SCREEN_WIDTH / width;
+    image_scaling.scale_y = (float)SCREEN_HEIGHT / height;
+    LOGI("video", "%dx%d stream stretched to the screen (x %.3f, %.3f)", width, height, image_scaling.scale_x,
+         image_scaling.scale_y);
+    return;
+  }
 
   double scaled_width = (double) SCREEN_HEIGHT * width / height;
   double scaled_height = (double) SCREEN_WIDTH * height / width;
@@ -479,14 +524,20 @@ static int decoder_open(int width, int height, unsigned int refs) {
 
 static void vita_cleanup() {
   latency_test_stop();
-  if (skip_late && late_hidden_total)
-    LOGI("video", "late frames: %u not shown during this stream", late_hidden_total);
-  skip_late = false;
   display_stop();
   vblank_clock_stop();
   if (draw_mutex >= 0) {
     sceKernelDeleteMutex(draw_mutex);
     draw_mutex = -1;
+  }
+  if (gap_calls[0] + gap_calls[1] > 0) {
+    LOGI("video", "decoder calls: %u less than 8 ms after the previous one (%u without a picture), %u later "
+         "(%u without a picture)", gap_calls[0], gap_empty[0], gap_calls[1], gap_empty[1]);
+    if (decode_spacing)
+      LOGI("video", "spaced decoder calls: %u waits, %u ms on average", spacing_waits,
+           spacing_waits ? (unsigned)(spacing_wait_total_us / spacing_waits / 1000) : 0u);
+    if (!void_pts)
+      LOGI("video", "picture order: %u of %u pictures out of feeding order", order_mismatch, order_checked);
   }
   stream_stats_session_end();
 
@@ -616,13 +667,19 @@ static int vita_setup(int videoFormat, int width, int height, int redrawRate, vo
   pace_catch_up = false;
   memset(pts_ring, 0, sizeof(pts_ring));
   memset(host_ring, 0, sizeof(host_ring));
-  late_reset(&late);
-  skip_late = config.test_skip_late;
-  late_hidden_total = 0;
   sps_refs_logged = -2;
   immediate_flip = config.test_immediate_flip && display_mode == DISPLAY_MODE_LOW_LATENCY;
   immediate_failed_logged = false;
   catchup_retry = config.test_catchup_retry && config.decoder_catchup;
+  void_pts = config.test_void_pts;
+  decode_spacing = config.test_decode_spacing;
+  last_feed_us = 0;
+  spacing_waits = 0;
+  spacing_wait_total_us = 0;
+  memset(gap_calls, 0, sizeof(gap_calls));
+  memset(gap_empty, 0, sizeof(gap_empty));
+  memset(fed_ring, 0, sizeof(fed_ring));
+  order_checked = order_mismatch = 0;
 
   // Every mode draws under this lock, so that vitavideo_stop() can wait for a
   // frame being drawn before the menus take the screen back (the original
@@ -655,13 +712,13 @@ static int vita_setup(int videoFormat, int width, int height, int redrawRate, vo
          (unsigned)init->numOfRefFrames, (unsigned)(decoder->frameBuf.size / 1024),
          decode_yuv ? "YUV converted by the GPU" : "RGBA from the decoder",
          mode_names[display_mode >= 0 && display_mode <= 3 ? display_mode : 0], slot_count, refresh_hz);
-    LOGI("video", "tests (beta): skip late frames %s, show frames at once %s%s, stronger catch-up %s%s, "
-         "frame queue %s",
-         skip_late ? "on" : "off", immediate_flip ? "on" : "off",
+    LOGI("video", "show frames at once %s%s; tests (beta): stronger catch-up %s%s, empty timestamps %s, "
+         "spaced decoder calls %s, 848 x 480 %s; frame queue 60 frames",
+         immediate_flip ? "on" : "off",
          config.test_immediate_flip && !immediate_flip ? " (asked, but only for the Low latency display)" : "",
          catchup_retry ? "on" : "off",
          config.test_catchup_retry && !catchup_retry ? " (asked, but Decoder catch-up is off)" : "",
-         config.test_queue_60 ? "60 frames" : "15 frames");
+         void_pts ? "on" : "off", decode_spacing ? "on" : "off", config.test_848 ? "on" : "off");
   }
 
   return VITA_VIDEO_INIT_OK;
@@ -1136,6 +1193,26 @@ static int picture_frame_number(const struct SceAvcdecPicture *picture, int fed_
   return lag < 64 ? (int)picture->info.pts.lower : -1;
 }
 
+/* Frame of the picture just handed back (dec_handed already counts it): its
+ * pts, or with Frames without timestamps its place in the feeding order. */
+static int handed_frame(const struct SceAvcdecPicture *picture, int fed_frame) {
+  int by_order = -1;
+  if (dec_handed > 0 && dec_fed - dec_handed < FED_RING) {
+    by_order = fed_ring[(dec_handed - 1) % FED_RING];
+    if ((uint32_t)fed_frame - (uint32_t)by_order >= 64)
+      by_order = -1;
+  }
+  if (void_pts)
+    return by_order;
+  int by_pts = picture_frame_number(picture, fed_frame);
+  if (by_pts >= 0 && by_order >= 0) {
+    order_checked++;
+    if (by_pts != by_order)
+      order_mismatch++;
+  }
+  return by_pts;
+}
+
 /*
  * Called by moonlight-common-c for each complete video frame, on its VideoDec
  * thread (priority and core set in thread_policy.c). Steps:
@@ -1239,11 +1316,26 @@ static int vita_submit_decode_unit(PDECODE_UNIT decodeUnit) {
   // how many frames the decoder is holding back.
   au.pts.lower = (uint32_t)decodeUnit->frameNumber;
   au.pts.upper = 0;
+  if (void_pts) {
+    au.pts.lower = 0xFFFFFFFF;
+    au.pts.upper = 0xFFFFFFFF;
+  }
   picture.info.pts.lower = 0xFFFFFFFF;
   picture.info.pts.upper = 0xFFFFFFFF;
 
   // 3. Decode. The output picture is written directly into the texture.
   uint64_t t_dec0 = LiGetMicroseconds();
+  if (decode_spacing && last_feed_us != 0 && t_dec0 - last_feed_us < SPACING_MIN_US &&
+      LiGetPendingVideoFrames() < SPACING_SKIP_QUEUE) {
+    uint32_t wait_us = (uint32_t)(SPACING_MIN_US - (t_dec0 - last_feed_us));
+    sceKernelDelayThread(wait_us);
+    spacing_waits++;
+    spacing_wait_total_us += wait_us;
+    t_dec0 = LiGetMicroseconds();
+  }
+  bool gap_known = last_feed_us != 0;
+  int gap_idx = gap_known && t_dec0 - last_feed_us < SPACING_CLOSE_US ? 0 : 1;
+  last_feed_us = t_dec0;
   int ret = sceAvcdecDecode(decoder, &au, &array_picture);
   uint64_t t_dec1 = LiGetMicroseconds();
   uint32_t dec_us = (uint32_t)(t_dec1 - t_dec0);
@@ -1257,10 +1349,16 @@ static int vita_submit_decode_unit(PDECODE_UNIT decodeUnit) {
   }
 
   bool has_output = array_picture.numOfOutput == 1;
+  fed_ring[dec_fed % FED_RING] = decodeUnit->frameNumber;
   dec_fed++;
   if (has_output)
     dec_handed++;
-  int shown_frame = has_output ? picture_frame_number(&picture, decodeUnit->frameNumber) : -1;
+  if (gap_known) {
+    gap_calls[gap_idx]++;
+    if (!has_output)
+      gap_empty[gap_idx]++;
+  }
+  int shown_frame = has_output ? handed_frame(&picture, decodeUnit->frameNumber) : -1;
   if (has_output)
     frame_trace_on_picture(shown_frame >= 0 ? shown_frame : decodeUnit->frameNumber, t_dec1, dec_fed - dec_handed,
                            FRAME_TRACE_FROM_DECODE);
@@ -1289,7 +1387,7 @@ static int vita_submit_decode_unit(PDECODE_UNIT decodeUnit) {
         frame_trace_on_replaced(shown_frame >= 0 ? shown_frame : decodeUnit->frameNumber);
       }
       has_output = true;
-      shown_frame = picture_frame_number(&picture, decodeUnit->frameNumber);
+      shown_frame = handed_frame(&picture, decodeUnit->frameNumber);
       t_out = LiGetMicroseconds();
       break;
     case PULL_FAILED:
@@ -1324,25 +1422,6 @@ static int vita_submit_decode_unit(PDECODE_UNIT decodeUnit) {
     latency_test_on_decoded(shown_frame, picture.frame.pPicture[0], decode_yuv,
                             (int)image_scaling.texture_width, (int)image_scaling.texture_height, t_out,
                             shown_receive_us, (uint32_t)host_ring[(uint32_t)shown_frame % PTS_RING] * 100u);
-
-  // Tests (beta) > Skip late frames: decoded (the next frames need it) but not
-  // shown when it reached the Vita over 100 ms late (late_frames.h).
-  if (skip_late) {
-    bool was_hiding = late.hiding;
-    uint32_t late_us;
-    late_verdict verdict = late_check(&late, shown_receive_us, pts_ring[(uint32_t)shown_frame % PTS_RING], &late_us);
-    if (was_hiding && !late.hiding)
-      LOGI("video", "late frames: %u not shown, up to %u ms late%s", late.run_hidden, late.run_worst_us / 1000,
-           verdict == LATE_NEW_REF ? "; still late after a second: taken as the network's delay now" : "");
-    if (verdict == LATE_HIDE) {
-      late_hidden_total++;
-      stream_stats_on_late_hidden();
-      frame_trace_on_hidden(shown_frame);
-      if (display_mode != DISPLAY_MODE_DIRECT)
-        slot_set_free(slot);
-      return DR_OK;
-    }
-  }
 
   // 4. Hand the picture to the display thread (all modes but DIRECT).
   if (display_mode != DISPLAY_MODE_DIRECT) {
@@ -1382,6 +1461,11 @@ void draw_streaming(vita2d_texture *frame_texture) {
   // A picture that covers the whole screen overwrites every pixel: clearing
   // first would be a redundant full-screen write (dubleyu/vita-moonlight-relay).
   // Letterboxed or cropped layouts still need the black borders.
+  if (image_scaling.scale_x != 1.0f || image_scaling.scale_y != 1.0f) {
+    vita2d_draw_texture_part_scale(frame_texture, 0, 0, 0, 0, image_scaling.region_x2, image_scaling.region_y2,
+                                   image_scaling.scale_x, image_scaling.scale_y);
+    return;
+  }
   bool covers_screen = image_scaling.origin_x == 0 && image_scaling.origin_y == 0 &&
                        image_scaling.region_x1 == 0 && image_scaling.region_y1 == 0 &&
                        image_scaling.region_x2 == SCREEN_WIDTH && image_scaling.region_y2 == SCREEN_HEIGHT;

@@ -212,15 +212,21 @@ static int ini_handle(void *out, const char *section, const char *name,
       config->tap_time_ms = INT(value);
     } else if (strcmp(name, "rear_touch") == 0) {
       config->rear_touch = BOOL(value);
-    } else if (strcmp(name, "test_skip_late") == 0) {
-      config->test_skip_late = BOOL(value);
+    } else if (strcmp(name, "net_indicator") == 0) {
+      config->net_indicator = INT(value);
     } else if (strcmp(name, "test_immediate_flip") == 0) {
       config->test_immediate_flip = BOOL(value);
     } else if (strcmp(name, "test_catchup_retry") == 0) {
       config->test_catchup_retry = BOOL(value);
-    } else if (strcmp(name, "test_queue_60") == 0) {
-      config->test_queue_60 = BOOL(value);
+    } else if (strcmp(name, "test_void_pts") == 0) {
+      config->test_void_pts = BOOL(value);
+    } else if (strcmp(name, "test_decode_spacing") == 0) {
+      config->test_decode_spacing = BOOL(value);
+    } else if (strcmp(name, "test_848") == 0) {
+      config->test_848 = BOOL(value);
     }
+    // test_skip_late and test_queue_60 (1.6 betas) are no longer read: the
+    // first was dropped, the second is always on in 1.7.
   }
   return 0;
 }
@@ -257,6 +263,8 @@ void config_sanitize(PCONFIGURATION config) {
     config->display_mode = DISPLAY_MODE_LOW_LATENCY;
   if (config->touchscreen_mode < 0 || config->touchscreen_mode > 3)
     config->touchscreen_mode = 0;
+  if (config->net_indicator < 0 || config->net_indicator >= NET_INDICATOR_COUNT)
+    config->net_indicator = NET_INDICATOR_PILL;
   if (config->controller_type < 1 || config->controller_type > 4)
     config->controller_type = 2;
   // 0 is "off" in the settings: it used to be reset to 150 at the next start.
@@ -357,10 +365,12 @@ void config_save(const char* filename, PCONFIGURATION config) {
   write_config_bool(fd, "sky_anticlockwise", config->sky_anticlockwise);
   write_config_int(fd, "tap_time_ms", config->tap_time_ms);
   write_config_bool(fd, "rear_touch", config->rear_touch);
-  write_config_bool(fd, "test_skip_late", config->test_skip_late);
+  write_config_int(fd, "net_indicator", config->net_indicator);
   write_config_bool(fd, "test_immediate_flip", config->test_immediate_flip);
   write_config_bool(fd, "test_catchup_retry", config->test_catchup_retry);
-  write_config_bool(fd, "test_queue_60", config->test_queue_60);
+  write_config_bool(fd, "test_void_pts", config->test_void_pts);
+  write_config_bool(fd, "test_decode_spacing", config->test_decode_spacing);
+  write_config_bool(fd, "test_848", config->test_848);
   write_config_int(fd, "controller_type", config->controller_type); // top level
   
 
@@ -519,10 +529,12 @@ void config_set_defaults(PCONFIGURATION config) {
   config->sky_speed = SKY_MEDIUM;
   config->sky_anticlockwise = false;
   config->rear_touch = true;
-  config->test_skip_late = false;
+  config->net_indicator = NET_INDICATOR_PILL;
   config->test_immediate_flip = false;
   config->test_catchup_retry = false;
-  config->test_queue_60 = false;
+  config->test_void_pts = false;
+  config->test_decode_spacing = false;
+  config->test_848 = false;
 
   config->double_tap_sprint_step_time = 200;
 

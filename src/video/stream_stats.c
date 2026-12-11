@@ -748,11 +748,12 @@ static void open_session_files(void) {
     write_fd(info, line);
     snprintf(line, sizeof(line),
              "decoder: %d reference frames, delay mode not set (both fixed since 1.6.0-beta.4)\n"
-             "tests (beta): skip_late=%d immediate_flip=%d (low latency display only) catchup_retry=%d "
-             "(stronger catch-up, needs decoder_catchup) queue_60=%d (frames waiting for the decoder: 60, else 15) "
-             "rear_touch=%d\n\n",
-             DECODER_REF_FRAMES, config.test_skip_late, config.test_immediate_flip, config.test_catchup_retry,
-             config.test_queue_60, config.rear_touch);
+             "immediate_flip=%d (low latency display only), frames waiting for the decoder: 60 (since 1.7)\n"
+             "tests (beta): catchup_retry=%d (stronger catch-up, needs decoder_catchup) void_pts=%d "
+             "(frames without timestamps) decode_spacing=%d (at least 10 ms between decoder calls) "
+             "stream_848=%d (848 x 480 stretched) rear_touch=%d\n\n",
+             DECODER_REF_FRAMES, config.test_immediate_flip, config.test_catchup_retry, config.test_void_pts,
+             config.test_decode_spacing, config.test_848, config.rear_touch);
     write_fd(info, line);
     write_fd(info, k_legend);
     sceIoClose(info);

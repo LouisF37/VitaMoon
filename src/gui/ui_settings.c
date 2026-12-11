@@ -488,7 +488,7 @@ static const char *k_categories[CAT_COUNT] = {
 typedef enum { ROW_CHOICE, ROW_TOGGLE, ROW_ACTION } row_type;
 
 enum {
-  S_CONNECTION, S_LANGUAGE, S_THEME, S_TWINKLE, S_MOVING_SKY, S_SKY_DIRECTION, S_SHOW_STATS, S_LIBRARY_STATS, S_SWAP_XO, S_KEEP_AWAKE, S_AUTO_RECONNECT,
+  S_CONNECTION, S_LANGUAGE, S_THEME, S_TWINKLE, S_MOVING_SKY, S_SKY_DIRECTION, S_SHOW_STATS, S_NET_INDICATOR, S_LIBRARY_STATS, S_SWAP_XO, S_KEEP_AWAKE, S_AUTO_RECONNECT,
   S_DEBUG_LOG,
   S_RESOLUTION, S_FPS, S_BITRATE, S_CROP, S_LOCAL_AUDIO,
   S_PROFILE, S_DISPLAY_MODE, S_LL_AUDIO, S_CATCHUP, S_YUV, S_REORDER, S_BOOST, S_MATCH_REFRESH,
@@ -497,7 +497,7 @@ enum {
   S_MOTION, S_MOTION_X, S_MOTION_Y, S_KEYBOARD_LAYOUT,
   S_TOUCH_MODE, S_TAP_TIME, S_MOUSE_ACCEL, S_SPECIAL_KEYS, S_SPECIAL_KEYS_SETUP, S_REAR_TOUCH, S_DEADZONE,
   S_REMOTE, S_RFI, S_SOPS, S_PINNING, S_KEEPALIVE, S_MSAA,
-  S_T_SKIP_LATE, S_T_IMMEDIATE, S_T_CATCHUP_RETRY, S_T_QUEUE_60
+  S_T_IMMEDIATE, S_T_CATCHUP_RETRY, S_T_VOID_PTS, S_T_SPACING, S_T_848
 };
 
 typedef struct {
@@ -524,6 +524,8 @@ static const setting_row k_rows[] = {
    N_("Which way the stars of the moving sky turn around the moon.")},
   {S_SHOW_STATS, CAT_GENERAL, ROW_TOGGLE, N_("Statistics while streaming"),
    N_("Frames, delay, network and sound at the top of the screen, updated every second.")},
+  {S_NET_INDICATOR, CAT_GENERAL, ROW_CHOICE, N_("Connection warning"),
+   N_("How a weak or lost connection shows during a stream.")},
   {S_LIBRARY_STATS, CAT_GENERAL, ROW_TOGGLE, N_("Statistics in the library"),
    N_("Under each game, the figures of its last session: frames shown, delay, frames lost.")},
   {S_SWAP_XO, CAT_GENERAL, ROW_TOGGLE, N_("Swap X and O in the menus"),
@@ -620,16 +622,18 @@ static const setting_row k_rows[] = {
    N_("Experimental: the menus and covers load faster. Turn off if the PC stops answering.")},
   {S_MSAA, CAT_ADVANCED, ROW_TOGGLE, N_("Smooth edges"),
    N_("4x anti-aliasing of the menus and the stream. Restart VitaMoon to apply a change.")},
+  {S_T_IMMEDIATE, CAT_ADVANCED, ROW_TOGGLE, N_("Show frames at once"),
+   N_("No wait for the screen refresh: up to 16 ms sooner, 8 on average. A frame can show cut in two.")},
 
   /* Tests (beta) */
-  {S_T_SKIP_LATE, CAT_TESTS, ROW_TOGGLE, N_("Skip late frames"),
-   N_("After a Wi-Fi freeze, frames over 100 ms late are not shown: the picture jumps to the present.")},
-  {S_T_IMMEDIATE, CAT_TESTS, ROW_TOGGLE, N_("Show frames at once"),
-   N_("No wait for the screen refresh: up to 16 ms sooner, 8 on average. A frame can show cut in two.")},
   {S_T_CATCHUP_RETRY, CAT_TESTS, ROW_TOGGLE, N_("Stronger catch-up"),
    N_("Decoder catch-up tries on every frame and again a few ms later. Needs Decoder catch-up on.")},
-  {S_T_QUEUE_60, CAT_TESTS, ROW_TOGGLE, N_("Longer frame queue"),
-   N_("60 complete frames wait for the decoder instead of 15: after a Wi-Fi freeze, none are thrown away.")},
+  {S_T_VOID_PTS, CAT_TESTS, ROW_TOGGLE, N_("Frames without timestamps"),
+   N_("Frames reach the decoder without a timestamp. Another client keeps one frame less that way.")},
+  {S_T_SPACING, CAT_TESTS, ROW_TOGGLE, N_("Spaced decoder calls"),
+   N_("At least 10 ms between two decoder calls: calls closer than 8 ms left one frame more inside it.")},
+  {S_T_848, CAT_TESTS, ROW_TOGGLE, N_("Stream in 848 x 480"),
+   N_("A smaller picture, stretched to the screen: a little softer, maybe one frame less kept by the decoder.")},
 };
 #define ROW_COUNT ((int)(sizeof(k_rows) / sizeof(k_rows[0])))
 
@@ -658,6 +662,7 @@ static const int k_display_order[] = {DISPLAY_MODE_SMOOTH, DISPLAY_MODE_PACED, D
 static const int k_packet_values[] = {1024, 1200, 1392};
 static const int k_reorder_values[] = {0, 10, 20, 30};
 /* 0 is the original behaviour: the screen works like a laptop trackpad */
+static const char *k_net_indicator_names[NET_INDICATOR_COUNT] = {N_("Pill"), N_("Line"), N_("No warning")};
 static const char *k_touch_names[] = {N_("Trackpad"), N_("PS touch pad"), N_("Direct pointing"), N_("Pen tablet")};
 /* Moving sky, by config.sky_speed (orbit.h gives each its time for one turn). */
 static const char *k_sky_speed_names[SKY_SPEED_COUNT] = {N_("Off"), N_("Very slow"), N_("Slow"), N_("Medium"), N_("Fast")};
@@ -677,7 +682,7 @@ static const int k_sprint_values[] = {150, 200, 250, 300, 400, 500};
  * one picture more, more frames lost). */
 enum { PROFILE_SMOOTH, PROFILE_PACED, PROFILE_LATENCY, PROFILE_CUSTOM };
 #define PROFILE_PRESETS 3
-static const char *k_profile_names[] = {N_("Smooth"), N_("Paced"), N_("Lowest latency"), N_("Custom")};
+static const char *k_profile_names[] = {N_("At home"), N_("Paced"), N_("Lowest latency"), N_("Custom")};
 static const int k_profile_display[] = {DISPLAY_MODE_SMOOTH, DISPLAY_MODE_PACED, DISPLAY_MODE_LOW_LATENCY};
 #define REORDER_DEFAULT_MS 20
 
@@ -839,10 +844,11 @@ static bool row_is_on(int id) {
     case S_PINNING: return config.thread_pinning;
     case S_INPUT_SYNC: return config.input_sync;
     case S_REAR_TOUCH: return config.rear_touch;
-    case S_T_SKIP_LATE: return config.test_skip_late;
     case S_T_IMMEDIATE: return config.test_immediate_flip;
     case S_T_CATCHUP_RETRY: return config.test_catchup_retry;
-    case S_T_QUEUE_60: return config.test_queue_60;
+    case S_T_VOID_PTS: return config.test_void_pts;
+    case S_T_SPACING: return config.test_decode_spacing;
+    case S_T_848: return config.test_848;
     default: return false;
   }
 }
@@ -905,6 +911,9 @@ static void row_value(int id, char *out, size_t n) {
       break;
     case S_KEYBOARD_LAYOUT:
       snprintf(out, n, "%s", tr(k_keyboard_names[config.keyboard_layout >= 0 && config.keyboard_layout < KB_LAYOUT_COUNT ? config.keyboard_layout : 0]));
+      break;
+    case S_NET_INDICATOR:
+      snprintf(out, n, "%s", tr(k_net_indicator_names[config.net_indicator >= 0 && config.net_indicator < NET_INDICATOR_COUNT ? config.net_indicator : 0]));
       break;
     case S_TOUCH_MODE:
       snprintf(out, n, "%s", tr(k_touch_names[config.touchscreen_mode >= 0 && config.touchscreen_mode <= 3 ? config.touchscreen_mode : 0]));
@@ -978,10 +987,14 @@ static bool row_change(int id, int dir) {
     case S_PINNING: config.thread_pinning = !config.thread_pinning; return true;
     case S_INPUT_SYNC: config.input_sync = !config.input_sync; return true;
     case S_REAR_TOUCH: config.rear_touch = !config.rear_touch; return true;
-    case S_T_SKIP_LATE: config.test_skip_late = !config.test_skip_late; return true;
     case S_T_IMMEDIATE: config.test_immediate_flip = !config.test_immediate_flip; return true;
     case S_T_CATCHUP_RETRY: config.test_catchup_retry = !config.test_catchup_retry; return true;
-    case S_T_QUEUE_60: config.test_queue_60 = !config.test_queue_60; return true;
+    case S_T_VOID_PTS: config.test_void_pts = !config.test_void_pts; return true;
+    case S_T_SPACING: config.test_decode_spacing = !config.test_decode_spacing; return true;
+    case S_T_848: config.test_848 = !config.test_848; return true;
+    case S_NET_INDICATOR:
+      config.net_indicator = (config.net_indicator + NET_INDICATOR_COUNT + step) % NET_INDICATOR_COUNT;
+      return true;
     case S_SWAP_SHOULDER:
       config.swap_shoulder_buttons = !config.swap_shoulder_buttons;
       // Mutually exclusive: the swap turns the mapping file off
@@ -1561,8 +1574,8 @@ void ui_settings_value(int which, char *out, size_t n) {
 }
 
 int ui_settings_tests_on(const char *names[], int max) {
-  static const int k_tests[] = {S_T_SKIP_LATE, S_T_IMMEDIATE, S_T_CATCHUP_RETRY, S_T_QUEUE_60};
-  bool on[] = {config.test_skip_late, config.test_immediate_flip, config.test_catchup_retry, config.test_queue_60};
+  static const int k_tests[] = {S_T_CATCHUP_RETRY, S_T_VOID_PTS, S_T_SPACING, S_T_848};
+  bool on[] = {config.test_catchup_retry, config.test_void_pts, config.test_decode_spacing, config.test_848};
   int count = 0;
   for (int t = 0; t < (int)(sizeof(k_tests) / sizeof(k_tests[0])); t++) {
     if (!on[t])
