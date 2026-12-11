@@ -11,13 +11,14 @@
 #include <psp2/ctrl.h>
 
 /* The rows, top to bottom. */
-enum { QM_RESUME, QM_STATS, QM_KEYBOARD, QM_LATENCY, QM_MARK, QM_TRACE, QM_PAUSE, QM_QUIT, QM_COUNT };
+enum { QM_RESUME, QM_STATS, QM_DISPLAY, QM_KEYBOARD, QM_LATENCY, QM_MARK, QM_TRACE, QM_PAUSE, QM_QUIT, QM_COUNT };
 
 /* What a button press asks the menu to do. */
 typedef enum {
   QM_ACT_NONE,
   QM_ACT_CLOSE,         /* back to the game */
   QM_ACT_TOGGLE_STATS,  /* statistics on screen, on or off (the menu stays) */
+  QM_ACT_TOGGLE_DISPLAY,/* display Smooth or Low latency, at once (the menu stays) */
   QM_ACT_KEYBOARD,      /* close, then open the keyboard */
   QM_ACT_LATENCY,       /* close, then start the press-to-picture test (or stop it) */
   QM_ACT_MARK,          /* close, after a marker in the statistics at the moment the menu opened */
@@ -89,6 +90,8 @@ static inline qm_action qm_input(qm_state *s, uint32_t buttons, uint32_t confirm
   switch (s->selected) {
     case QM_STATS:
       return QM_ACT_TOGGLE_STATS;
+    case QM_DISPLAY:
+      return QM_ACT_TOGGLE_DISPLAY;
     case QM_KEYBOARD:
       qm_close(s);
       return QM_ACT_KEYBOARD;

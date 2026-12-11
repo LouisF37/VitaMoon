@@ -1477,6 +1477,12 @@ static const tr_entry table[] = {
   {"Frames reach the decoder without a timestamp. Another client keeps one frame less that way.",
    "Les images arrivent au décodeur sans horodatage. Un autre client y gagne une image de moins gardée.",
    "Las imágenes llegan al decodificador sin marca de tiempo. Otro cliente gana así una imagen menos retenida."},
+  {"Weak connection",
+   "Connexion faible",
+   "Conexión débil"},
+  {"No picture from the PC",
+   "Plus d'image du PC",
+   "Sin imagen del PC"},
 };
 
 #define TABLE_SIZE (sizeof(table) / sizeof(table[0]))

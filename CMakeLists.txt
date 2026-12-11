@@ -77,6 +77,13 @@ endif()
 set(VITA_OPT_LEVEL "-O2" CACHE STRING "Optimisation flag for all C sources (-O0 to debug)")
 set(CMAKE_C_FLAGS "-Wl,-q -g ${VITA_OPT_LEVEL} -std=gnu99 -fpermissive -D__vita__")
 
+# vita-elf-create writes about 4 KB of module data after the code segment; when
+# the code ended less than that before the next 64 KB boundary (where the data
+# segment starts) it failed ("Cannot allocate 4000 bytes for SCE data at end of
+# segment 0; segment 1 overlaps", first seen while building 1.7.0-beta.1). The
+# SDK's linker script keeps __sce_headroom bytes free there when it is defined.
+set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,--defsym,__sce_headroom=0x2000")
+
 
 
 include_directories(
@@ -122,6 +129,7 @@ add_executable(${PROJECT_NAME}.elf
 	src/gui/ui_help.c
 	src/gui/home_data.c
 	src/gui/quickmenu.c
+	src/gui/netwarn.c
 	src/input/vita.c
 	src/input/shortcuts.c
 	src/power/vita.c

@@ -103,7 +103,7 @@ int main(void) {
   sim_quiet(&s, 12);
   press_det_add_press(&s.d, 1, s.t - 3000, s.t - 2800);
   CHECK(!sim_answer(&s) && s.d.unmatched == 1 && s.d.qn == 1, "a frame already on its way is not an answer");
-  sim_quiet(&s, 12);
+  sim_quiet(&s, 7);   /* the burst ends; the answer then comes 170 ms after the press */
   CHECK(sim_answer(&s) && s.last.press.seq == 1, "the press is measured by the next jump");
 
   /* Two presses, one answer: matched to the oldest, flagged */
@@ -125,7 +125,22 @@ int main(void) {
   sim_quiet(&s, 12);
   press_det_add_press(&s.d, 1, s.t, s.t + 300);
   sim_quiet(&s, 21);   /* 350 ms */
-  CHECK(sim_answer(&s) && s.last.press.seq == 1 && s.d.expired == 0, "an answer 350 ms after the press is measured");
+  CHECK(!sim_answer(&s) && s.d.doubtful == 1 && s.d.qn == 0 && s.d.expired == 0 && s.d.unmatched == 0,
+        "an answer 350 ms after the press on a still screen is doubtful: not taken, the press dropped");
+  sim_init(&s);
+  sim_quiet(&s, 12);
+  press_det_add_press(&s.d, 1, s.t, s.t + 300);
+  sim_quiet(&s, 11);   /* 183 ms */
+  CHECK(sim_answer(&s) && s.last.press.seq == 1 && s.d.doubtful == 0,
+        "an answer 183 ms after the press on a still screen is measured");
+  sim_init(&s);
+  for (int k = 0; k < 12; k++)
+    sim_frame(&s, 2600 + (uint32_t)(rand() % 60), false);
+  press_det_add_press(&s.d, 1, s.t, s.t + 300);
+  for (int k = 0; k < 21; k++)   /* 350 ms */
+    sim_frame(&s, 2600 + (uint32_t)(rand() % 60), false);
+  CHECK(sim_frame(&s, 9000, false) && s.last.press.seq == 1 && s.d.doubtful == 0,
+        "an answer 350 ms after the press on a busier screen (2.6 KB frames) is measured");
   sim_init(&s);
   sim_quiet(&s, 12);
   press_det_add_press(&s.d, 1, s.t, s.t + 300);
@@ -144,9 +159,9 @@ int main(void) {
   sim_init(&s);
   sim_quiet(&s, 12);
   s.frame += 3;   /* three frames never arrived */
-  press_det_add_press(&s.d, 1, s.t - 60000, s.t - 59000);
+  press_det_add_press(&s.d, 1, s.t - 10000, s.t - 9000);
   CHECK(!sim_answer(&s), "after lost frames the window starts again: no jump yet");
-  sim_quiet(&s, 12);
+  sim_quiet(&s, 8);   /* the window full again; the answer 193 ms after the press */
   CHECK(sim_answer(&s), "once the window is full again, the answer is measured");
 
   /* Key frames are neither calm nor jumps */
@@ -172,7 +187,7 @@ int main(void) {
   sim_frame(&s, 6000, false);           /* answer to press 1: a burst starts */
   press_det_add_press(&s.d, 2, s.t, s.t + 300);
   CHECK(s.d.inburst == 1 && s.d.q[0].inburst, "a press during a burst is counted and marked");
-  for (int i = 0; i < 4; i++)
+  for (int i = 0; i < 3; i++)
     sim_frame(&s, 3000, false);         /* the movement goes on */
   CHECK(s.matched == 1 && s.d.burst, "no jump inside a burst");
   sim_quiet(&s, PRESS_BURST_END_CALM);

@@ -1295,9 +1295,9 @@ void stream_stats_session_end(void) {
       snprintf(line, sizeof(line),
                "\nin-game delay meter: %u presses sent, %u measured, %u reliable (in order, unambiguous, "
                "screen still); no answer within 0.4 s %u, queue full %u, answers with no press waiting %u, "
-               "lost %u\n",
+               "doubtful answers (over 200 ms on a still screen, not taken) %u, lost %u\n",
                (unsigned)sess_presses, (unsigned)sess_samples, (unsigned)sess_clean, (unsigned)pc.expired,
-               (unsigned)pc.full, (unsigned)pc.unmatched, (unsigned)pc.lost);
+               (unsigned)pc.full, (unsigned)pc.unmatched, (unsigned)pc.doubtful, (unsigned)pc.lost);
       write_fd(fd, line);
       if (sess_clean > 0) {
         hist_format(line, sizeof(line), "press -> first packet", &h_press_first);
