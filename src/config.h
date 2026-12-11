@@ -31,6 +31,9 @@
  * in the 1.6.0 tests: about 12 ms more on the Vita side on the test page, 4 to
  * 9 ms more in game, more frames lost); it stays as the fallback when the display
  * thread cannot start, and a saved 0 becomes Low latency (config_sanitize). */
+/* How a poor or lost connection shows during a stream (Settings > General). */
+enum { NET_INDICATOR_PILL = 0, NET_INDICATOR_LINE = 1, NET_INDICATOR_OFF = 2, NET_INDICATOR_COUNT };
+
 enum { DISPLAY_MODE_DIRECT = 0, DISPLAY_MODE_LOW_LATENCY = 1, DISPLAY_MODE_SMOOTH = 2,
        DISPLAY_MODE_PACED = 3 };
 
@@ -130,12 +133,15 @@ typedef struct _CONFIGURATION {
   bool sky_anticlockwise;   // ... the other way round
   int tap_time_ms;      // trackpad: longest touch that is a click (TAP_TIME_MIN..MAX)
   bool rear_touch;      // the rear touch pad acts as buttons (L2/R2 top, L3/R3 bottom by default)
+  int net_indicator;        // NET_INDICATOR_*: how a poor or lost connection shows during a stream
+  // Advanced; the key keeps its 1.6 name so that saved settings carry over.
+  bool test_immediate_flip; // Low latency display: a frame goes on screen at once
   // Tests of the betas (Settings > Tests (beta)), all off by default;
   // docs/design/tests-1.1.md says what each one measures.
-  bool test_skip_late;      // frames over 100 ms late are decoded but not shown
-  bool test_immediate_flip; // Low latency display: a frame goes on screen at once
   bool test_catchup_retry;  // stronger decoder catch-up: lowest floor, retried a little later
-  bool test_queue_60;       // moonlight-common-c keeps up to 60 complete frames instead of 15
+  bool test_void_pts;       // frames go to the decoder without a timestamp
+  bool test_decode_spacing; // at least DECODE_SPACING_US between two decoder calls
+  bool test_848;            // the stream is 848 x 480, stretched to the screen
 } CONFIGURATION, *PCONFIGURATION;
 
 /* Reference frames the decoder is created with, as in 1.0 (Tests (beta) also

@@ -140,7 +140,7 @@ typedef struct {
   int display_mode;
   bool low_latency_audio, decoder_catchup, decode_yuv, thread_pinning;
   int reorder_wait_ms;
-  bool test_skip_late, test_immediate_flip, test_catchup_retry, test_queue_60;
+  bool test_immediate_flip, test_catchup_retry, test_void_pts, test_decode_spacing, test_848;
 } stream_start_settings;
 
 static stream_start_settings started_with;
@@ -163,10 +163,11 @@ static void read_start_settings(stream_start_settings *out, int width, int heigh
   out->decode_yuv = config.decode_yuv;
   out->thread_pinning = config.thread_pinning;
   out->reorder_wait_ms = config.video_reorder_wait_ms;
-  out->test_skip_late = config.test_skip_late;
   out->test_immediate_flip = config.test_immediate_flip;
   out->test_catchup_retry = config.test_catchup_retry;
-  out->test_queue_60 = config.test_queue_60;
+  out->test_void_pts = config.test_void_pts;
+  out->test_decode_spacing = config.test_decode_spacing;
+  out->test_848 = config.test_848;
 }
 
 static bool start_settings_changed(void) {
@@ -262,6 +263,12 @@ static int start_stream(int appId, bool report_errors) {
   // the copy; gs_start_app also writes the input key in it for the other).
   STREAM_CONFIGURATION stream = config.stream;
   stream.bitrate = config_stream_bitrate(&config);
+  // Tests (beta) > Stream in 848 x 480: asked of the PC instead of the
+  // resolution of Settings (same bitrate), stretched to the screen (video/vita.c).
+  if (config.test_848) {
+    stream.width = 848;
+    stream.height = 480;
+  }
   bool auto_bitrate = config.away ? config.away_auto_bitrate : config.auto_bitrate;
   LOGI("stream", "%s app %d: %dx%d at %d fps, %d kbps%s, packets %d bytes, %s connection, %s, adapt the PC screen %d, "
        "sound on the PC %d",

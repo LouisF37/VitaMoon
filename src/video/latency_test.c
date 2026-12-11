@@ -236,11 +236,11 @@ static void write_result(void) {
            "date: %04d-%02d-%02d %02d:%02d:%02d\n"
            "stream: %dx%d @ %d fps, bitrate %d kbps, display mode %d (0 direct, 1 low latency, 2 smooth, 3 paced)\n"
            "settings: decoder_catchup=%d yuv_decode=%d reorder_wait_ms=%d low_latency_audio=%d\n"
-           "tests: skip_late=%d immediate_flip=%d catchup_retry=%d queue_60=%d (decoder: %d reference frames)\n\n",
+           "immediate_flip=%d; tests: catchup_retry=%d void_pts=%d decode_spacing=%d stream_848=%d (decoder: %d reference frames)\n\n",
            BUILD_ID, t.year, t.month, t.day, t.hour, t.minute, t.second,
            config.stream.width, config.stream.height, config.stream.fps, config_stream_bitrate(&config), config.display_mode,
            config.decoder_catchup, config.decode_yuv, config.video_reorder_wait_ms, config.low_latency_audio,
-           config.test_skip_late, config.test_immediate_flip, config.test_catchup_retry, config.test_queue_60,
+           config.test_immediate_flip, config.test_catchup_retry, config.test_void_pts, config.test_decode_spacing, config.test_848,
            DECODER_REF_FRAMES);
   write_str(fd, line);
   snprintf(line, sizeof(line),

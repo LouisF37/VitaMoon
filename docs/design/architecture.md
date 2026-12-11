@@ -16,7 +16,6 @@ Embedded.
 | `src/connection.c` | stream state machine (ready, paired, connected, paused) and moonlight-common-c callbacks |
 | `src/video/vita.c` | video renderer: hardware H.264 decoding, frame slots, display thread, display modes |
 | `src/video/pacing.c` | *Paced* display timing (pure logic, tested on a PC) |
-| `src/video/late_frames.h` | *Tests (beta) > Skip late frames*: which frames came too late (pure logic, tested on a PC) |
 | `src/video/latency_test.c`, `latency_logic.h` | press-to-picture test from the quick menu (state machine tested on a PC); test page in `tools/latency/` |
 | `src/video/stream_stats.c` | per-second statistics, overlay, CSV and session summary; `histogram.h` for percentiles |
 | `src/video/press_meter.c`, `press_logic.h` | in-game delay meter (detector tested on a PC) |
