@@ -6,9 +6,12 @@ default; the category then goes away. 1.5.0 was released before these sessions: 
 every option still off. One change at a time, five minutes at the same place in the same game, and the
 `stats` files and the log of each session.
 
+In 1.7.0-beta.1 (see [tests-1.7.md](tests-1.7.md)): *Skip late frames* was removed, the *Longer frame
+queue* is always on, *Show frames at once* moved to *Advanced*; *Stronger catch-up* stays.
+
 | Option | What it changes | Where to look |
 |---|---|---|
-| Skip late frames | frames over 100 ms late are decoded, not shown | CSV `late_hidden`, log `late frames` |
+| Skip late frames (removed in 1.7) | frames over 100 ms late are decoded, not shown | CSV `late_hidden`, log `late frames` |
 | Show frames at once | Low latency display: no wait for the refresh | CSV `r2p_avg_us`, tearing on screen |
 | Stronger catch-up (1.6.0-beta.4) | the decoder catch-up probes every frame above the stream's first level, and tries again a little later | CSV `pull_retry`, `pull_retry_got`, `hold_avg_x100`; trace columns `how`, `hold` |
 | Longer frame queue (1.6.0-beta.4) | 60 complete frames may wait for the decoder instead of 15 | log `queue overflow` and `stall`, CSV `lost` |

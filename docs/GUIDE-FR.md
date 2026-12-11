@@ -117,7 +117,9 @@ ou « Jamais lancé depuis cette Vita ».
 - Croix directionnelle ou écran tactile pour choisir ; L et R avancent de 5 jeux.
 
 **Menu rapide en jeu.** L + R + SELECT pendant un stream ouvre un menu par-dessus le jeu : retour au jeu,
-statistiques à l'écran (oui / non, enregistré), clavier, mesure du délai (page de test, voir les essais
+statistiques à l'écran (oui / non, enregistré), affichage (Fluide ou Faible latence, changé tout de suite
+sans relancer le stream, enregistré pour les suivants, avec un repère dans les statistiques ; depuis la
+1.7.0-bêta.1), clavier, mesure du délai (page de test, voir les essais
 de la 1.1), repère dans les statistiques (voir plus bas), pause (menus de VitaMoon), quitter le jeu (Croix deux fois, pour éviter un accident ; Rond si
 X et O sont inversés). Le haut de l'écran montre le Wi-Fi, la batterie et l'heure ; sous le nom du PC,
 la durée du stream et l'autonomie restante estimée par la Vita. Le jeu continue de tourner sur le PC pendant ce temps, mais ne reçoit aucun
@@ -126,7 +128,13 @@ bouton tant que le menu est ouvert, ni avant que tous les boutons soient relâch
 
 **Pendant le stream.** Les statistiques à l'écran (menu rapide ou Réglages → Général) tiennent sur une
 ligne : images affichées par seconde, délai réception → écran, débit. Tout le reste est dans les fichiers
-de statistiques. START + L + R met le stream en pause et revient aux menus. La pause relâche sur le PC
+de statistiques. Une connexion qui faiblit s'affiche selon Réglages → Général → Alerte de connexion
+(1.7.0-bêta.1) : **Pastille** (par défaut) dit la cause en toutes lettres en haut pendant 3 s, puis
+laisse un petit signe en haut à droite, qui disparaît 3 s après le retour à la normale ; en orange
+pour une connexion faible (signalée par le PC), en rouge quand aucune image n'est arrivée depuis une
+demi-seconde (l'image figée est alors redessinée avec l'alerte). **Ligne** : un trait fin en haut de
+l'écran, des mêmes couleurs. **Aucune alerte** : rien à l'écran (la connexion faible reste notée dans
+les statistiques). L'ancienne icône clignotante en bas à gauche n'existe plus. START + L + R met le stream en pause et revient aux menus. La pause relâche sur le PC
 tout ce qui était maintenu (boutons, sticks, clic souris, doigts sur l'écran tactile). Si des réglages qui ne
 s'appliquent qu'au démarrage d'un stream ont été modifiés pendant la pause (définition, débit, affichage,
 options de la rubrique Performance...), la reprise propose de relancer le stream : le jeu continue sur le PC,
@@ -218,9 +226,20 @@ avec Sunshine, à laisser sur Non, à la maison comme à distance.
 
 | Profil | Affichage | Son faible latence, rattrapage du décodeur, décodage rapide des couleurs, répartition sur les cœurs | Attente des paquets en retard |
 |---|---|---|---|
-| Fluide (par défaut) | Fluide : une image par rafraîchissement, dessinée juste à temps | Oui | 20 ms |
+| Maison (par défaut ; « Fluide » jusqu'à la 1.6) | Fluide : une image par rafraîchissement, dessinée juste à temps | Oui | 20 ms |
 | Cadencé | Cadencé : chaque image à l'instant où le PC l'a capturée, plus un petit délai | Oui | 20 ms |
 | Latence minimale | Faible latence : la dernière image tout de suite | Oui | 20 ms |
+
+Ce que les essais de la 1.6 ont mesuré (FF9 à la maison, 960 x 544) : Fluide coûte une image de plus
+que Faible latence (183 ms contre 166 en jeu, 166 contre 149 sur la page de test) mais montre 57
+nouvelles images par seconde contre 46 à 51, la Faible latence répétant environ une image sur cinq.
+Cadencé : le délai du Fluide côté Vita (88 ms contre 86) et 55 nouvelles images par seconde, pour les
+liaisons où les images arrivent irrégulièrement (à distance). Depuis la 1.7.0-bêta.1, la ligne d'aide en
+bas des Réglages donne ces chiffres pour la valeur choisie, avec **Recommandé** à droite quand c'est la
+valeur retenue par les essais, et passe en orange pour une valeur qui a fait moins bien (résolution
+au-dessus de 960 x 544, 10 Mbit/s en 960 x 544, vitesse maximale, images tout de suite). La résolution
+960 x 544 coûte une image de moins que 1280 x 720 (150 ms contre 166 sur la page de test) et perd trois
+fois moins d'images.
 
 Le profil **Original** (affichage Direct, le code d'origine, toutes ces options à Non) a été retiré dans
 la 1.6.0-beta.4 : pendant les essais de la 1.6.0, il a fait un peu moins bien que Latence minimale
@@ -277,7 +296,7 @@ Vita sont dans [celui de la 1.0.0](checkpoints/2026-11-17.md). L'essentiel :
 
 Même jeu, même endroit, 3 à 5 minutes par session, statistiques affichées (Général → Statistiques
 pendant le stream) :
-1. Profil **Fluide**.
+1. Profil **Maison** (affichage Fluide ; « Fluide » avant la 1.7).
 2. Profil **Cadencé**.
 3. Profil **Latence minimale**.
 4. Puis, en partant de Fluide, une option changée à la fois : `Attendre les paquets en retard` à Non puis
@@ -304,7 +323,37 @@ profil à l'autre : les moyennes cachent les saccades.
 
 ## Essais (bêta)
 
-Des options à mesurer, toutes dans **Réglages → Essais (bêta)** et sur Non par défaut : rien ne change
+**Depuis la 1.7.0-bêta.1** (détail en anglais : [design/tests-1.7.md](design/tests-1.7.md)) : la file de
+60 images est toujours active (elle a absorbé les répliques des coupures en T6) ; *Sauter les images en
+retard* est retiré (la file de 60 suffit : après une coupure, le délai revient à la normale dans la
+seconde) ; *Afficher les images tout de suite* passe dans la rubrique Avancé (environ 9 ms gagnées, mais
+des images coupées en deux) ; *Rattrapage renforcé* reste à essayer. Trois nouveaux essais visent les
+images que le décodeur garde (environ 3 en jeu, 17 ms chacune) :
+
+| Option | Ce qu'elle change | Où regarder |
+|---|---|---|
+| Rattrapage renforcé | comme dans la 1.6.0-bêta.4 (tableau plus bas) | `pull_retry`, `pull_retry_got`, `hold_avg_x100` |
+| Images sans horodatage | les images arrivent au décodeur sans horodatage, comme le fait FFmpeg pour Vita avec son option « faible délai » (le Moonlight Vita 1.0 dit garder ainsi une image de moins) | `hold_avg_x100`, délai côté Vita |
+| Appels au décodeur espacés | au moins 10 ms entre deux images données au décodeur (sauf si 3 images ou plus attendent) : les traces de décembre montrent qu'un appel lancé moins de 8 ms après le précédent ne rend aucune image 7 à 10 % du temps, et que chacun de ces appels laisse une image de plus dans le décodeur | lignes `decoder calls` et `spaced decoder calls` du journal, `hold_avg_x100`, délai côté Vita |
+| Stream en 848 x 480 | le PC envoie du 848 x 480 (même débit), étiré à l'écran par la puce graphique : un peu moins net ; en 1280 x 720 le décodeur gardait une image de plus qu'en 960 x 544, d'où l'idée d'une image plus petite | `hold_avg_x100`, netteté |
+
+À essayer un par un en A-B-A (sans, avec, sans), 10 minutes par tour, en Fluide dans FF9, au même
+endroit. Chaque stream écrit aussi à la fin, essai ou non : `decoder calls: A less than 8 ms after the
+previous one (B without a picture), C later (D without a picture)`, et `picture order` (0 image hors de
+l'ordre attendu : l'ordre d'arrivée peut remplacer l'horodatage).
+
+Autres nouveautés de la 1.7.0-bêta.1, sans option :
+- **Réglages s'ouvrent sans attendre** : l'écran ne se fige plus 2 s (la recherche des PC n'est plus
+  arrêtée pour ouvrir les Réglages, et s'arrête ailleurs en 0,1 s environ ; le journal dit en combien de
+  temps : `scan stopped in N ms`). Chaque page écrit sa fluidité dans le journal (`menu: <page>: first
+  frame after...`).
+- **Menu rapide en Fluide** : il ne fait plus tomber l'affichage à 30 images par seconde, et ne laisse
+  plus l'affichage Fluide plus lent pendant les minutes qui suivent.
+- **Compteur de délai en jeu** : une réponse plus de 200 ms après l'appui sur un écran presque fixe
+  (moins de 2 Ko par image) est jugée douteuse et n'est pas comptée (les 5 réponses de ce genre des
+  essais de la 1.6, de 224 à 313 ms, étaient d'autres mouvements).
+
+Avant la 1.7, toutes dans **Réglages → Essais (bêta)** et sur Non par défaut : rien ne change
 tant qu'on n'y touche pas. Le détail technique est dans [design/tests-1.1.md](design/tests-1.1.md) (en
 anglais). Retirées dans la 1.6.0-beta.4 après les essais de la 1.6.0 : le mode de délai du décodeur
 (Faible équivalait à Non, les autres modes étaient refusés), les images de référence du décodeur

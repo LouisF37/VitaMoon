@@ -8,6 +8,8 @@
 - [forks.md](forks.md): the other Vita Moonlight forks that were studied, and what was taken from each.
 - [tests-1.1.md](tests-1.1.md): the options of the 1.1 betas (*Settings > Tests (beta)*), what each
   one changes and where to read its effect, and the press-to-picture test.
+- [tests-1.7.md](tests-1.7.md): what the tests of 1.6 decided, why the decoder keeps frames, the
+  options of 1.7.0-beta.1 and what to read to judge them.
 
 Elsewhere: [building](../BUILDING.md), [testing](../TESTING.md), [releasing](../RELEASING.md), the
 [checkpoint reports](../checkpoints/) and the French user guide ([GUIDE-FR.md](../GUIDE-FR.md)).

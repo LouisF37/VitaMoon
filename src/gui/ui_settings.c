@@ -1200,7 +1200,7 @@ static bool row_change(int id, int dir) {
 
 /* The help of the row as its value is now: what that value does, its measured
  * cost and when to choose it. Figures are those of the 1.6 tests at home (FF9,
- * 960 x 544, the test page; docs/design/tests-1.6.md and the test workbook).
+ * 960 x 544, the test page; docs/design/tests-1.7.md).
  * *warn: the tests found this value worse (the line is drawn in orange). */
 static const char *row_help_now(const setting_row *row, char *buf, size_t n, bool *warn) {
   *warn = false;
