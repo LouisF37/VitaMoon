@@ -67,26 +67,6 @@ In function ‘snprintf’,
   ok    clock going back re-anchors
 [pacing] 31 checks, 0 failed
 
-[late frames]
-  ok    steady stream with 30 ms of jitter: nothing hidden
-  ok    Vita clock 150 ppm fast: drift never counts as lateness
-  ok    Vita clock 150 ppm slow: nothing hidden
-  ok    still scene at 20 fps: nothing hidden
-    freeze 700 ms: 39 of 42 frames of the freeze hidden, 0 outside, latest shown 90 ms late
-  ok    freeze: the frames over 100 ms late are hidden
-  ok    freeze: no frame hidden outside it
-  ok    freeze: no frame shown over 100 ms late
-  ok    freeze: the reference is kept
-    freeze 2.7 s: 162 hidden, 0 new reference
-  ok    long freeze: the stale frames hidden, the reference kept
-  ok    long freeze: no frame shown over 100 ms late
-    delay +300 ms for good: 59 hidden, 1 new reference
-  ok    delay grows for good: one new reference
-  ok    delay grows for good: about one second hidden
-  ok    nothing hidden during the first frames
-  ok    unknown receive time: shown
-[late frames] 14 checks, 0 failed
-
 [press-to-picture test]
     20 presses measured, 0 missed: median 103.1 ms (min 86.4, max 103.1, mean 101.4; simulated mean 101.6)
     parts: to packet 37.9 (PC 6.0), to decoded 53.0, to screen 11.0 ms
@@ -124,7 +104,9 @@ In function ‘snprintf’,
   ok    two presses could be the cause: the oldest, marked ambiguous
   ok    a press with no answer expires
   ok    the answer must come within 0.4 s
-  ok    an answer 350 ms after the press is measured
+  ok    an answer 350 ms after the press on a still screen is doubtful: not taken, the press dropped
+  ok    an answer 183 ms after the press on a still screen is measured
+  ok    an answer 350 ms after the press on a busier screen (2.6 KB frames) is measured
   ok    a jump 450 ms after the press is not taken as its answer (late answers are rejected)
   ok    a press finding the queue full is refused and counted
   ok    after lost frames the window starts again: no jump yet
@@ -145,7 +127,7 @@ In function ‘snprintf’,
   ok    out of order: not reliable
   ok    PC reaction: 90 ms - 10 ms of ping - 6 ms of capture and encoding
   ok    unknown ping: no reaction time
-[press meter] 32 checks, 0 failed
+[press meter] 34 checks, 0 failed
 
 [frame trace]
   ok    nothing recorded yet
@@ -179,6 +161,26 @@ In function ‘snprintf’,
   ok    starting from the oldest record still there
   ok    steps that did not happen are empty
 [frame trace] 30 checks, 0 failed
+
+[connection warning]
+  ok    nothing while all is well
+  ok    no picture yet (stream starting): not a lost picture
+  ok    a poor connection is said in words
+  ok    still in words at 2.9 s
+  ok    then the small sign
+  ok    the connection is good again: the sign stays
+  ok    still there 2.9 s later
+  ok    gone 3 s after the end
+  ok    poor again within 3 s: the sign, not the words
+  ok    good again after 1 s: the words give way to the sign at once
+  ok    0.4 s without a picture: nothing
+  ok    0.6 s: the picture is lost
+  ok    lost wins over poor
+  ok    pictures coming, connection poor: poor
+  ok    poor, then no picture: said again, in red
+  ok    pictures back but still poor: the orange sign, no words
+  ok    lost again: worse than what is shown, said again
+[connection warning] 17 checks, 0 failed
 
 [url, percentiles, reconnection and PC names]
   ok    space encoded
@@ -228,10 +230,12 @@ In function ‘snprintf’,
 
 [config]
   ok    round trip: rear_touch
-  ok    round trip: test_skip_late
   ok    round trip: test_immediate_flip
   ok    round trip: test_catchup_retry
-  ok    round trip: test_queue_60
+  ok    round trip: test_void_pts
+  ok    round trip: test_decode_spacing
+  ok    round trip: test_848
+  ok    round trip: net_indicator
   ok    round trip: library_stats
   ok    round trip: twinkle_stars
   ok    round trip: sky_speed
@@ -309,7 +313,8 @@ In function ‘snprintf’,
   ok    sanitize: mouse acceleration
   ok    sanitize: tap time out of 100..250 back to 250
   ok    sanitize: unknown sky speed back to a still sky
-  ok    settings of removed tests (beta.3) are ignored
+  ok    settings of removed tests (1.6 betas) are ignored
+  ok    sanitize: unknown connection warning back to the pill
   ok    sanitize: NaN motion scale
   ok    sanitize: huge motion scale
   ok    sanitize: sprint tap time
@@ -339,8 +344,9 @@ In function ‘snprintf’,
   ok    default connection: Home, automatic Away bitrate, not optimised for the Internet
   ok    maximum CPU and GPU speed off by default (1.6.0-beta.4: no noticeable gain)
   ok    default profile: Smooth with decoder catch-up and low-latency sound
-  ok    every test (beta) off by default
-[config] 112 checks, 0 failed
+  ok    every test (beta) off by default, and Show frames at once
+  ok    connection warning: the pill by default
+[config] 116 checks, 0 failed
 
 [sps rewrite]
   ok    test SPS built
@@ -375,6 +381,7 @@ In function ‘snprintf’,
   ok    releasing the combination: nothing
   ok    down: statistics
   ok    statistics toggled, the menu stays
+  ok    third row: the display switched, the menu stays
   ok    up from the top wraps to Quit
   ok    first press on Quit asks again
   ok    moving away cancels the question
@@ -386,18 +393,18 @@ In function ‘snprintf’,
   ok    and the game gets its buttons
   ok    SELECT closes it too
   ok    keyboard closes the menu
-  ok    fourth row: the delay test
+  ok    fifth row: the delay test
   ok    the delay test closes the menu
   ok    the button that started the test does not reach the game
-  ok    fifth row: the marker
+  ok    sixth row: the marker
   ok    the marker closes the menu
   ok    the button that set the marker does not reach the game
-  ok    sixth row: the frame trace
+  ok    seventh row: the frame trace
   ok    the frame trace closes the menu
   ok    the button that started the trace does not reach the game
   ok    pause closes the menu
   ok    swapped buttons: Circle confirms Back to the game
-[quick menu] 34 checks, 0 failed
+[quick menu] 35 checks, 0 failed
 
 [log]
   ok    lines go in
