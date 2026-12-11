@@ -1,0 +1,717 @@
+/home/runner/work/VitaMoon/VitaMoon/third_party/mdnsniff/udp_sniffer_vita.c: In function ‘udp_sniffer_vita_poll’:
+/home/runner/work/VitaMoon/VitaMoon/third_party/mdnsniff/udp_sniffer_vita.c:212:104: warning: pointer targets in passing argument 6 of ‘sceNetRecvfrom’ differ in signedness [-Wpointer-sign]
+  212 |     int n = sceNetRecvfrom(sock, buffer, sizeof(buffer), SCE_NET_MSG_DONTWAIT, (SceNetSockaddr*)&from, &fromlen);
+      |                                                                                                        ^~~~~~~~
+      |                                                                                                        |
+      |                                                                                                        int *
+In file included from /home/runner/work/VitaMoon/VitaMoon/third_party/mdnsniff/udp_sniffer_vita.c:10:
+build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but argument is of type ‘int *’
+  230 | int sceNetRecvfrom(int s, void *buf, unsigned int len, int flags, SceNetSockaddr *from, unsigned int *fromlen);
+      |                                                                                         ~~~~~~~~~~~~~~^~~~~~~
+/home/runner/work/VitaMoon/VitaMoon/tools/tests/test_home.c: In function ‘main’:
+/home/runner/work/VitaMoon/VitaMoon/tools/tests/test_home.c:245:46: warning: ‘ 10:00’ directive output may be truncated writing 6 bytes into a region of size between 0 and 10 [-Wformat-truncation=]
+  245 |     snprintf(when, sizeof(when), "2026-11-1%d 10:00", i);
+      |                                              ^~~~~~
+In file included from /usr/include/stdio.h:974,
+                 from /home/runner/work/VitaMoon/VitaMoon/tools/tests/test.h:9,
+                 from /home/runner/work/VitaMoon/VitaMoon/tools/tests/test_home.c:6:
+In function ‘snprintf’,
+    inlined from ‘main’ at /home/runner/work/VitaMoon/VitaMoon/tools/tests/test_home.c:245:5:
+/usr/include/x86_64-linux-gnu/bits/stdio2.h:68:10: note: ‘__builtin___snprintf_chk’ output between 17 and 27 bytes into a destination of size 20
+   68 |   return __builtin___snprintf_chk (__s, __n, __USE_FORTIFY_LEVEL - 1,
+      |          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   69 |                                    __glibc_objsize (__s), __fmt,
+      |                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   70 |                                    __va_arg_pack ());
+      |                                    ~~~~~~~~~~~~~~~~~
+[pacing]
+    steady 60 fps            frames  3600 shown  3596 dropped   4 repeats    0 | wait max early  28.7, late  24.7, avg late  14.0 ms | margin  4.0 ms
+  ok    frames shown in order
+  ok    every frame shown or dropped
+  ok    at most 0.2 % dropped on a steady link
+  ok    margin comes down to the minimum when nothing is late
+  ok    steady: almost no repeated frame
+  ok    wait stays within the delay plus two refreshes
+    60 fps, 0-15 ms jitter   frames  3600 shown  3597 dropped   3 repeats    0 | wait max early  38.6, late  35.8, avg late  23.0 ms | margin  4.0 ms
+  ok    frames shown in order
+  ok    even cadence despite jitter: almost no repeated frame
+  ok    margin within its bounds
+  ok    at most 5 % dropped with heavy jitter
+  ok    wait bounded by the maximum delay
+    PC clock 200 ppm fast    frames  7200 shown  7191 dropped   9 repeats    0 | wait max early  34.0, late  28.8, avg late  19.1 ms | margin  4.0 ms
+  ok    wait does not grow with a fast PC clock
+  ok    few frames dropped with a fast PC clock
+  ok    fast PC clock: few repeated frames
+    PC clock 200 ppm slow    frames  7200 shown  7192 dropped   8 repeats    2 | wait max early  29.3, late  26.0, avg late  16.3 ms | margin  4.0 ms
+  ok    wait bounded with a slow PC clock
+  ok    few frames dropped with a slow PC clock
+  ok    slow PC clock: few repeated frames
+    PC clock 0.1 % fast      frames  7200 shown  7185 dropped  15 repeats    0 | wait max early  34.5, late  30.5, avg late  21.0 ms | margin  4.0 ms
+  ok    0.1 % fast: wait does not grow
+  ok    0.1 % fast: under 2 % dropped
+    PC clock 0.1 % slow      frames  7200 shown  7171 dropped  29 repeats   19 | wait max early  27.4, late  25.4, avg late  14.5 ms | margin  4.0 ms
+  ok    0.1 % slow: wait bounded
+  ok    0.1 % slow: under 2 % dropped
+    59.94 fps (matched)      frames  3596 shown  3596 dropped   0 repeats    0 | wait max early  27.3, late  26.3, avg late  24.8 ms | margin  4.0 ms
+  ok    matched rate: no drop, no repeat
+    30 fps                   frames  1800 shown  1800 dropped   0 repeats  897 | wait max early  33.3, late  28.3, avg late  18.4 ms | margin  4.0 ms
+  ok    frames shown in order
+  ok    30 fps: nearly nothing dropped
+    3 s pause on the PC      frames  1620 shown  1618 dropped   2 repeats    0 | wait max early  30.1, late  23.1, avg late  19.2 ms | margin  8.0 ms
+  ok    first frame after a pause shown within 3 refreshes
+  ok    every frame shown or dropped after a pause
+  ok    catch-up picks the newest frame
+  ok    catch-up drops the older frames
+  ok    catch-up anchors on the frame shown
+  ok    first frame due after the start delay
+  ok    clock going back re-anchors
+[pacing] 31 checks, 0 failed
+
+[press-to-picture test]
+    20 presses measured, 0 missed: median 103.1 ms (min 86.4, max 103.1, mean 101.4; simulated mean 101.6)
+    parts: to packet 37.9 (PC 6.0), to decoded 53.0, to screen 11.0 ms
+  ok    full run: the test ends
+  ok    full run: every press measured, none missed
+  ok    full run: the warm-up presses are not counted
+  ok    full run: min <= median <= max
+  ok    full run: every total within the simulated chain
+  ok    full run: the mean matches the simulated delay
+  ok    full run: every first packet known
+  ok    full run: the parts add up to about the total
+  ok    full run: the PC's time is the one reported
+  ok    full run: A released at the end
+  ok    white picture from the start: page not on screen
+  ok    white picture from the start: no press made
+  ok    page that never turns white: no reaction
+  ok    page that never turns white: stops after the two warm-up presses (a game gets no more)
+  ok    page that stays white: stopped
+  ok    stopped: A is no longer held
+  ok    stopped: not running
+  ok    summary: median of four, min, max
+  ok    summary: parts only from the presses whose packet is known
+  ok    summary: nothing measured
+[press-to-picture test] 20 checks, 0 failed
+
+[press meter]
+  ok    every press of a still menu is measured
+  ok    the delay found is the simulated one, to the frame
+  ok    one press waiting each time: every sample unambiguous, in press order
+  ok    no answer without a press, none expired or refused
+  ok    nothing is a jump before the quiet window is full
+  ok    a jump with no press waiting is counted, not measured
+  ok    a frame already on its way is not an answer
+  ok    the press is measured by the next jump
+  ok    two presses could be the cause: the oldest, marked ambiguous
+  ok    a press with no answer expires
+  ok    the answer must come within 0.4 s
+  ok    an answer 350 ms after the press on a still screen is doubtful: not taken, the press dropped
+  ok    an answer 183 ms after the press on a still screen is measured
+  ok    an answer 350 ms after the press on a busier screen (2.6 KB frames) is measured
+  ok    a jump 450 ms after the press is not taken as its answer (late answers are rejected)
+  ok    a press finding the queue full is refused and counted
+  ok    after lost frames the window starts again: no jump yet
+  ok    once the window is full again, the answer is measured
+  ok    a key frame is not an answer
+  ok    the next large frame is
+  ok    the reference is the second largest: one odd frame is ignored
+  ok    so the answer still stands out
+  ok    a press during a burst is counted and marked
+  ok    no jump inside a burst
+  ok    the burst ends after enough calm frames
+  ok    the press made during it is then measured
+  ok    points in order
+  ok    a picture decoded before its frame was complete is flagged
+  ok    in order, unambiguous, screen still: reliable
+  ok    two presses could be the cause: not reliable
+  ok    pressed while the screen was moving: not reliable
+  ok    out of order: not reliable
+  ok    PC reaction: 90 ms - 10 ms of ping - 6 ms of capture and encoding
+  ok    unknown ping: no reaction time
+[press meter] 34 checks, 0 failed
+
+[frame trace]
+  ok    nothing recorded yet
+  ok    19 columns
+  ok    each new frame gets a record
+  ok    the newest frame is known
+  ok    an older frame number is refused (a stream restart)
+  ok    so is a frame from before the trace
+  ok    written up to the frame three seconds back
+  ok    220 frame numbers: 217 lines, 3 with no record (lost)
+  ok    the rest, at the end
+  ok    nothing is written twice
+  ok    frame 100: a full line
+  ok    host time in microseconds
+  ok    capture time counts from the first frame's
+  ok    a first packet before the trace began is negative
+  ok    picture out of the decoder
+  ok    pictures left inside then
+  ok    from the decode call
+  ok    visible at the refresh after the flip
+  ok    the key frame is marked
+  ok    a picture from the catch-up is marked
+  ok    a flip followed by another on the same refresh was never seen
+  ok    the later one was
+  ok    flips on their own refresh are seen
+  ok    a replaced picture is marked
+  ok    and has no display times
+  ok    a lost frame has no line
+  ok    without the wait for the refresh, no flip is marked never seen
+  ok    records reused before they were written are counted, the rest written
+  ok    starting from the oldest record still there
+  ok    steps that did not happen are empty
+[frame trace] 30 checks, 0 failed
+
+[connection warning]
+  ok    nothing while all is well
+  ok    no picture yet (stream starting): not a lost picture
+  ok    a poor connection is said in words
+  ok    still in words at 2.9 s
+  ok    then the small sign
+  ok    the connection is good again: the sign stays
+  ok    still there 2.9 s later
+  ok    gone 3 s after the end
+  ok    poor again within 3 s: the sign, not the words
+  ok    good again after 1 s: the words give way to the sign at once
+  ok    0.4 s without a picture: nothing
+  ok    0.6 s: the picture is lost
+  ok    lost wins over poor
+  ok    pictures coming, connection poor: poor
+  ok    poor, then no picture: said again, in red
+  ok    pictures back but still poor: the orange sign, no words
+  ok    lost again: worse than what is shown, said again
+[connection warning] 17 checks, 0 failed
+
+[url, percentiles, reconnection and PC names]
+  ok    space encoded
+  ok    unreserved characters kept
+  ok    UTF-8 bytes and & encoded
+  ok    never ends in the middle of an escape
+  ok    NULL gives an empty string
+  ok    empty histogram: 0
+  ok    count and maximum
+    1..100 ms: p50 50500, p95 95500, p99 99500 us
+  ok    p50 is the bucket of 50 ms
+  ok    p95 is the bucket of 95 ms
+  ok    p99 is the bucket of 99 ms
+  ok    formatted in milliseconds
+  ok    values above the range reported as such
+  ok    maximum kept beyond the range
+  ok    ended by the PC or the user: no reconnection
+  ok    DRM content: no reconnection
+  ok    capture error on the PC: no reconnection
+  ok    picture conversion error: no reconnection
+  ok    no video traffic: reconnection
+  ok    no video frame: reconnection
+  ok    control stream lost: reconnection
+  ok    socket error: reconnection
+  ok    lost after 10 min: retry, no quick loss
+  ok    lost after 5 s: retry, 1 quick loss
+  ok    lost again after 2 s: retry, 2 quick losses
+  ok    third quick loss in a row: stop
+  ok    a stream that held 20 s resets the count
+  ok    plain names accepted
+  ok    empty, . and .. refused
+  ok    path separators and drive colons refused
+  ok    announced name: forbidden characters become '-'
+  ok    announced name '..' replaced
+  ok    a presses file has the stamp of its stream
+  ok    a frame trace has the stamp of its stream
+  ok    so has a second trace of the same stream
+  ok    a trace numbered 1 is not one of them
+  ok    nor one with a letter
+  ok    nor another name of the same length
+  ok    the last 100 streams are kept
+  ok    105 streams: the files of the 5 oldest are chosen (10 files, 2 presses files, 2 traces)
+  ok    only the 5 oldest streams are chosen
+  ok    per-game summaries, delay test results and other files are never chosen
+  ok    fewer than 100 streams: nothing chosen
+[url, percentiles, reconnection and PC names] 42 checks, 0 failed
+
+[config]
+  ok    round trip: rear_touch
+  ok    round trip: test_immediate_flip
+  ok    round trip: test_catchup_retry
+  ok    round trip: test_void_pts
+  ok    round trip: test_decode_spacing
+  ok    round trip: test_848
+  ok    round trip: net_indicator
+  ok    round trip: library_stats
+  ok    round trip: twinkle_stars
+  ok    round trip: sky_speed
+  ok    round trip: sky_anticlockwise
+  ok    round trip: tap_time_ms
+  ok    round trip: stream.width
+  ok    round trip: stream.height
+  ok    round trip: stream.fps
+  ok    round trip: stream.bitrate
+  ok    round trip: auto_bitrate
+  ok    round trip: away
+  ok    round trip: away_bitrate
+  ok    round trip: away_auto_bitrate
+  ok    round trip: stream.packetSize
+  ok    round trip: sops
+  ok    round trip: localaudio
+  ok    round trip: enable_frame_pacer
+  ok    round trip: center_region_only
+  ok    round trip: disable_powersave
+  ok    round trip: jp_layout
+  ok    round trip: show_fps
+  ok    round trip: save_debug_log
+  ok    round trip: enable_front_touchzones
+  ok    round trip: mouse_acceleration
+  ok    round trip: enable_ref_frame_invalidation
+  ok    round trip: stream.streamingRemotely
+  ok    round trip: enable_vita_vblank_wait
+  ok    round trip: boost_clocks
+  ok    round trip: match_refresh_rate
+  ok    round trip: low_latency_audio
+  ok    round trip: display_mode
+  ok    round trip: decoder_catchup
+  ok    round trip: http_keepalive
+  ok    round trip: ui_msaa
+  ok    round trip: decode_yuv
+  ok    round trip: video_reorder_wait_ms
+  ok    round trip: thread_pinning
+  ok    round trip: input_sync
+  ok    round trip: auto_reconnect
+  ok    round trip: enable_motion_controls
+  ok    round trip: enable_psbutton_capture
+  ok    round trip: enable_double_tap_sprint
+  ok    round trip: double_tap_sprint_step_time
+  ok    round trip: keyboard_layout
+  ok    round trip: language
+  ok    round trip: theme
+  ok    round trip: touchscreen_mode
+  ok    round trip: swap_shoulder_buttons
+  ok    round trip: controller_type
+  ok    round trip: back_deadzone.top
+  ok    round trip: back_deadzone.right
+  ok    round trip: back_deadzone.bottom
+  ok    round trip: back_deadzone.left
+  ok    round trip: special_keys.nw
+  ok    round trip: special_keys.ne
+  ok    round trip: special_keys.sw
+  ok    round trip: special_keys.se
+  ok    round trip: special_keys.offset
+  ok    round trip: special_keys.size
+  ok    round trip: motion scalar x
+  ok    round trip: motion scalar y
+  ok    old packetsize key ignored
+  ok    out-of-range packet size falls back to the default
+  ok    reorder wait clamped to 50 ms
+  ok    negative reorder wait clamped to 0
+  ok    old bitrate line read as a manual bitrate
+  ok    away bitrate and connection read
+  ok    unknown connection value: Home
+  ok    sanitize: absurd away bitrate back to automatic
+  ok    sanitize: resolution back to 960x544
+  ok    sanitize: fps back to 60
+  ok    sanitize: absurd bitrate back to automatic
+  ok    sanitize: unknown display mode back to Smooth
+  ok    sanitize: touch mode and controller type
+  ok    sanitize: mouse acceleration
+  ok    sanitize: tap time out of 100..250 back to 250
+  ok    sanitize: unknown sky speed back to a still sky
+  ok    settings of removed tests (1.6 betas) are ignored
+  ok    sanitize: unknown connection warning back to the pill
+  ok    sanitize: NaN motion scale
+  ok    sanitize: huge motion scale
+  ok    sanitize: sprint tap time
+  ok    sanitize: unknown language back to English
+  ok    sanitize: unknown theme back to Night
+  ok    sanitize: unknown keyboard layout back to text
+  ok    sanitize: a valid packet size is kept
+  ok    sanitize: acceleration 0 (off) is kept
+  ok    sanitize: a tap time of 100 ms is kept
+  ok    sanitize: the fastest sky is kept
+  ok    sanitize: a saved Direct display becomes Low latency
+  ok    sanitize leaves valid settings alone
+    auto bitrate: 960x544@60 8000, 1280x720@60 10000, 1280x720@30 6250 kbps
+  ok    auto bitrate grows with the resolution
+  ok    auto bitrate lower at 30 fps
+  ok    auto bitrate stays within 20 Mbps
+  ok    away auto bitrate: 6 Mbps at 960x544, 60 fps
+  ok    away auto bitrate: 7.5 Mbps at 1280x720, 60 fps
+  ok    auto bitrates applied: Home 8000, Away 6000
+  ok    a manual Away bitrate is left alone
+  ok    Home connection: the stream uses the Home bitrate
+  ok    Away connection: the stream uses the Away bitrate
+  ok    settings file that cannot be written: logged, app keeps running
+  ok    default theme: Eclipse (theme 4)
+  ok    default sky: moving (Medium), twinkling, clockwise
+  ok    config_set_defaults sets the stream and the rest as config_parse did
+  ok    default connection: Home, automatic Away bitrate, not optimised for the Internet
+  ok    maximum CPU and GPU speed off by default (1.6.0-beta.4: no noticeable gain)
+  ok    default profile: Smooth with decoder catch-up and low-latency sound
+  ok    every test (beta) off by default, and Show frames at once
+  ok    connection warning: the pill by default
+[config] 116 checks, 0 failed
+
+[sps rewrite]
+  ok    test SPS built
+  ok    no reference frame count before the first SPS
+    SPS 19 bytes in, 23 bytes out
+  ok    nothing written before the offset
+  ok    result within the room kept by the renderer
+  ok    start code kept
+  ok    result is a valid SPS
+  ok    one reference frame
+  ok    the encoder's own reference frame count is kept for the log
+  ok    bitstream restriction present
+  ok    decoder buffers a single frame
+  ok    no reordering
+  ok    picture size untouched
+  ok    unparsable SPS passed through unchanged
+  ok    missing start code: passed through
+  ok    truncated SPS: passed through
+  ok    not an SPS: passed through
+[sps rewrite] 16 checks, 0 failed
+
+[quick menu]
+  ok    L + R + SELECT opens it
+  ok    L / R read as triggers count too
+  ok    headphones plugged in do not matter
+  ok    with START it is the pause, not the menu
+  ok    L + SELECT alone: nothing
+  ok    closed: the game gets its buttons
+  ok    opens on Back to the game
+  ok    the held combination is not a press
+  ok    open: the game gets nothing
+  ok    releasing the combination: nothing
+  ok    down: statistics
+  ok    statistics toggled, the menu stays
+  ok    third row: the display switched, the menu stays
+  ok    up from the top wraps to Quit
+  ok    first press on Quit asks again
+  ok    moving away cancels the question
+  ok    second press quits and closes
+  ok    closed with the button still held: the game gets nothing
+  ok    headphones do not count as a held button
+  ok    all released: the game gets its buttons again
+  ok    cancel goes back to the game
+  ok    and the game gets its buttons
+  ok    SELECT closes it too
+  ok    keyboard closes the menu
+  ok    fifth row: the delay test
+  ok    the delay test closes the menu
+  ok    the button that started the test does not reach the game
+  ok    sixth row: the marker
+  ok    the marker closes the menu
+  ok    the button that set the marker does not reach the game
+  ok    seventh row: the frame trace
+  ok    the frame trace closes the menu
+  ok    the button that started the trace does not reach the game
+  ok    pause closes the menu
+  ok    swapped buttons: Circle confirms Back to the game
+[quick menu] 35 checks, 0 failed
+
+[log]
+  ok    lines go in
+  ok    and come out in order
+  ok    the ring is then empty
+  ok    a line almost as big as the ring fits
+  ok    partial reads leave the rest
+  ok    a line across the end of the buffer
+  ok    comes out whole after the wrap
+  ok    nearly full
+  ok    a line that does not fit is refused
+  ok    counted, nothing written
+  ok    a line that fits exactly still goes in
+  ok    a burst of five lines passes at once
+  ok    the rest of the flood is counted
+  ok    0.4 s later: still nothing (2 lines a second)
+  ok    half a second refills one line, which reports the 16
+  ok    the bucket is empty again
+  ok    the next line reports the one left out
+  ok    after a quiet minute the bucket holds a full burst, no more
+  ok    a clock that goes back refills nothing
+  ok    a first message is written
+  ok    the same again is held back
+  ok    and counted
+  ok    another message is written, after the count of copies
+  ok    nothing held back: nothing to report
+  ok    copies are kept while the flood may go on
+  ok    and reported once it has stopped
+  ok    after that report the message is written again
+  ok    a run's log is named after its start
+  ok    its stamp is read back
+  ok    other names are not logs of a run
+  ok    the logs of the last 100 runs are kept
+  ok    103 runs: the 4 oldest are deleted to keep 99 and make room for the new one
+  ok    nothing else in the folder is ever deleted
+[log] 33 checks, 0 failed
+
+[title font coverage]
+  ok    an empty text needs nothing
+  ok    plain Latin
+  ok    French accents (à)
+  ok    a line break is not a character to draw
+  ok    dash and French quotes
+  ok    Cyrillic falls back to Inter
+  ok    Greek falls back to Inter
+  ok    Japanese falls back to Inter
+  ok    a malformed byte falls back
+  ok    a sequence cut short falls back
+  ok    three-byte sequence decoded (euro sign)
+  ok    four-byte sequence decoded, next character kept
+[waiting moon]
+  ok    first stage: new moon
+  ok    video start: full moon (the mark)
+  ok    every stage shows a fuller moon than the one before
+  ok    reconnection starts with a new moon
+  ok    half the minute of tries: phase 6 of 11
+  ok    past the minute: full
+  ok    no steps: full, no division by zero
+  ok    first picture always drawn
+  ok    not again 20 ms later
+  ok    again 50 ms later
+  ok    the full moon is never skipped
+[characters rendered at start-up]
+  ok    every character of the translations is rendered at start-up
+[characters rendered at start-up] 24 checks, 0 failed
+
+[mDNS search]
+  ok    a Sunshine answer is understood
+  ok    its address and port
+  ok    its name
+  ok    a name that points to itself does not hang the search
+  ok    two names pointing to each other do not hang it
+  ok    an answer cut anywhere is read without hanging
+  ok    a record longer than its packet is not read past it
+  ok    20000 random and damaged packets: no hang, no crash
+[mDNS search] 8 checks, 0 failed
+
+[start-up screen]
+  ok    nothing loaded: the new moon
+  ok    all steps done but not loaded: the last phase, not the mark
+  ok    loaded: the mark
+  ok    nonsense progress: the new moon
+  ok    progress over 1 is held at the last phase
+  ok    the first update only starts the clock
+  ok    one picture per SPLASH_STEP_US while loading
+  ok    a long wait between two frames: still one picture, no jump
+  ok    never goes back
+  ok    steps done: the last phase, no mark before the end
+  ok    loaded: the mark, and when it came
+  ok    from the last phase to the mark: a few frames
+  ok    the mark stays
+  ok    everything loaded at once: still every phase, one per SPLASH_CATCHUP_US (a third of a second)
+  ok    0: the new moon alone
+  ok    a whole picture alone
+  ok    between two phases: the next fades in over it
+  ok    towards the mark: the mark under, the last phase fading off it
+  ok    the mark alone
+  ok    nonsense: the new moon
+  ok    the unlit part shows faintly while loading
+  ok    it fades as the mark comes
+  ok    the mark's V shows the sky
+  ok    ease: from 0 to 1, never back
+  ok    ease: held outside 0..1
+  ok    the mark stays a moment before it moves
+  ok    not finished during the move
+  ok    finished at its end
+  ok    at the end the mark and the name are all the way
+  ok    no move before the mark
+  ok    the name starts after the mark
+  ok    loading: the moon centred, at its own size
+  ok    at the end: exactly over the top bar's mark
+  ok    at the end: the name where the top bar draws it, at its size
+  ok    loading: the name centred under the moon
+  ok    the name never touches the mark on the way (closest: 9.5 px)
+  ok    ... nor with a narrower or wider name
+  ok    progress: 0 to 1
+  ok    progress: a step half done counts half
+  ok    progress: held in 0..1
+[start-up screen] 40 checks, 0 failed
+
+[library, stars and tap]
+  ok    a last-session moment is read
+  ok    empty, missing, impossible or cut moments are refused
+  ok    days since 1970 (2026-11-16 is day 20773, as Python counts)
+  ok    leap year: 29 February counts
+  ok    across a new year
+  ok    same day: today
+  ok    the day before, even late: yesterday
+  ok    two days ago
+  ok    six days ago
+  ok    a week or more: the date
+  ok    a moment after today (clock set back): the date
+  ok    31 December seen on 1 January: yesterday
+  ok    6 min 30 s: 7 min (a started minute counts)
+  ok    72 min: 1 h 12
+  ok    never less than 1 min
+  ok    played later comes first
+  ok    played comes before never played
+  ok    never played: the PC's order
+  ok    a favourite comes first, even never played
+  ok    among favourites: the most recently played first
+  ok    the same game is equal to itself
+  ok    a missing moment counts as never played
+  ok    each star rests and reaches its peak, within 0..1
+  ok    no flicker: at most 0.066 from one frame to the next
+  ok    a star brightens 45 % of the time
+  ok    stars twinkle at their own moments
+  ok    the white dot never exceeds its peak
+  ok    a star of no brightness does not twinkle
+  ok    lifted at 80 ms without moving: a click
+  ok    lifted at 220 ms with 250 ms set: still a click
+  ok    the same with 100 ms set: not a click
+  ok    still down, still and short: wait
+  ok    moving past the threshold starts the swipe at once, before the tap time
+  ok    a quick flick is not a click
+  ok    a small wobble still clicks
+  ok    held past the tap time: the pointer follows
+  ok    the horizon's share of stars: within 0.0059 of (1 - y/H)^1.4
+  ok    fewer stars lower down: all at the top, none at the bottom
+  ok    four speeds: one turn in 32, 16, 8 and 4 minutes
+  ok    speed 3 (SKY_MEDIUM, the default in config.h): one turn in 8 minutes
+  ok    still (or unknown speed): the sky does not move
+  ok    Slow: one whole turn in 16 minutes
+  ok    anticlockwise: the same step the other way
+  ok    the angle stays within one turn, either way
+  ok    back from an hour of streaming: the sky goes on from where it was, no jump
+  ok    changing the speed: the stars go on from where they are (no jump)
+  ok    clockwise: a star left of the moon rises, one above it goes right
+  ok    no star crosses the moon (all at least 20 px outside it)
+  ok    the ring reaches the far corner: no empty patch as it turns
+  ok    at the far corner: 3.5 px/s (very slow) to 27.8 px/s (fast), 0.46 px a frame at most
+  ok    the top bar's text stays clear, the middle of the top does not
+  ok    off the screen: not drawn
+  ok    a small star drawn wider gives the same light
+  ok    the turning sky's light stays near the still one's (worst 1.16 times)
+  ok    no star pops in or out: 2.61 of 115 at most from one frame to the next
+[library, stars and tap] 55 checks, 0 failed
+
+[home screen]
+  ok    up on the first entry stays there
+  ok    down goes through the menu (Help included) and stops on Quit
+  ok    Help comes before Quit
+  ok    X on an entry other than Home opens its page (a shortcut)
+  ok    X on an entry other than Home opens its page (a shortcut)
+  ok    X on an entry other than Home opens its page (a shortcut)
+  ok    X on an entry other than Home opens its page (a shortcut)
+  ok    X on an entry other than Home opens its page (a shortcut)
+  ok    right on Settings enters its preview, on the first card
+  ok    right on an entry with nothing to pick (Quit, an empty library) does nothing
+  ok    O in the menu goes straight back to Home
+  ok    right on Home enters its panel, on the large card
+  ok    X on Home enters it too (Home has no page of its own)
+  ok    left in the menu does nothing
+  ok    right on the large card stays there
+  ok    down from the large card: the first cover of the row
+  ok    right along the row
+  ok    the row ends on See all and stays there
+  ok    up from anywhere in the row: the large card
+  ok    up on the top row stays there
+  ok    X on an item acts on it
+  ok    left past the first column: back to the menu, on the same entry
+  ok    left from the large card: the menu too
+  ok    O in a panel goes back to the menu
+  ok    a row of two games: right from the second goes to See all, past the empty columns
+  ok    and down from the large card, its first game
+  ok    no game in the row: down reaches See all
+  ok    right: Video, next to General
+  ok    down from Video: Advanced, under it
+  ok    down from Controls: Tests, whose card reaches under it
+  ok    up from Tests: the card over its first column (Performance)
+  ok    left from Tests: Advanced
+  ok    left from Touch (first column): back to the menu, on Settings
+  ok    an item gone: the cursor goes to the first one
+  ok    on the menu, the cursor stays where it is
+  ok    nothing left to pick: back to the menu, on the same entry
+  ok    an empty panel: no move
+  ok    a full panel refuses more items
+  ok    recent games: the ones played, the latest first; never-played ones left out
+  ok    a tab or a line break in a name becomes a space (one record per line)
+  ok    the file's text is written
+  ok    a buffer too small is refused, not overrun
+  ok    and read back
+  ok    covers folder, when it was left and the count come back
+  ok    every game comes back as it was (never played: empty date)
+  ok    Windows line ends are read too
+  ok    a file that is not one is refused
+  ok    an empty file is refused
+  ok    cut lines and unknown kinds are skipped
+  ok    more lines than the home shows: the first ones are kept
+  ok    the PC whose library was left last
+  ok    no PC with a file: none (the caller takes the first paired one)
+  ok    a tie: the first one
+  ok    first the other recent games, latest first, not the one of the large card
+  ok    then the library's next ones (the favourite was already a recent game: not twice)
+  ok    a favourite comes after the recent games, before the rest
+  ok    a row of four: two recent games, then the favourites
+  ok    no favourite: the other recent game comes next, then the library
+  ok    a PC with a single game: an empty row
+  ok    no game for the large card: the library's first
+[home screen] 60 checks, 0 failed
+
+[cover_shape]
+  ok    the four corner pixels are transparent
+  ok    the four corners are the same
+  ok    pixels outside the corners (and the row padding) are untouched
+  ok    colours are kept: no dark fringe once filtered
+  ok    the edge is smoothed over one or two pixels
+  ok    opacity only grows from the corner inwards
+  ok    the straight edges start right after the radius
+  ok    the cleared area matches a circle of the radius
+  ok    a radius too large for the picture is reduced to half its height
+  ok    no picture: nothing happens
+  ok    a 120 px cover has 10 px corners, like the tiles
+  ok    a cover drawn at its own size keeps the picture's radius
+[cover_shape] 12 checks, 0 failed
+
+[route]
+  ok    dotted IPv4 addresses
+  ok    anything else is not an IPv4 address
+  ok    names are not IPs
+  ok    private, shared, link-local and loopback ranges
+  ok    public addresses and names are not private
+  ok    a public IP or a name is an Internet address
+  ok    empty or a home address is no Internet address
+  ok    an empty address or an IP may be refreshed
+  ok    a name typed by the user is never replaced
+  ok    Home uses the home address, Away the Internet address
+  ok    a new home address leaves the Internet address alone
+  ok    a new Internet address leaves the home address alone
+  ok    the Internet address can be forgotten
+  ok    no Internet address yet: the public address becomes it
+  ok    the same public address: no change, nothing to save
+  ok    the box's address changed: the Internet address follows
+  ok    a private address is never taken as the public one
+  ok    nonsense is refused
+  ok    a name typed by the user is kept
+  ok    an old copy of the home address (versions up to 1.5) is replaced
+  ok    Home: answers at its home address
+  ok    Home: no answer
+  ok    Home: seen at another address
+  ok    Home: a new address waits to be confirmed
+  ok    Home: the Away flag means nothing
+  ok    Away: answers over the Internet
+  ok    Away: no answer over the Internet
+  ok    Away but heard on this network: at home, even when the box answers from outside
+  ok    Away, heard at home, no answer from outside: at home
+  ok    Away: a pending home address is not the Away connection's business
+  ok    Away with no Internet address
+  ok    Away with no Internet address but at home: at home first (switching back is what helps)
+  ok    Away with only a copy of the home address: no Internet address
+  ok    Away with a name
+  ok    Home: no answer at home, an answer over the Internet: away
+  ok    Home: an answer at home wins
+  ok    Home: a new home address wins
+  ok    Away: the Home flag means nothing
+  ok    spaces around an address dropped
+  ok    the menus' "address : port" form: the port dropped
+  ok    a name with a port: the port dropped
+  ok    digits at the end of a name are kept
+  ok    empty stays empty
+  ok    a port alone gives nothing
+  ok    NULL gives nothing
+  ok    both setters clean what they are given
+  ok    1.5's both-public PC at home: its address changed
+  ok    after Yes: home address 192.168.1.24, the Internet address kept
+  ok    then Home and Away both reach it
+[route] 49 checks, 0 failed
+
+[archive_betas] all passed
+all tests passed
