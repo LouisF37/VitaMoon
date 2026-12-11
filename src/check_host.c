@@ -392,6 +392,10 @@ static bool ping_host(const char *ip, uint16_t port) {
     }
     // Non-blocking, so that a scan asked to stop does not wait for the answer:
     // up to 1 s, looked at every 100 ms (as moonlight-common-c on the Vita).
+    // The 1 s timeouts stay, should the socket refuse to be non-blocking.
+    struct timeval tv = { .tv_sec = 1, .tv_usec = 0 };
+    setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tv, sizeof tv);
+    setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, (const char*)&tv, sizeof tv);
     int on = 1;
     setsockopt(sock, SOL_SOCKET, SO_NONBLOCK, (const char *)&on, sizeof on);
     bool answers = connect(sock, (struct sockaddr*)&addr, sizeof(addr)) == 0;
