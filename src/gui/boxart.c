@@ -249,25 +249,42 @@ vita2d_texture *boxart_load_texture_from(const char *dir, int app_id) {
   if (fd < 0)
     return NULL;
 
-  char magic[4];
-  uint16_t dims[2];
+  // Header and pixels in as few reads as possible: each read of the memory
+  // card has a fixed cost, and the 256 reads of one row each (until
+  // 1.7.0-beta.1) took about 0.1 s per cover, felt as a hitch of the home
+  // screen for each of its 8 covers.
+  struct {
+    char magic[4];
+    uint16_t dims[2];
+  } head;
   vita2d_texture *tex = NULL;
-  if (sceIoRead(fd, magic, 4) == 4 && memcmp(magic, COVER_MAGIC, 4) == 0 &&
-      sceIoRead(fd, dims, sizeof(dims)) == sizeof(dims) && dims[0] == BOXART_W && dims[1] == BOXART_H) {
+  if (sceIoRead(fd, &head, sizeof(head)) == sizeof(head) && memcmp(head.magic, COVER_MAGIC, 4) == 0 &&
+      head.dims[0] == BOXART_W && head.dims[1] == BOXART_H) {
     tex = vita2d_create_empty_texture(BOXART_W, BOXART_H);
     if (tex) {
       /* covers are drawn scaled: filter them */
       vita2d_texture_set_filters(tex, SCE_GXM_TEXTURE_FILTER_LINEAR, SCE_GXM_TEXTURE_FILTER_LINEAR);
       uint8_t *data = vita2d_texture_get_datap(tex);
       unsigned stride = vita2d_texture_get_stride(tex);
-      for (int y = 0; y < BOXART_H && tex; y++) {
-        if (sceIoRead(fd, data + (size_t)y * stride, BOXART_W * 4) != BOXART_W * 4) {
-          vita2d_free_texture(tex);
-          tex = NULL;
-        }
+      const int row_bytes = BOXART_W * 4;
+      bool ok = true;
+      if (stride == (unsigned)row_bytes) {
+        // Rows are contiguous in the texture: one read.
+        ok = sceIoRead(fd, data, row_bytes * BOXART_H) == row_bytes * BOXART_H;
+      } else {
+        // Padded rows: read whole, then copy each row to its place.
+        uint8_t *buf = malloc((size_t)row_bytes * BOXART_H);
+        ok = buf != NULL && sceIoRead(fd, buf, row_bytes * BOXART_H) == row_bytes * BOXART_H;
+        for (int y = 0; ok && y < BOXART_H; y++)
+          memcpy(data + (size_t)y * stride, buf + (size_t)y * row_bytes, row_bytes);
+        free(buf);
       }
-      if (tex)
+      if (ok) {
         cover_round_corners(data, BOXART_W, BOXART_H, stride, COVER_RADIUS_TEX);
+      } else {
+        vita2d_free_texture(tex);
+        tex = NULL;
+      }
     }
   }
   sceIoClose(fd);

@@ -59,9 +59,8 @@ static CONFIGURATION sample(void) {
   c.rear_touch = false;       /* not the default: the file must carry it */
   c.test_immediate_flip = true;
   c.test_catchup_retry = true;
-  c.test_void_pts = true;
-  c.test_decode_spacing = true;
-  c.test_848 = true;
+  c.decode_spacing = false;   /* not the default: the file must carry it */
+  c.test_two_step = true;
   c.net_indicator = NET_INDICATOR_LINE;
   c.enable_ref_frame_invalidation = true;
   c.stream.streamingRemotely = 1;
@@ -115,7 +114,7 @@ int main(void) {
 
 #define SAME(field) CHECK(a.field == b.field, "round trip: " #field)
   SAME(rear_touch); SAME(test_immediate_flip); SAME(test_catchup_retry);
-  SAME(test_void_pts); SAME(test_decode_spacing); SAME(test_848); SAME(net_indicator);
+  SAME(decode_spacing); SAME(test_two_step); SAME(net_indicator);
   SAME(library_stats); SAME(twinkle_stars); SAME(sky_speed); SAME(sky_anticlockwise); SAME(tap_time_ms);
   SAME(stream.width); SAME(stream.height); SAME(stream.fps); SAME(stream.bitrate);
   SAME(auto_bitrate); SAME(away); SAME(away_bitrate); SAME(away_auto_bitrate);
@@ -184,7 +183,8 @@ int main(void) {
              "double_tap_sprint_step_time = 5\nlanguage = 7\npacket_size = 1300\ntheme = 9\n"
              "keyboard_layout = 12\ntap_time_ms = 30\nsky_speed = 9\n"
              "test_decoder_delay = 5\ntest_decoder_refs = 3\ntest_audio_5ms = 1\n"
-             "test_skip_late = 1\ntest_queue_60 = 1\nnet_indicator = 7\n");
+             "test_skip_late = 1\ntest_queue_60 = 1\nnet_indicator = 7\n"
+             "test_void_pts = true\ntest_848 = true\ntest_decode_spacing = false\n");
   config_file_parse((char *)k_file, &c);
   config_sanitize(&c);
   CHECK(c.stream.width == 960 && c.stream.height == 544, "sanitize: resolution back to 960x544");
@@ -195,8 +195,8 @@ int main(void) {
   CHECK(c.mouse_acceleration == 150, "sanitize: mouse acceleration");
   CHECK(c.tap_time_ms == TAP_TIME_DEFAULT, "sanitize: tap time out of 100..250 back to 250");
   CHECK(c.sky_speed == SKY_STILL, "sanitize: unknown sky speed back to a still sky");
-  CHECK(!c.test_catchup_retry && !c.test_void_pts && !c.test_decode_spacing && !c.test_848,
-        "settings of removed tests (1.6 betas) are ignored");
+  CHECK(!c.test_catchup_retry && !c.test_two_step, "settings of removed tests (1.6 betas, 1.7.0-beta.1) are ignored");
+  CHECK(c.decode_spacing, "a file without decode_spacing (beta.1's test_decode_spacing = false ignored): on, the default");
   CHECK(c.net_indicator == NET_INDICATOR_PILL, "sanitize: unknown connection warning back to the pill");
   CHECK(c.motion_controls_scalar_x > 1.19f && c.motion_controls_scalar_x < 1.21f, "sanitize: NaN motion scale");
   CHECK(c.motion_controls_scalar_y > 0.79f && c.motion_controls_scalar_y < 0.81f, "sanitize: huge motion scale");
@@ -219,6 +219,24 @@ int main(void) {
   config_file_parse((char *)k_file, &c);
   config_sanitize(&c);
   CHECK(c.display_mode == DISPLAY_MODE_LOW_LATENCY, "sanitize: a saved Direct display becomes Low latency");
+  /* Spaced decoder calls (1.7.0-beta.2): a file without the key takes the
+   * default of its display, off for Paced; a file with it keeps it. */
+  memset(&c, 0, sizeof(c));
+  write_text("display_mode = 3\ntest_decode_spacing = true\n");
+  config_file_parse((char *)k_file, &c);
+  CHECK(!c.decode_spacing, "no decode_spacing in the file, Paced display: off");
+  memset(&c, 0, sizeof(c));
+  write_text("display_mode = 1\n");
+  config_file_parse((char *)k_file, &c);
+  CHECK(c.decode_spacing, "no decode_spacing in the file, Low latency display: on");
+  memset(&c, 0, sizeof(c));
+  write_text("display_mode = 3\ndecode_spacing = true\n");
+  config_file_parse((char *)k_file, &c);
+  CHECK(c.decode_spacing, "decode_spacing in the file: kept, even for Paced");
+  memset(&c, 0, sizeof(c));
+  write_text("display_mode = 2\ndecode_spacing = false\n");
+  config_file_parse((char *)k_file, &c);
+  CHECK(!c.decode_spacing, "decode_spacing = false in the file: kept");
   CONFIGURATION good = sample();
   CONFIGURATION copy = good;
   config_sanitize(&copy);
@@ -269,8 +287,9 @@ int main(void) {
   CHECK(!d.boost_clocks, "maximum CPU and GPU speed off by default (1.6.0-beta.4: no noticeable gain)");
   CHECK(d.display_mode == DISPLAY_MODE_SMOOTH && d.decoder_catchup && d.low_latency_audio,
         "default profile: Smooth with decoder catch-up and low-latency sound");
-  CHECK(!d.test_immediate_flip && !d.test_catchup_retry && !d.test_void_pts && !d.test_decode_spacing &&
-        !d.test_848, "every test (beta) off by default, and Show frames at once");
+  CHECK(!d.test_immediate_flip && !d.test_catchup_retry && !d.test_two_step,
+        "every test (beta) off by default, and Show frames at once");
+  CHECK(d.decode_spacing, "spaced decoder calls on by default (1.7.0-beta.2, T9 of beta.1)");
   CHECK(d.net_indicator == NET_INDICATOR_PILL, "connection warning: the pill by default");
 
   remove(k_file);

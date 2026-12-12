@@ -161,5 +161,26 @@ int main(void) {
             route_host_state(true, &louis, HOST_ONLINE, "", false, false, false) == HOST_STATE_ONLINE,
         "then Home and Away both reach it");
 
+  /* The address as the log shows it (1.7.0-beta.2): the box's Internet
+   * address is cut, home addresses are kept. */
+  {
+    char out[64];
+    CHECK(strcmp(route_address_for_log("176.133.43.185", out, sizeof(out)), "176.133.x.x") == 0,
+          "log: a public IPv4 keeps its first two numbers");
+    CHECK(strcmp(route_address_for_log("192.168.1.42", out, sizeof(out)), "192.168.1.42") == 0,
+          "log: a home address is kept whole");
+    CHECK(strcmp(route_address_for_log("10.0.0.7", out, sizeof(out)), "10.0.0.7") == 0, "log: 10/8 kept");
+    CHECK(strcmp(route_address_for_log("myhome.ddns.net", out, sizeof(out)), "x.ddns.net") == 0,
+          "log: a name keeps its last two labels");
+    CHECK(strcmp(route_address_for_log("a.b.duckdns.org", out, sizeof(out)), "x.duckdns.org") == 0,
+          "log: a longer name too");
+    CHECK(strcmp(route_address_for_log("myhome", out, sizeof(out)), "x") == 0, "log: a single label is hidden");
+    CHECK(strcmp(route_address_for_log("myhome.net", out, sizeof(out)), "x") == 0, "log: two labels are hidden");
+    CHECK(strcmp(route_address_for_log("", out, sizeof(out)), "") == 0, "log: empty stays empty");
+    CHECK(strcmp(route_address_for_log(NULL, out, sizeof(out)), "") == 0, "log: no address, empty");
+    char small[6];
+    route_address_for_log("176.133.43.185", small, sizeof(small));
+    CHECK(strlen(small) == 5, "log: cut to the room given");
+  }
   return TEST_END();
 }

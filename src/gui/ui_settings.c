@@ -497,7 +497,7 @@ enum {
   S_MOTION, S_MOTION_X, S_MOTION_Y, S_KEYBOARD_LAYOUT,
   S_TOUCH_MODE, S_TAP_TIME, S_MOUSE_ACCEL, S_SPECIAL_KEYS, S_SPECIAL_KEYS_SETUP, S_REAR_TOUCH, S_DEADZONE,
   S_REMOTE, S_RFI, S_SOPS, S_PINNING, S_KEEPALIVE, S_MSAA,
-  S_T_IMMEDIATE, S_T_CATCHUP_RETRY, S_T_VOID_PTS, S_T_SPACING, S_T_848
+  S_T_IMMEDIATE, S_SPACING, S_T_CATCHUP_RETRY, S_T_TWO_STEP
 };
 
 typedef struct {
@@ -511,19 +511,19 @@ typedef struct {
 static const setting_row k_rows[] = {
   /* General */
   {S_CONNECTION, CAT_GENERAL, ROW_CHOICE, N_("Connection"),
-   N_("At home: the PC on your network. Away: over the Internet, with its Internet address and the away bitrate.")},
+   N_("At home: the PC on your network. Away: over the Internet, to the address of your home box.")},
   {S_LANGUAGE, CAT_GENERAL, ROW_CHOICE, N_("Language"),
-   N_("Interface language. Takes effect immediately.")},
+   N_("Language of the menus. Changes at once.")},
   {S_THEME, CAT_GENERAL, ROW_CHOICE, N_("Theme"),
-   N_("Colours and background of the menus. Takes effect immediately.")},
+   N_("Colours and background of the menus. Changes at once, no effect on the game.")},
   {S_TWINKLE, CAT_GENERAL, ROW_TOGGLE, N_("Twinkling stars"),
-   N_("The small stars of the menus' background twinkle gently.")},
+   N_("The small stars behind the menus twinkle. Decoration only.")},
   {S_MOVING_SKY, CAT_GENERAL, ROW_CHOICE, N_("Moving sky"),
-   N_("The stars of the menus' background turn around the moon: one turn in 32, 16, 8 or 4 minutes, from very slow to fast.")},
+   N_("The stars behind the menus turn around the moon: one turn in 32, 16, 8 or 4 minutes.")},
   {S_SKY_DIRECTION, CAT_GENERAL, ROW_CHOICE, N_("Turning direction"),
-   N_("Which way the stars of the moving sky turn around the moon.")},
+   N_("Which way the stars turn around the moon.")},
   {S_SHOW_STATS, CAT_GENERAL, ROW_TOGGLE, N_("Statistics while streaming"),
-   N_("Frame rate, delay and bitrate at the top left, every second. Also switched from the quick menu.")},
+   N_("Frames a second, delay and bitrate at the top left, updated every second. Also in the quick menu.")},
   {S_NET_INDICATOR, CAT_GENERAL, ROW_CHOICE, N_("Connection warning"),
    N_("How a weak or lost connection shows during a stream.")},
   {S_LIBRARY_STATS, CAT_GENERAL, ROW_TOGGLE, N_("Statistics in the library"),
@@ -535,15 +535,15 @@ static const setting_row k_rows[] = {
   {S_AUTO_RECONNECT, CAT_GENERAL, ROW_TOGGLE, N_("Reconnect automatically"),
    N_("After a Wi-Fi drop or a sleep during a stream, the game starts again on its own.")},
   {S_DEBUG_LOG, CAT_GENERAL, ROW_TOGGLE, N_("Detailed log"),
-   N_("Adds every detail to the log (data folder, logs), which always keeps the main events. For troubleshooting.")},
+   N_("Writes every detail to the log (ux0:data/vitamoon/logs), not only the main events. For troubleshooting.")},
 
   /* Video */
   {S_RESOLUTION, CAT_VIDEO, ROW_CHOICE, N_("Resolution"),
-   N_("960 x 544 is the Vita screen itself: the sharpest picture and the lightest stream.")},
+   N_("Size of the picture the PC sends. 960 x 544 is the size of the Vita screen.")},
   {S_FPS, CAT_VIDEO, ROW_CHOICE, N_("Frame rate"),
-   N_("60 matches the screen. 30 halves the data on a weak Wi-Fi link.")},
+   N_("Frames a second the PC sends. 60 matches the Vita screen; 30 halves the data.")},
   {S_BITRATE, CAT_VIDEO, ROW_CHOICE, N_("Bitrate"),
-   N_("Auto suits the Vita's Wi-Fi. Lower it if frames get lost. X: type a value.")},
+   N_("Video data per second. Auto suits the Vita's Wi-Fi; lower it if frames get lost. X: type a value.")},
   {S_CROP, CAT_VIDEO, ROW_TOGGLE, N_("Crop to fill the screen"),
    N_("When the PC picture is not 16:9, shows its centre instead of black bars.")},
   {S_LOCAL_AUDIO, CAT_VIDEO, ROW_TOGGLE, N_("Sound on the PC too"),
@@ -551,13 +551,13 @@ static const setting_row k_rows[] = {
 
   /* Performance */
   {S_PROFILE, CAT_PERFORMANCE, ROW_CHOICE, N_("Profile"),
-   N_("Sets the options below at once. At home is the default.")},
+   N_("Sets the options below at once. Smooth is the default.")},
   {S_DISPLAY_MODE, CAT_PERFORMANCE, ROW_CHOICE, N_("Display"),
-   N_("Smooth: one frame per refresh. Paced: frames at the PC's pace, a little later. Low latency: newest at once.")},
+   N_("How frames reach the screen: Smooth (every frame), Paced (the PC's pace) or Low latency (the newest at once).")},
   {S_LL_AUDIO, CAT_PERFORMANCE, ROW_TOGGLE, N_("Low-latency sound"),
    N_("5 ms sound blocks and a buffer that adapts to the Wi-Fi link. Off: original 20 ms blocks.")},
   {S_CATCHUP, CAT_PERFORMANCE, ROW_TOGGLE, N_("Decoder catch-up"),
-   N_("Takes back the frames the video decoder sometimes keeps: each one is 17 ms of delay.")},
+   N_("Takes back the frames the video decoder keeps too long: 17 ms less delay for each one.")},
   {S_YUV, CAT_PERFORMANCE, ROW_TOGGLE, N_("Fast colour decoding"),
    N_("The graphics chip converts the colours instead of the decoder: about 2 ms less per frame.")},
   {S_REORDER, CAT_PERFORMANCE, ROW_CHOICE, N_("Wait for late packets"),
@@ -587,9 +587,9 @@ static const setting_row k_rows[] = {
   {S_MOTION, CAT_CONTROLS, ROW_TOGGLE, N_("Motion sensors"),
    N_("Sends the gyroscope and the accelerometer to the PC.")},
   {S_MOTION_X, CAT_CONTROLS, ROW_CHOICE, N_("Motion sensitivity, horizontal"),
-   N_("X: type a value. 1 is the normal sensitivity.")},
+   N_("How much the game reacts when you tilt the Vita: 1 is normal, higher reacts more. X: type a value.")},
   {S_MOTION_Y, CAT_CONTROLS, ROW_CHOICE, N_("Motion sensitivity, vertical"),
-   N_("X: type a value. 1 is the normal sensitivity.")},
+   N_("How much the game reacts when you tilt the Vita: 1 is normal, higher reacts more. X: type a value.")},
   {S_KEYBOARD_LAYOUT, CAT_CONTROLS, ROW_CHOICE, N_("Keyboard layout"),
    N_("Text: characters arrive as typed, whatever the PC keyboard. Or the PC's layout, for games that read keys.")},
 
@@ -611,9 +611,9 @@ static const setting_row k_rows[] = {
 
   /* Advanced */
   {S_REMOTE, CAT_ADVANCED, ROW_TOGGLE, N_("Optimise for the Internet"),
-   N_("Removes the priority marks of the video and sound. With Sunshine, nothing else: leave off, at home and away.")},
+   N_("Takes the priority tag off the video and sound packets. With Sunshine nothing else changes: leave off, even away.")},
   {S_RFI, CAT_ADVANCED, ROW_TOGGLE, N_("Reference frame invalidation"),
-   N_("Recovers from lost frames without a key frame. NVIDIA hosts only: leave off otherwise.")},
+   N_("After a lost frame, the PC repairs the picture without a full frame, if its encoder can (NVIDIA with Sunshine).")},
   {S_SOPS, CAT_ADVANCED, ROW_TOGGLE, N_("Let the PC adapt its screen"),
    N_("Sunshine can switch the PC screen to the stream's resolution (Display device options).")},
   {S_PINNING, CAT_ADVANCED, ROW_TOGGLE, N_("Spread work over the cores"),
@@ -621,19 +621,17 @@ static const setting_row k_rows[] = {
   {S_KEEPALIVE, CAT_ADVANCED, ROW_TOGGLE, N_("Keep the link to the PC open"),
    N_("Experimental: the menus and covers load faster. Turn off if the PC stops answering.")},
   {S_MSAA, CAT_ADVANCED, ROW_TOGGLE, N_("Smooth edges"),
-   N_("4x anti-aliasing of the menus and the stream. Restart VitaMoon to apply a change.")},
+   N_("Smooths the jagged edges of the menus (4x anti-aliasing). Restart VitaMoon to apply a change.")},
   {S_T_IMMEDIATE, CAT_ADVANCED, ROW_TOGGLE, N_("Show frames at once"),
    N_("No wait for the screen refresh: up to 16 ms sooner, 8 on average. A frame can show cut in two.")},
+  {S_SPACING, CAT_ADVANCED, ROW_TOGGLE, N_("Spaced decoder calls"),
+   N_("At least 10 ms between two decoder calls: the decoder keeps one frame less, about 17 ms less delay.")},
 
   /* Tests (beta) */
   {S_T_CATCHUP_RETRY, CAT_TESTS, ROW_TOGGLE, N_("Stronger catch-up"),
-   N_("Decoder catch-up tries on every frame and again a few ms later. Needs Decoder catch-up on.")},
-  {S_T_VOID_PTS, CAT_TESTS, ROW_TOGGLE, N_("Frames without timestamps"),
-   N_("Frames reach the decoder without a timestamp. Another client keeps one frame less that way.")},
-  {S_T_SPACING, CAT_TESTS, ROW_TOGGLE, N_("Spaced decoder calls"),
-   N_("At least 10 ms between two decoder calls: calls closer than 8 ms left one frame more inside it.")},
-  {S_T_848, CAT_TESTS, ROW_TOGGLE, N_("Stream in 848 x 480"),
-   N_("A smaller picture, stretched to the screen: a little softer, maybe one frame less kept by the decoder.")},
+   N_("To get back to the usual delay sooner after a loss: the catch-up tries at each frame, then a few ms later.")},
+  {S_T_TWO_STEP, CAT_TESTS, ROW_TOGGLE, N_("Two-step decoder"),
+   N_("The decoder set up by Sony's internal calls, each picture taken as soon as it is ready. Restart VitaMoon after.")},
 };
 #define ROW_COUNT ((int)(sizeof(k_rows) / sizeof(k_rows[0])))
 
@@ -676,7 +674,7 @@ static const int k_sprint_values[] = {150, 200, 250, 300, 400, 500};
  * one picture more, more frames lost). */
 enum { PROFILE_SMOOTH, PROFILE_PACED, PROFILE_LATENCY, PROFILE_CUSTOM };
 #define PROFILE_PRESETS 3
-static const char *k_profile_names[] = {N_("At home"), N_("Paced"), N_("Lowest latency"), N_("Custom")};
+static const char *k_profile_names[] = {N_("Smooth"), N_("Paced"), N_("Lowest latency"), N_("Custom")};
 static const int k_profile_display[] = {DISPLAY_MODE_SMOOTH, DISPLAY_MODE_PACED, DISPLAY_MODE_LOW_LATENCY};
 #define REORDER_DEFAULT_MS 20
 
@@ -690,8 +688,12 @@ static int current_profile(void) {
   return PROFILE_CUSTOM;
 }
 
+/* Spaced decoder calls (Advanced) are not part of what makes a profile: each
+ * sets its own default, which can then be changed (on for Smooth and Lowest
+ * latency, where the tests measured it; off for Paced, not measured). */
 static void apply_profile(int profile) {
   config.display_mode = k_profile_display[profile];
+  config.decode_spacing = profile != PROFILE_PACED;
   config.low_latency_audio = true;
   config.decoder_catchup = true;
   config.decode_yuv = true;
@@ -840,9 +842,8 @@ static bool row_is_on(int id) {
     case S_REAR_TOUCH: return config.rear_touch;
     case S_T_IMMEDIATE: return config.test_immediate_flip;
     case S_T_CATCHUP_RETRY: return config.test_catchup_retry;
-    case S_T_VOID_PTS: return config.test_void_pts;
-    case S_T_SPACING: return config.test_decode_spacing;
-    case S_T_848: return config.test_848;
+    case S_SPACING: return config.decode_spacing;
+    case S_T_TWO_STEP: return config.test_two_step;
     default: return false;
   }
 }
@@ -983,9 +984,8 @@ static bool row_change(int id, int dir) {
     case S_REAR_TOUCH: config.rear_touch = !config.rear_touch; return true;
     case S_T_IMMEDIATE: config.test_immediate_flip = !config.test_immediate_flip; return true;
     case S_T_CATCHUP_RETRY: config.test_catchup_retry = !config.test_catchup_retry; return true;
-    case S_T_VOID_PTS: config.test_void_pts = !config.test_void_pts; return true;
-    case S_T_SPACING: config.test_decode_spacing = !config.test_decode_spacing; return true;
-    case S_T_848: config.test_848 = !config.test_848; return true;
+    case S_SPACING: config.decode_spacing = !config.decode_spacing; return true;
+    case S_T_TWO_STEP: config.test_two_step = !config.test_two_step; return true;
     case S_NET_INDICATOR:
       config.net_indicator = (config.net_indicator + NET_INDICATOR_COUNT + step) % NET_INDICATOR_COUNT;
       return true;
@@ -1207,8 +1207,8 @@ static const char *row_help_now(const setting_row *row, char *buf, size_t n, boo
   bool on = row->type == ROW_TOGGLE && row_is_on(row->id);
   switch (row->id) {
     case S_CONNECTION:
-      return config.away ? tr("Over the Internet, with the PC's Internet address and the Away bitrate. Back home, choose At home.")
-                         : tr("The PC on your home network. Choose Away to play over the Internet from somewhere else.");
+      return config.away ? tr("Over the Internet, to your box's address, with the Away bitrate. Back home, choose At home.")
+                         : tr("The PC on your home network. To play from somewhere else, choose Away.");
     case S_NET_INDICATOR:
       switch (config.net_indicator) {
         case NET_INDICATOR_LINE:
@@ -1220,10 +1220,10 @@ static const char *row_help_now(const setting_row *row, char *buf, size_t n, boo
       }
     case S_RESOLUTION:
       if (config.stream.width == 960 && config.stream.height == 544)
-        return tr("The Vita screen itself. In the tests, one frame (17 ms) sooner than 1280 x 720, and a third of its lost frames.");
+        return tr("The Vita screen's own size: the sharpest picture, and one frame (17 ms) less delay than 1280 x 720.");
       if (config.stream.width > 960 || config.stream.height > 544) {
         *warn = true;
-        return tr("Larger than the screen, shrunk to it. In the tests 1280 x 720 cost one frame (17 ms) and 3 times more lost frames.");
+        return tr("Larger than the screen, shrunk to it: one frame (17 ms) more delay and more lost frames than 960 x 544.");
       }
       return tr(row->help);
     case S_FPS:
@@ -1243,29 +1243,29 @@ static const char *row_help_now(const setting_row *row, char *buf, size_t n, boo
     case S_PROFILE:
       switch (current_profile()) {
         case PROFILE_SMOOTH:
-          return tr("Smooth display and all of VitaMoon's optimisations: the choice of the tests at home.");
+          return tr("A new frame at each refresh, with all of VitaMoon's optimisations: the smoothest, and the default.");
         case PROFILE_PACED:
-          return tr("Paced display: frames at the PC's pace, for a link where they arrive unevenly (away). Smooth's delay.");
+          return tr("Frames at the PC's pace, with a margin: for a link where they arrive unevenly (away). A little more delay.");
         case PROFILE_LATENCY:
-          return tr("Low latency display: one frame (17 ms) sooner than At home, but about one frame in five repeated.");
+          return tr("The newest frame at once: about 16 ms less delay than Smooth, but 1 refresh in 6 without a new frame.");
         default:
           return tr("Options below changed by hand. Choosing a profile sets them all again.");
       }
     case S_DISPLAY_MODE:
       switch (config.display_mode) {
         case DISPLAY_MODE_PACED:
-          return tr("At the PC's pace (margin of 0 to 33 ms): for uneven arrivals, away. At home, 55 new frames a second.");
+          return tr("At the PC's pace, with a margin of 4 to 33 ms that adapts: for frames that arrive unevenly, away.");
         case DISPLAY_MODE_LOW_LATENCY:
         case DISPLAY_MODE_DIRECT:
-          return tr("The newest frame at once: 17 ms sooner than Smooth, but about one frame in five repeated (jerky).");
+          return tr("The newest frame at once: about 16 ms sooner than Smooth, but 1 refresh in 6 shows no new frame.");
         default:
-          return tr("One new frame at each refresh: the smoothest (57 new frames a second), 17 ms later than Low latency.");
+          return tr("Every frame, one per refresh: the smoothest (about 57 new frames a second), about 16 ms later than Low latency.");
       }
     case S_LL_AUDIO:
       return on ? tr("5 ms blocks and a cushion that adapts to the Wi-Fi link; sound piled up after a freeze is dropped.")
                 : tr("The original: 20 ms blocks, and up to 60 ms of sound kept after a freeze.");
     case S_CATCHUP:
-      return on ? tr("Takes back frames the video decoder keeps, 17 ms of delay each. It still kept 2 to 3 in the tests.")
+      return on ? tr("Takes back the frames the video decoder keeps too long: 17 ms less delay for each one.")
                 : tr("Off: the frames the video decoder keeps are not taken back, 17 ms of delay each.");
     case S_YUV:
       return on ? tr("The graphics chip converts the colours instead of the decoder: about 2 ms less per frame.")
@@ -1282,6 +1282,12 @@ static const char *row_help_now(const setting_row *row, char *buf, size_t n, boo
         return tr("444 / 222 MHz: no visible gain in the tests (decoding 2.7 ms instead of 3.2), and more battery used.");
       }
       return tr("333 / 111 MHz, the Vita's usual speeds. The maximum speeds brought no visible gain in the tests.");
+    case S_SPACING:
+      if (config.display_mode == DISPLAY_MODE_PACED)
+        return on ? tr("At least 10 ms between two decoder calls. Not measured yet with the Paced display.")
+                  : tr("Off, as the Paced profile sets it: not measured yet with this display.");
+      return on ? tr(row->help)
+                : tr("Frames go to the decoder as they arrive: when two come close together, it keeps one frame more (17 ms).");
     case S_T_IMMEDIATE:
       if (on) {
         *warn = true;
@@ -1294,7 +1300,7 @@ static const char *row_help_now(const setting_row *row, char *buf, size_t n, boo
 }
 
 /* 1: the value now chosen is the recommended one; 0: another; -1: the row has
- * none (a matter of taste). Performance follows the profile in use (At home
+ * none (a matter of taste). Performance follows the profile in use (Smooth
  * when the options were changed by hand). */
 static int row_recommended(int id) {
   int profile = current_profile();
@@ -1317,6 +1323,7 @@ static int row_recommended(int id) {
     case S_REMOTE: return config.stream.streamingRemotely == 0;
     case S_RFI: return !config.enable_ref_frame_invalidation;
     case S_T_IMMEDIATE: return !config.test_immediate_flip;
+    case S_SPACING: return config.display_mode == DISPLAY_MODE_PACED ? -1 : config.decode_spacing;
     default: return -1;
   }
 }
@@ -1726,8 +1733,8 @@ void ui_settings_value(int which, char *out, size_t n) {
 }
 
 int ui_settings_tests_on(const char *names[], int max) {
-  static const int k_tests[] = {S_T_CATCHUP_RETRY, S_T_VOID_PTS, S_T_SPACING, S_T_848};
-  bool on[] = {config.test_catchup_retry, config.test_void_pts, config.test_decode_spacing, config.test_848};
+  static const int k_tests[] = {S_T_CATCHUP_RETRY, S_T_TWO_STEP};
+  bool on[] = {config.test_catchup_retry, config.test_two_step};
   int count = 0;
   for (int t = 0; t < (int)(sizeof(k_tests) / sizeof(k_tests[0])); t++) {
     if (!on[t])
@@ -1751,6 +1758,7 @@ int ui_settings_advanced_changed(void) {
   n += config.http_keepalive != d.http_keepalive;
   n += config.ui_msaa != d.ui_msaa;
   n += config.thread_pinning != d.thread_pinning;
+  n += config.decode_spacing != (config.display_mode != DISPLAY_MODE_PACED);
   return n;
 }
 

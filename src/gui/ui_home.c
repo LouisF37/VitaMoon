@@ -143,6 +143,10 @@ typedef struct {
 
 static home_cover covers[COVER_SLOTS];
 static int cover_count = 0;
+/* Covers loaded since the last log line: how many, how long in all, the
+ * slowest (written once there is nothing left to load). */
+static int covers_timed = 0;
+static uint32_t covers_time_us = 0, covers_slowest_us = 0;
 
 static void covers_free(void) {
   for (int i = 0; i < cover_count; i++) {
@@ -151,6 +155,8 @@ static void covers_free(void) {
   }
   memset(covers, 0, sizeof(covers));
   cover_count = 0;
+  covers_timed = 0;
+  covers_time_us = covers_slowest_us = 0;
 }
 
 /* The cover of a game if it is loaded; otherwise it is asked for (and loaded
@@ -171,8 +177,20 @@ static void covers_load_one(void) {
     if (covers[i].tried)
       continue;
     covers[i].tried = true;   /* once: no cover is downloaded while the home is shown */
+    SceUInt64 t0 = sceKernelGetProcessTimeWide();
     covers[i].tex = boxart_load_texture_from(view.games.covers, covers[i].id);
+    uint32_t us = (uint32_t)(sceKernelGetProcessTimeWide() - t0);
+    covers_timed++;
+    covers_time_us += us;
+    if (us > covers_slowest_us)
+      covers_slowest_us = us;
     return;
+  }
+  if (covers_timed > 0) {
+    LOGI("home", "covers: %d loaded in %u ms, the slowest in %u.%u ms", covers_timed, covers_time_us / 1000,
+         covers_slowest_us / 1000, covers_slowest_us / 100 % 10);
+    covers_timed = 0;
+    covers_time_us = covers_slowest_us = 0;
   }
 }
 

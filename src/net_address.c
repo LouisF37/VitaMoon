@@ -75,7 +75,9 @@ bool net_find_public_ipv4(char *out, size_t n) {
     }
     const unsigned char *b = (const unsigned char *)&wan;   /* network order */
     snprintf(out, n, "%u.%u.%u.%u", b[0], b[1], b[2], b[3]);
-    LOGI("net", "public address of the box: %s (STUN %s)", out, servers[i]);
+    char shown[24];
+    LOGI("net", "public address of the box: %s (STUN %s)", route_address_for_log(out, shown, sizeof(shown)),
+         servers[i]);
     return true;
   }
   return false;

@@ -48,6 +48,13 @@ void route_set_internet_address(device_info_t *info, const char *address);
  * that one may be replaced. True when it changed (the caller saves the PC). */
 bool route_apply_public_ip(device_info_t *info, const char *public_ip);
 
+/* An address as the log may show it (1.7.0-beta.2): the logs are shared to
+ * report problems, so the home box's Internet address is cut. A private IPv4
+ * is kept whole; a public one keeps its first two numbers ("176.133.x.x"); a
+ * name keeps its last two labels ("x.ddns.net"), or nothing ("x"). Empty
+ * stays empty. Returns out. */
+const char *route_address_for_log(const char *address, char *out, size_t n);
+
 /* HOST_STATE_* of a saved PC.
  *   scan_status   HOST_OFFLINE / HOST_ONLINE / HOST_IP_CHANGED of the scan (check_host.h)
  *   current_ip    Home: the address the scan last saw it at ("" if none)

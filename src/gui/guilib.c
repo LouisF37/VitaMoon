@@ -156,7 +156,8 @@ void gui_perf_page(const char *name) {
          (unsigned)(perf.draw_total_us / perf.frames / 1000), perf.draw_worst_us / 1000);
   }
   /* A page's first frame counts from the last frame of the page before: the
-   * wait between them is what the user sees as a freeze. */
+   * wait between them is what the user sees as a freeze. NULL ends the
+   * timing (a stream starts): the next page counts from its own start. */
   SceUInt64 from = perf.page != NULL ? perf.last_end_us : sceKernelGetProcessTimeWide();
   memset(&perf, 0, sizeof(perf));
   perf.page = name;

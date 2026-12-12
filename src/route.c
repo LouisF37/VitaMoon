@@ -121,3 +121,37 @@ int route_host_state(bool away, const device_info_t *info, int scan_status, cons
   /* Silent at home, answering over the Internet: the Vita is away. */
   return via_internet ? HOST_STATE_AWAY_ONLY : HOST_STATE_OFFLINE;
 }
+
+const char *route_address_for_log(const char *address, char *out, size_t n) {
+  if (n == 0)
+    return out;
+  out[0] = '\0';
+  if (address == NULL || address[0] == '\0')
+    return out;
+  if (route_is_ipv4(address)) {
+    if (route_is_private_ipv4(address)) {
+      snprintf(out, n, "%s", address);
+    } else {
+      unsigned a = 0, b = 0;
+      sscanf(address, "%u.%u", &a, &b);
+      snprintf(out, n, "%u.%u.x.x", a, b);
+    }
+    return out;
+  }
+  // A name: its last two labels, the rest hidden.
+  const char *last = strrchr(address, '.');
+  const char *cut = NULL;
+  if (last != NULL && last != address) {
+    for (const char *p = last - 1; p > address; p--) {
+      if (*p == '.') {
+        cut = p;
+        break;
+      }
+    }
+  }
+  if (cut != NULL)
+    snprintf(out, n, "x%s", cut);
+  else
+    snprintf(out, n, "x");
+  return out;
+}

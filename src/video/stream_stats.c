@@ -520,6 +520,7 @@ static const char *k_legend =
   "  late            flips that missed their vertical blank (smooth display)\n"
   "  budget_avg_us   time kept for drawing before the vertical blank (smooth display)\n"
   "  pull_try, pull_got  decoder catch-up: extra reads tried / that returned a picture\n"
+  "                  (with Tests (beta) > Two-step decoder: its later reads)\n"
   "  aud_target_us   audio cushion wanted by the adaptive buffer (low-latency audio)\n"
   "  wifi_pct        Wi-Fi signal strength reported by the Vita, in percent (-1 = unknown)\n"
   "  pace_delay_us   margin of the paced display (see src/video/pacing.h)\n"
@@ -615,7 +616,7 @@ static const char *k_legend =
   "  dec_start_us, dec_end_us  the decoder call that took the frame in\n"
   "  picture_us      its picture left the decoder; hold: pictures still inside then;\n"
   "                  how: 0 that call, 1 the catch-up right after, 2 a stronger\n"
-  "                  catch-up try\n"
+  "                  catch-up try, 3 a later read of the two-step decoder\n"
   "  replaced        1 if that picture was dropped for a newer one before drawing\n"
   "  pick_us, flip_us  the display took it; its buffer flip was queued\n"
   "  visible_us      the refresh at which it shows\n"
@@ -749,11 +750,11 @@ static void open_session_files(void) {
     snprintf(line, sizeof(line),
              "decoder: %d reference frames, delay mode not set (both fixed since 1.6.0-beta.4)\n"
              "immediate_flip=%d (low latency display only), frames waiting for the decoder: 60 (since 1.7)\n"
-             "tests (beta): catchup_retry=%d (stronger catch-up, needs decoder_catchup) void_pts=%d "
-             "(frames without timestamps) decode_spacing=%d (at least 10 ms between decoder calls) "
-             "stream_848=%d (848 x 480 stretched) rear_touch=%d\n\n",
-             DECODER_REF_FRAMES, config.test_immediate_flip, config.test_catchup_retry, config.test_void_pts,
-             config.test_decode_spacing, config.test_848, config.rear_touch);
+             "decode_spacing=%d (at least 10 ms between decoder calls, since 1.7.0-beta.2)\n"
+             "tests (beta): catchup_retry=%d (stronger catch-up, needs decoder_catchup) two_step=%d "
+             "(two-step decoder asked; the log says whether the Vita took it) rear_touch=%d\n\n",
+             DECODER_REF_FRAMES, config.test_immediate_flip, config.decode_spacing, config.test_catchup_retry,
+             config.test_two_step, config.rear_touch);
     write_fd(info, line);
     write_fd(info, k_legend);
     sceIoClose(info);

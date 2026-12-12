@@ -153,7 +153,10 @@ void ui_hosts_refresh_internet_address(void) {
     devices_unlock();
     if (changed) {
       save_device_info(d);
-      LOGI("route", "%s: Internet address %s (was %s)", d->name, d->external, before[0] ? before : "none");
+      char now_log[64], before_log[64];
+      LOGI("route", "%s: Internet address %s (was %s)", d->name,
+           route_address_for_log(d->external, now_log, sizeof(now_log)),
+           before[0] ? route_address_for_log(before, before_log, sizeof(before_log)) : "none");
     }
   }
 }

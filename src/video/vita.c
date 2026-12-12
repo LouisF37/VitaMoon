@@ -227,26 +227,25 @@ static bool catchup_retry = false;
 
 /* Frame number of each frame fed to the decoder, by feeding count: the decoder
  * hands pictures back in the order it was fed (Sunshine sends no B-frames), so
- * the n-th picture out is the n-th frame in. With timestamps on (the default)
- * this order is only checked against them (order_checked, order_mismatch,
- * logged at the end of the stream); with Tests (beta) > Frames without
- * timestamps it is what tells which frame a picture is. Receive thread only. */
+ * the n-th picture out is the n-th frame in. This order is checked against the
+ * timestamps (order_checked, order_mismatch, logged at the end of the stream),
+ * and it names the picture when its timestamp cannot be trusted. Receive
+ * thread only. (1.7.0-beta.1 also fed frames without timestamps, a test, T8,
+ * that changed nothing: removed in beta.2.) */
 #define FED_RING 64
 static int fed_ring[FED_RING];
 static uint32_t order_checked = 0;
 static uint32_t order_mismatch = 0;
 
-/* Tests (beta) > Frames without timestamps: frames reach the decoder with an
- * empty pts, as FFmpeg's h264_vita sends them with AV_CODEC_FLAG_LOW_DELAY
- * (Vita Moonlight: "without it, h264_vita retains 1 extra frame"). */
-static bool void_pts = false;
-
-/* Tests (beta) > Spaced decoder calls: a frame is fed at least SPACING_MIN_US
- * after the start of the previous feed, unless SPACING_SKIP_QUEUE frames or
- * more wait. In the 1.6 traces, feeds closer than 8 ms gave no picture 7 to
- * 10 % of the time (0 to 1 % from 9 ms), and each of these leaves one picture
- * more inside the decoder. Gaps and empty answers are counted in every stream
- * (gap_calls, gap_empty: [0] closer than 8 ms, [1] the others). */
+/* Advanced > Spaced decoder calls (a test of 1.7.0-beta.1, T9; on by default
+ * since beta.2): a frame is fed at least SPACING_MIN_US after the start of the
+ * previous feed, unless SPACING_SKIP_QUEUE frames or more wait. In the 1.6
+ * traces, feeds closer than 8 ms gave no picture 7 to 10 % of the time (0 to
+ * 1 % from 9 ms), and each of these leaves one picture more inside the
+ * decoder; with the spacing the decoder kept 2.1 pictures instead of 3.2 and
+ * the Vita side was 17 to 20 ms shorter, as smooth. Gaps and empty answers are
+ * counted in every stream (gap_calls, gap_empty: [0] closer than 8 ms, [1] the
+ * others). */
 #define SPACING_MIN_US     10000
 #define SPACING_SKIP_QUEUE 3
 #define SPACING_CLOSE_US   8000
@@ -255,6 +254,75 @@ static uint64_t last_feed_us = 0;
 static uint32_t spacing_waits = 0;
 static uint64_t spacing_wait_total_us = 0;
 static uint32_t gap_calls[2], gap_empty[2];
+
+/* Tests (beta) > Two-step decoder (T12, 1.7.0-beta.2). The decoder is set up
+ * through the firmware's internal calls, as OpenNOW-vita, VitaIPTV and
+ * FFmpeg-vita do: sceVideodecSetConfigInternal(2) and decode mode 0x80 ("hand
+ * pictures out as they are ready", VitaIPTV's notes), its working memory in
+ * video memory handed to the codec engine. A frame then goes in with one call
+ * (sceAvcdecDecodeAuInternal) and a ready picture comes out with another
+ * (sceAvcdecDecodeGetPictureWithWorkPictureInternal). The second one is asked
+ * again every TWO_STEP_POLL_US until the next frame arrives (or
+ * TWO_STEP_POLL_MAX_US): a picture finished between two arrivals leaves at
+ * once instead of with the next frame. The decoder catch-up (empty calls of
+ * the usual decoder) is not used then. If a step of the set-up is refused, the
+ * usual decoder is set up instead and the log says which step.
+ *
+ * Each read can also ask for the decoder's "work picture", a slot every
+ * project leaves empty: for the first TWO_STEP_PROBE_CALLS reads it is given a
+ * spare texture, never shown, and the log tells whether something came out and
+ * which frame it was (the probe of the work picture).
+ *
+ * The vita-headers do not declare these calls; libSceVideodec_stub has them
+ * (SceVideodecUser), and libSceCodecEngine_stub the codec engine's, which is
+ * how VitaIPTV links them. The prototypes are VitaIPTV's (src/tsplayer.c). */
+typedef struct {
+  SceAvcdecBuf memBuf;
+  SceUID memBufUid;
+  SceUIntVAddr vaContext;
+  SceUInt32 contextSize;
+  /* OpenNOW-vita describes the same structure as 24 reserved bytes, then the
+   * address and the size: tried second, if the first layout is refused. */
+  SceUInt32 pad;
+  SceUIntVAddr vaContextAt24;
+  SceUInt32 contextSizeAt28;
+} two_step_lib_ctrl;
+
+int sceVideodecSetConfigInternal(SceVideodecType type, SceInt32 cfg);
+int sceAvcdecSetDecodeMode(SceVideodecType type, SceInt32 mode);
+int sceVideodecQueryMemSizeInternal(SceVideodecType type, SceVideodecQueryInitInfo *query, SceUInt32 *size);
+int sceAvcdecQueryDecoderMemSizeInternal(SceVideodecType type, SceAvcdecQueryDecoderInfo *query,
+                                         SceAvcdecDecoderInfo *info);
+int sceVideodecInitLibraryWithUnmapMemInternal(SceVideodecType type, two_step_lib_ctrl *ctrl,
+                                               SceVideodecQueryInitInfo *query);
+int sceAvcdecCreateDecoderInternal(SceVideodecType type, SceAvcdecCtrl *decoder, SceAvcdecQueryDecoderInfo *query);
+int sceAvcdecDecodeAuInternal(SceAvcdecCtrl *decoder, SceAvcdecAu *au, SceInt32 *state);
+int sceAvcdecDecodeGetPictureWithWorkPictureInternal(SceAvcdecCtrl *decoder, SceAvcdecArrayPicture *pictures,
+                                                      SceAvcdecArrayPicture *work, SceInt32 *state);
+SceUID sceCodecEngineOpenUnmapMemBlock(void *base, SceSize size);
+int sceCodecEngineCloseUnmapMemBlock(SceUID uid);
+SceUIntVAddr sceCodecEngineAllocMemoryFromUnmapMemBlock(SceUID uid, SceUInt32 size, SceUInt32 align);
+int sceCodecEngineFreeMemoryFromUnmapMemBlock(SceUID uid, SceUIntVAddr addr);
+
+#define TWO_STEP_CONFIG         2
+#define TWO_STEP_DECODE_MODE    0x80
+#define TWO_STEP_POLL_US        1000
+#define TWO_STEP_POLL_MAX_US    14000   /* a little less than a frame at 60 fps */
+#define TWO_STEP_PROBE_CALLS    600     /* about 10 s of reads */
+#define TWO_STEP_ES_FULL        0x8062000Au   /* the decoder has no room for the frame yet */
+#define TWO_STEP_ES_INVALID     0x8062000Du   /* seen by VitaIPTV on frames that decoded fine */
+static bool two_step = false;            /* this stream's decoder came from the internal calls */
+static SceInt32 two_step_state = 0;      /* the int both internal decode calls share */
+static SceUID two_step_cdram = -1;       /* the codec engine's working memory */
+static SceUID two_step_unmap = -1;
+static SceUIntVAddr two_step_vaddr = 0;
+static uint32_t ts_at_once, ts_polled, ts_polls, ts_none, ts_full, ts_invalid;
+static uint64_t ts_poll_us_total;
+static vita2d_texture *probe_tex = NULL; /* where the work picture may be written */
+static uint32_t probe_calls, probe_out, probe_lag[4], probe_unknown, probe_with_main;
+static bool probe_done = false;
+static int last_fed_frame = -1;
+static void probe_summary(void);
 
 /* The press-to-picture test. Receive thread only. */
 static uint16_t host_ring[PTS_RING];     /* the PC's time for each recent frame, 0.1 ms */
@@ -301,8 +369,6 @@ typedef struct {
   float region_y1;
   float region_x2;
   float region_y2;
-  float scale_x;   /* 1 but for a stream smaller than the screen, stretched to it */
-  float scale_y;
 } image_scaling_settings;
 
 static image_scaling_settings image_scaling = {0};
@@ -316,23 +382,6 @@ void update_scaling_settings(int width, int height) {
   image_scaling.region_y1 = 0;
   image_scaling.region_x2 = image_scaling.texture_width;
   image_scaling.region_y2 = image_scaling.texture_height;
-  image_scaling.scale_x = 1.0f;
-  image_scaling.scale_y = 1.0f;
-
-  // A stream smaller than the screen both ways (Tests (beta) > Stream in
-  // 848 x 480): decoded at its own size into a texture of that size, which
-  // the GPU stretches to the whole screen.
-  if (width < SCREEN_WIDTH && height < SCREEN_HEIGHT) {
-    image_scaling.texture_width = VITA_DECODER_RESOLUTION(width);
-    image_scaling.texture_height = VITA_DECODER_RESOLUTION(height);
-    image_scaling.region_x2 = width;
-    image_scaling.region_y2 = height;
-    image_scaling.scale_x = (float)SCREEN_WIDTH / width;
-    image_scaling.scale_y = (float)SCREEN_HEIGHT / height;
-    LOGI("video", "%dx%d stream stretched to the screen (x %.3f, %.3f)", width, height, image_scaling.scale_x,
-         image_scaling.scale_y);
-    return;
-  }
 
   double scaled_width = (double) SCREEN_HEIGHT * width / height;
   double scaled_height = (double) SCREEN_WIDTH * height / width;
@@ -422,6 +471,20 @@ static bool display_start(void);
 static void vblank_clock_stop(void);
 static bool vblank_clock_start(void);
 
+/* Two-step decoder: the codec engine's working memory, once the library that
+ * used it is closed (VitaIPTV's order). */
+static void two_step_free_codec_memory(void) {
+  if (two_step_vaddr != 0 && two_step_unmap > 0)
+    sceCodecEngineFreeMemoryFromUnmapMemBlock(two_step_unmap, two_step_vaddr);
+  two_step_vaddr = 0;
+  if (two_step_unmap > 0)
+    sceCodecEngineCloseUnmapMemBlock(two_step_unmap);
+  two_step_unmap = -1;
+  if (two_step_cdram >= 0)
+    sceKernelFreeMemBlock(two_step_cdram);
+  two_step_cdram = -1;
+}
+
 /* Undoes the decoder stages (INIT_AVC_DEC down to INIT_AVC_LIB), back to
  * INIT_FRAMEBUFFER; the decoder's memory is freed whatever stage was reached
  * (a failure between its allocations used to leave it behind). */
@@ -454,13 +517,133 @@ static void decoder_release(void) {
     }
     video_status--;
   }
+  two_step_free_codec_memory();
+  two_step = false;
 }
 
-/* From INIT_FRAMEBUFFER: library, decoder memory and decoder for `refs`
- * reference frames, up to INIT_AVC_DEC. On failure everything it made is
- * undone (back to INIT_FRAMEBUFFER) and the error code is returned. */
-static int decoder_open(int width, int height, unsigned int refs) {
-  int ret;
+/* Tests (beta) > Two-step decoder: library, codec memory and decoder through
+ * the internal calls, from INIT_FRAMEBUFFER up to INIT_AVC_DEC (init already
+ * filled in by decoder_open). On a refusal everything it made is undone, the
+ * log says which step, and false is returned: decoder_open() then sets up the
+ * usual decoder. */
+static bool two_step_open(void) {
+  const SceVideodecType avc = SCE_VIDEODEC_TYPE_HW_AVCDEC;
+  int r_config = sceVideodecSetConfigInternal(avc, TWO_STEP_CONFIG);
+  int r_mode = sceAvcdecSetDecodeMode(avc, TWO_STEP_DECODE_MODE);
+  SceVideodecQueryInitInfo query;
+  memset(&query, 0, sizeof(query));
+  query.hwAvc = *init;
+  SceUInt32 codec_size = 0;
+  int r = sceVideodecQueryMemSizeInternal(avc, &query, &codec_size);
+  LOGI("video", "two-step decoder: config %d -> 0x%08x, decode mode 0x%x -> 0x%08x, codec memory %u KiB -> 0x%08x",
+       TWO_STEP_CONFIG, (unsigned)r_config, TWO_STEP_DECODE_MODE, (unsigned)r_mode, (unsigned)(codec_size / 1024),
+       (unsigned)r);
+  if (r < 0 || codec_size == 0) {
+    LOGW("video", "two-step decoder: size of the codec memory refused (0x%08x): the usual decoder instead",
+         (unsigned)r);
+    return false;
+  }
+
+  // The codec engine's memory: video memory, 1 MiB aligned, opened as
+  // "unmapped" memory, an address taken in it 256 KiB aligned (VitaIPTV).
+  SceKernelAllocMemBlockOpt opt;
+  memset(&opt, 0, sizeof(opt));
+  opt.size = sizeof(opt);
+  opt.attr = SCE_KERNEL_ALLOC_MEMBLOCK_ATTR_HAS_ALIGNMENT;
+  opt.alignment = 1024 * 1024;
+  uint32_t block_size = (codec_size + 0xFFFFF) & ~0xFFFFFu;
+  two_step_cdram = sceKernelAllocMemBlock("two_step_codec", SCE_KERNEL_MEMBLOCK_TYPE_USER_CDRAM_RW, block_size, &opt);
+  void *base = NULL;
+  if (two_step_cdram < 0 || sceKernelGetMemBlockBase(two_step_cdram, &base) < 0) {
+    LOGW("video", "two-step decoder: %u KiB of video memory refused (0x%08x): the usual decoder instead",
+         (unsigned)(block_size / 1024), (unsigned)two_step_cdram);
+    two_step_cdram = -1;
+    return false;
+  }
+  two_step_unmap = sceCodecEngineOpenUnmapMemBlock(base, block_size);
+  if (two_step_unmap <= 0) {
+    LOGW("video", "two-step decoder: codec engine memory refused (0x%08x): the usual decoder instead",
+         (unsigned)two_step_unmap);
+    two_step_free_codec_memory();
+    return false;
+  }
+  two_step_vaddr = sceCodecEngineAllocMemoryFromUnmapMemBlock(two_step_unmap, codec_size, 256 * 1024);
+  if (two_step_vaddr == 0) {
+    LOGW("video", "two-step decoder: no address in the codec engine memory: the usual decoder instead");
+    two_step_free_codec_memory();
+    return false;
+  }
+
+  // The library: VitaIPTV's layout of its control structure first, then
+  // OpenNOW-vita's.
+  two_step_lib_ctrl ctrl;
+  int r_lib = -1;
+  for (int layout = 0; layout < 2 && r_lib < 0; layout++) {
+    memset(&ctrl, 0, sizeof(ctrl));
+    if (layout == 0) {
+      ctrl.vaContext = two_step_vaddr;
+      ctrl.contextSize = codec_size;
+    } else {
+      ctrl.vaContextAt24 = two_step_vaddr;
+      ctrl.contextSizeAt28 = (codec_size + 256 * 1024 - 1) & ~(256u * 1024 - 1);
+    }
+    r_lib = sceVideodecInitLibraryWithUnmapMemInternal(avc, &ctrl, &query);
+    LOGI("video", "two-step decoder: library (%s layout) -> 0x%08x", layout == 0 ? "VitaIPTV's" : "OpenNOW's",
+         (unsigned)r_lib);
+    if (r_lib < 0)
+      sceVideodecTermLibrary(avc);
+  }
+  if (r_lib < 0) {
+    LOGW("video", "two-step decoder: library refused: the usual decoder instead");
+    two_step_free_codec_memory();
+    return false;
+  }
+  video_status = INIT_AVC_LIB;
+
+  decoder_info = calloc(1, sizeof(SceAvcdecQueryDecoderInfo));
+  decoder = calloc(1, sizeof(SceAvcdecCtrl));
+  if (decoder_info == NULL || decoder == NULL) {
+    LOGE("video", "decoder control: not enough memory");
+    decoder_release();
+    return false;
+  }
+  decoder_info->horizontal = init->horizontal;
+  decoder_info->vertical = init->vertical;
+  decoder_info->numOfRefFrames = init->numOfRefFrames;
+  SceAvcdecDecoderInfo decoder_info_out = {0};
+  r = sceAvcdecQueryDecoderMemSizeInternal(avc, decoder_info, &decoder_info_out);
+  if (r < 0) {
+    LOGW("video", "two-step decoder: frame memory size refused (0x%08x): the usual decoder instead", (unsigned)r);
+    decoder_release();
+    return false;
+  }
+  // The frame memory as for the usual decoder (VitaIPTV found the internal
+  // decoder accepts it in video memory too).
+  size_t sz = (decoder_info_out.frameMemSize + 0xFFFFF) & ~0xFFFFF;
+  decoder->frameBuf.size = sz;
+  decoderblock = sceKernelAllocMemBlock("decoder", SCE_KERNEL_MEMBLOCK_TYPE_USER_MAIN_PHYCONT_NC_RW, sz, NULL);
+  if (decoderblock < 0 || sceKernelGetMemBlockBase(decoderblock, &decoder->frameBuf.pBuf) < 0) {
+    LOGW("video", "two-step decoder: frame memory of %u KiB refused (0x%08x): the usual decoder instead",
+         (unsigned)(sz / 1024), (unsigned)decoderblock);
+    decoder_release();
+    return false;
+  }
+  video_status = INIT_DECODER_MEMBLOCK;
+  r = sceAvcdecCreateDecoderInternal(avc, decoder, decoder_info);
+  if (r < 0) {
+    LOGW("video", "two-step decoder: decoder refused (0x%08x): the usual decoder instead", (unsigned)r);
+    decoder_release();
+    return false;
+  }
+  video_status = INIT_AVC_DEC;
+  two_step = true;
+  two_step_state = 0;
+  LOGI("video", "two-step decoder: ready (frame memory %u KiB)", (unsigned)(sz / 1024));
+  return true;
+}
+
+/* The decoder's size and reference frames, kept in init. */
+static int decoder_init_info(int width, int height, unsigned int refs) {
   if (init == NULL) {
     init = calloc(1, sizeof(SceVideodecQueryInitInfoHwAvcdec));
     if (init == NULL) {
@@ -473,6 +656,26 @@ static int decoder_open(int width, int height, unsigned int refs) {
   init->vertical = VITA_DECODER_RESOLUTION(height);
   init->numOfRefFrames = refs;
   init->numOfStreams = 1;
+  return 0;
+}
+
+/* From INIT_FRAMEBUFFER: library, decoder memory and decoder for `refs`
+ * reference frames, up to INIT_AVC_DEC: with Tests (beta) > Two-step decoder
+ * through the internal calls, the usual way if they are refused. On failure
+ * everything it made is undone (back to INIT_FRAMEBUFFER) and the error code
+ * is returned. */
+static int decoder_open(int width, int height, unsigned int refs) {
+  int ret = decoder_init_info(width, height, refs);
+  if (ret < 0)
+    return ret;
+  if (config.test_two_step) {
+    if (two_step_open())
+      return 0;
+    // A refusal past the library freed init with the rest.
+    ret = decoder_init_info(width, height, refs);
+    if (ret < 0)
+      return ret;
+  }
 
   // The decoder's delay mode (sceAvcdecSetLowDelayModeNongameapp) was offered
   // as a test from 1.1.0-beta.1 to 1.6.0-beta.3: Low equalled Off at 960 x 544,
@@ -547,8 +750,14 @@ static void vita_cleanup() {
     if (decode_spacing)
       LOGI("video", "spaced decoder calls: %u waits, %u ms on average", spacing_waits,
            spacing_waits ? (unsigned)(spacing_wait_total_us / spacing_waits / 1000) : 0u);
-    if (!void_pts)
-      LOGI("video", "picture order: %u of %u pictures out of feeding order", order_mismatch, order_checked);
+    LOGI("video", "picture order: %u of %u pictures out of feeding order", order_mismatch, order_checked);
+  }
+  if (two_step && dec_fed > 0) {
+    LOGI("video", "two-step decoder: %u frames fed, %u pictures out at once, %u by a later read (%u ms after the "
+         "feed on average), %u later reads, %u frames without a picture; no room %u, called invalid %u",
+         dec_fed, ts_at_once, ts_polled,
+         ts_polled ? (unsigned)(ts_poll_us_total / ts_polled / 1000) : 0u, ts_polls, ts_none, ts_full, ts_invalid);
+    probe_summary();
   }
   stream_stats_session_end();
 
@@ -572,6 +781,10 @@ static void vita_cleanup() {
     }
     slot_count = 0;
     frame_texture = NULL;
+    if (probe_tex != NULL) {
+      vita2d_free_texture(probe_tex);
+      probe_tex = NULL;
+    }
 
     if (decoder_buffer != NULL) {
       free(decoder_buffer);
@@ -635,6 +848,15 @@ static int vita_setup(int videoFormat, int width, int height, int redrawRate, vo
       }
     }
     frame_texture = slots[0].tex;
+    // Tests (beta) > Two-step decoder: where the probe lets the decoder write
+    // its work picture (never shown).
+    if (config.test_two_step) {
+      probe_tex = vita2d_create_empty_texture_format(image_scaling.texture_width, image_scaling.texture_height,
+                                                     decode_yuv ? SCE_GXM_TEXTURE_FORMAT_YVU420P2_CSC0
+                                                                : SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR);
+      if (probe_tex == NULL)
+        LOGW("video", "work picture probe: no video memory for its texture, probe skipped");
+    }
 
     printf("Initalized Framebuffer");
 
@@ -686,8 +908,7 @@ static int vita_setup(int videoFormat, int width, int height, int redrawRate, vo
   immediate_flip = config.test_immediate_flip && display_mode == DISPLAY_MODE_LOW_LATENCY;
   immediate_failed_logged = false;
   catchup_retry = config.test_catchup_retry && config.decoder_catchup;
-  void_pts = config.test_void_pts;
-  decode_spacing = config.test_decode_spacing;
+  decode_spacing = config.decode_spacing;
   last_feed_us = 0;
   spacing_waits = 0;
   spacing_wait_total_us = 0;
@@ -695,6 +916,12 @@ static int vita_setup(int videoFormat, int width, int height, int redrawRate, vo
   memset(gap_empty, 0, sizeof(gap_empty));
   memset(fed_ring, 0, sizeof(fed_ring));
   order_checked = order_mismatch = 0;
+  last_fed_frame = -1;
+  ts_at_once = ts_polled = ts_polls = ts_none = ts_full = ts_invalid = 0;
+  ts_poll_us_total = 0;
+  probe_calls = probe_out = probe_unknown = probe_with_main = 0;
+  memset(probe_lag, 0, sizeof(probe_lag));
+  probe_done = false;
 
   // Every mode draws under this lock, so that vitavideo_stop() can wait for a
   // frame being drawn before the menus take the screen back (the original
@@ -727,13 +954,16 @@ static int vita_setup(int videoFormat, int width, int height, int redrawRate, vo
          (unsigned)init->numOfRefFrames, (unsigned)(decoder->frameBuf.size / 1024),
          decode_yuv ? "YUV converted by the GPU" : "RGBA from the decoder",
          mode_names[display_mode >= 0 && display_mode <= 3 ? display_mode : 0], slot_count, refresh_hz);
-    LOGI("video", "show frames at once %s%s; tests (beta): stronger catch-up %s%s, empty timestamps %s, "
-         "spaced decoder calls %s, 848 x 480 %s; frame queue 60 frames",
+    LOGI("video", "show frames at once %s%s, spaced decoder calls %s; tests (beta): stronger catch-up %s%s, "
+         "two-step decoder %s%s; frame queue 60 frames",
          immediate_flip ? "on" : "off",
          config.test_immediate_flip && !immediate_flip ? " (asked, but only for the Low latency display)" : "",
-         catchup_retry ? "on" : "off",
-         config.test_catchup_retry && !catchup_retry ? " (asked, but Decoder catch-up is off)" : "",
-         void_pts ? "on" : "off", decode_spacing ? "on" : "off", config.test_848 ? "on" : "off");
+         decode_spacing ? "on" : "off",
+         catchup_retry && !two_step ? "on" : "off",
+         config.test_catchup_retry && !catchup_retry ? " (asked, but Decoder catch-up is off)"
+         : catchup_retry && two_step ? " (asked, but the two-step decoder reads instead)" : "",
+         two_step ? "on" : "off",
+         config.test_two_step && !two_step ? " (asked, but refused: the usual decoder, see above)" : "");
   }
 
   return VITA_VIDEO_INIT_OK;
@@ -1254,7 +1484,8 @@ static int picture_frame_number(const struct SceAvcdecPicture *picture, int fed_
 }
 
 /* Frame of the picture just handed back (dec_handed already counts it): its
- * pts, or with Frames without timestamps its place in the feeding order. */
+ * pts, checked against its place in the feeding order, which stands in when
+ * the pts cannot be trusted. */
 static int handed_frame(const struct SceAvcdecPicture *picture, int fed_frame) {
   int by_order = -1;
   if (dec_handed > 0 && dec_fed - dec_handed < FED_RING) {
@@ -1262,15 +1493,163 @@ static int handed_frame(const struct SceAvcdecPicture *picture, int fed_frame) {
     if ((uint32_t)fed_frame - (uint32_t)by_order >= 64)
       by_order = -1;
   }
-  if (void_pts)
-    return by_order;
   int by_pts = picture_frame_number(picture, fed_frame);
   if (by_pts >= 0 && by_order >= 0) {
     order_checked++;
     if (by_pts != by_order)
       order_mismatch++;
   }
-  return by_pts;
+  return by_pts >= 0 ? by_pts : by_order;
+}
+
+/* ---- Tests (beta) > Two-step decoder: the decode calls ---- */
+
+static void probe_summary(void) {
+  if (probe_done || probe_calls == 0)
+    return;
+  probe_done = true;
+  LOGI("video", "work picture probe: %u reads, %u with a work picture (%u of them with a picture as well); newest "
+       "frame fed minus the work picture's frame: 0: %u, 1: %u, 2: %u, 3 or more: %u, unknown: %u",
+       probe_calls, probe_out, probe_with_main, probe_lag[0], probe_lag[1], probe_lag[2], probe_lag[3],
+       probe_unknown);
+}
+
+/* What one read gave in the work picture: counted, the first few logged. */
+static void probe_note(int ret, const SceAvcdecArrayPicture *pictures, const SceAvcdecArrayPicture *work,
+                       const struct SceAvcdecPicture *wp) {
+  probe_calls++;
+  if (ret < 0) {
+    LOGW("video", "work picture probe: read error 0x%08x, probe stopped", (unsigned)ret);
+    probe_summary();
+    return;
+  }
+  if (work->numOfOutput > 0) {
+    probe_out++;
+    bool main_out = pictures->numOfOutput > 0;
+    if (main_out)
+      probe_with_main++;
+    int frame = wp->info.pts.upper == 0 ? (int)wp->info.pts.lower : -1;
+    uint32_t lag = frame >= 0 && last_fed_frame >= 0 ? (uint32_t)(last_fed_frame - frame) : 0xFFFFFFFFu;
+    if (lag < 3)
+      probe_lag[lag]++;
+    else if (lag < 64)
+      probe_lag[3]++;
+    else
+      probe_unknown++;
+    if (probe_out <= 8) {
+      const struct SceAvcdecPicture *mp = pictures->pPicture[0];
+      LOGI("video", "work picture probe: read %u gave a work picture: frame %d (pts %08x:%08x), newest fed %d, "
+           "picture %s %d, %u x %u",
+           probe_calls, frame, (unsigned)wp->info.pts.upper, (unsigned)wp->info.pts.lower, last_fed_frame,
+           main_out ? "out too, frame" : "not out, last", main_out ? (int)mp->info.pts.lower : -1,
+           (unsigned)wp->frame.frameWidth, (unsigned)wp->frame.frameHeight);
+    }
+  }
+  if (probe_calls >= TWO_STEP_PROBE_CALLS)
+    probe_summary();
+}
+
+/* One read: a ready picture into the texture of pictures->pPicture[0], and
+ * while the probe runs, the work picture into probe_tex. */
+static int two_step_get(SceAvcdecArrayPicture *pictures) {
+  struct SceAvcdecPicture wp;
+  struct SceAvcdecPicture *wpp = &wp;
+  SceAvcdecArrayPicture work;
+  memset(&wp, 0, sizeof(wp));
+  memset(&work, 0, sizeof(work));
+  work.pPicture = &wpp;   /* numOfElm 0, as every other project leaves it */
+  bool probing = probe_tex != NULL && !probe_done;
+  if (probing) {
+    wp.size = sizeof(wp);
+    wp.frame = pictures->pPicture[0]->frame;
+    wp.frame.pPicture[0] = vita2d_texture_get_datap(probe_tex);
+    if (decode_yuv)
+      wp.frame.pPicture[1] = (uint8_t *)wp.frame.pPicture[0]
+                             + image_scaling.texture_width * image_scaling.texture_height;
+    wp.info.pts.lower = 0xFFFFFFFF;
+    wp.info.pts.upper = 0xFFFFFFFF;
+    work.numOfElm = 1;
+  }
+  pictures->numOfOutput = 0;
+  int ret = sceAvcdecDecodeGetPictureWithWorkPictureInternal(decoder, pictures, &work, &two_step_state);
+  if (probing) {
+    probe_note(ret, pictures, &work, &wp);
+    if (ret < 0) {
+      // Once more without the probe: the error may be the probe's.
+      pictures->numOfOutput = 0;
+      memset(&work, 0, sizeof(work));
+      work.pPicture = &wpp;
+      ret = sceAvcdecDecodeGetPictureWithWorkPictureInternal(decoder, pictures, &work, &two_step_state);
+    }
+  }
+  return ret;
+}
+
+/* The frame in, then the picture that is ready, if any. "No room yet": a
+ * picture is taken out first, then the frame is offered again (VitaIPTV). */
+static int two_step_decode(SceAvcdecAu *au, SceAvcdecArrayPicture *pictures) {
+  int ret = sceAvcdecDecodeAuInternal(decoder, au, &two_step_state);
+  if ((unsigned)ret == TWO_STEP_ES_FULL) {
+    ts_full++;
+    int got = two_step_get(pictures);
+    if (got < 0)
+      return got;
+    ret = sceAvcdecDecodeAuInternal(decoder, au, &two_step_state);
+    if (ts_full <= 3)
+      LOGI("video", "two-step decoder: no room for frame %u, a picture taken out first, frame given again -> 0x%08x",
+           (unsigned)au->pts.lower, (unsigned)ret);
+    if (ret < 0 && (unsigned)ret != TWO_STEP_ES_INVALID)
+      return ret;
+    return 0;   /* the picture taken out stands for this call */
+  }
+  if ((unsigned)ret == TWO_STEP_ES_INVALID) {
+    if (ts_invalid++ < 5)
+      LOGI("video", "two-step decoder: frame %u called invalid (0x8062000D), continuing", (unsigned)au->pts.lower);
+  } else if (ret < 0) {
+    return ret;
+  }
+  return two_step_get(pictures);
+}
+
+/* After the frame went in: the picture is asked for again every
+ * TWO_STEP_POLL_US while the decoder holds some, until the next frame waits or
+ * TWO_STEP_POLL_MAX_US after the feed. A picture that comes out replaces the
+ * one already in the texture (as the catch-up does). Returns how many came out,
+ * -1 on an error; *frame and *out_us describe the last one. */
+static int two_step_poll(SceAvcdecArrayPicture *pictures, struct SceAvcdecPicture *picture, uint64_t t_fed,
+                         int fed_frame, bool had_picture, int *frame, uint64_t *out_us) {
+  int got = 0;
+  while (dec_fed - dec_handed > 0) {
+    if (LiGetMicroseconds() - t_fed >= TWO_STEP_POLL_MAX_US || LiGetPendingVideoFrames() > 0)
+      break;
+    sceKernelDelayThread(TWO_STEP_POLL_US);
+    if (LiGetPendingVideoFrames() > 0)
+      break;
+    picture->info.pts.lower = 0xFFFFFFFF;
+    picture->info.pts.upper = 0xFFFFFFFF;
+    int ret = two_step_get(pictures);
+    ts_polls++;
+    if (ret < 0) {
+      LOGW("video", "two-step decoder: read error 0x%08x", (unsigned)ret);
+      return -1;
+    }
+    bool out = pictures->numOfOutput > 0;
+    stream_stats_on_decoder_pull(out);
+    if (!out)
+      continue;
+    dec_handed++;
+    if (had_picture) {
+      stream_stats_on_frame_replaced();
+      frame_trace_on_replaced(*frame >= 0 ? *frame : fed_frame);
+    }
+    had_picture = true;
+    *frame = handed_frame(picture, fed_frame);
+    *out_us = LiGetMicroseconds();
+    ts_polled++;
+    ts_poll_us_total += *out_us - t_fed;
+    got++;
+  }
+  return got;
 }
 
 /*
@@ -1376,10 +1755,6 @@ static int vita_submit_decode_unit(PDECODE_UNIT decodeUnit) {
   // how many frames the decoder is holding back.
   au.pts.lower = (uint32_t)decodeUnit->frameNumber;
   au.pts.upper = 0;
-  if (void_pts) {
-    au.pts.lower = 0xFFFFFFFF;
-    au.pts.upper = 0xFFFFFFFF;
-  }
   picture.info.pts.lower = 0xFFFFFFFF;
   picture.info.pts.upper = 0xFFFFFFFF;
 
@@ -1396,7 +1771,8 @@ static int vita_submit_decode_unit(PDECODE_UNIT decodeUnit) {
   bool gap_known = last_feed_us != 0;
   int gap_idx = gap_known && t_dec0 - last_feed_us < SPACING_CLOSE_US ? 0 : 1;
   last_feed_us = t_dec0;
-  int ret = sceAvcdecDecode(decoder, &au, &array_picture);
+  last_fed_frame = decodeUnit->frameNumber;
+  int ret = two_step ? two_step_decode(&au, &array_picture) : sceAvcdecDecode(decoder, &au, &array_picture);
   uint64_t t_dec1 = LiGetMicroseconds();
   uint32_t dec_us = (uint32_t)(t_dec1 - t_dec0);
   frame_trace_on_decode(decodeUnit->frameNumber, t_dec0, t_dec1);
@@ -1423,12 +1799,33 @@ static int vita_submit_decode_unit(PDECODE_UNIT decodeUnit) {
     frame_trace_on_picture(shown_frame >= 0 ? shown_frame : decodeUnit->frameNumber, t_dec1, dec_fed - dec_handed,
                            FRAME_TRACE_FROM_DECODE);
 
-  // Catch-up: take one more picture out when the decoder is holding some back.
-  // A pulled picture replaces the one just decoded (same texture), which is
-  // therefore skipped on screen: that skip is the delay being recovered.
   int how = FRAME_TRACE_FROM_DECODE;   /* frame trace: which call gave the picture */
   uint64_t t_out = t_dec1;
-  pull_result pulled = decoder_pull(&au, &array_picture, &picture, t_dec1);
+  if (two_step) {
+    // Two-step decoder: the picture asked for again until the next frame.
+    if (has_output)
+      ts_at_once++;
+    int polled = two_step_poll(&array_picture, &picture, t_dec1, decodeUnit->frameNumber, has_output, &shown_frame,
+                               &t_out);
+    if (polled < 0) {
+      if (display_mode != DISPLAY_MODE_DIRECT)
+        slot_set_free(slot);
+      stream_stats_on_decode(dec_us, -1, false, STREAM_STATS_HOLD_UNKNOWN);
+      return DR_NEED_IDR;
+    }
+    if (polled > 0) {
+      has_output = true;
+      how = FRAME_TRACE_FROM_POLL;
+    } else if (!has_output) {
+      ts_none++;
+    }
+  }
+
+  // Catch-up: take one more picture out when the decoder is holding some back.
+  // A pulled picture replaces the one just decoded (same texture), which is
+  // therefore skipped on screen: that skip is the delay being recovered. Not
+  // with the two-step decoder (its own reads do it).
+  pull_result pulled = two_step ? PULL_NOT_TRIED : decoder_pull(&au, &array_picture, &picture, t_dec1);
   if (pulled == PULL_NO_PICTURE) {
     stream_stats_on_decoder_pull(false);
     if (catchup_retry) {
@@ -1521,11 +1918,6 @@ void draw_streaming(vita2d_texture *frame_texture) {
   // A picture that covers the whole screen overwrites every pixel: clearing
   // first would be a redundant full-screen write (dubleyu/vita-moonlight-relay).
   // Letterboxed or cropped layouts still need the black borders.
-  if (image_scaling.scale_x != 1.0f || image_scaling.scale_y != 1.0f) {
-    vita2d_draw_texture_part_scale(frame_texture, 0, 0, 0, 0, image_scaling.region_x2, image_scaling.region_y2,
-                                   image_scaling.scale_x, image_scaling.scale_y);
-    return;
-  }
   bool covers_screen = image_scaling.origin_x == 0 && image_scaling.origin_y == 0 &&
                        image_scaling.region_x1 == 0 && image_scaling.region_y1 == 0 &&
                        image_scaling.region_x2 == SCREEN_WIDTH && image_scaling.region_y2 == SCREEN_HEIGHT;

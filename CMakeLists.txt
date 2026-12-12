@@ -191,6 +191,7 @@ target_link_libraries(${PROJECT_NAME}.elf
 	-lScePower_stub
 	-lSceRegistryMgr_stub
 	-lSceVideodec_stub
+	-lSceCodecEngine_stub
 	-lSceCommonDialog_stub
 	-lSceShellSvc_stub
 	-lSceAppMgr_stub
