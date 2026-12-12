@@ -136,12 +136,15 @@ typedef struct _CONFIGURATION {
   int net_indicator;        // NET_INDICATOR_*: how a poor or lost connection shows during a stream
   // Advanced; the key keeps its 1.6 name so that saved settings carry over.
   bool test_immediate_flip; // Low latency display: a frame goes on screen at once
+  // Advanced since 1.7.0-beta.2 (a test of 1.7.0-beta.1, T9): at least 10 ms
+  // between two decoder calls (video/vita.c). On by default, but off for the
+  // Paced display when the settings file does not have the key yet; the
+  // profiles set it the same way (gui/ui_settings.c).
+  bool decode_spacing;
   // Tests of the betas (Settings > Tests (beta)), all off by default;
-  // docs/design/tests-1.1.md says what each one measures.
+  // docs/design/tests-1.7.md says what each one measures.
   bool test_catchup_retry;  // stronger decoder catch-up: lowest floor, retried a little later
-  bool test_void_pts;       // frames go to the decoder without a timestamp
-  bool test_decode_spacing; // at least DECODE_SPACING_US between two decoder calls
-  bool test_848;            // the stream is 848 x 480, stretched to the screen
+  bool test_two_step;       // the decoder set up by Sony's internal calls, fed and emptied apart
 } CONFIGURATION, *PCONFIGURATION;
 
 /* Reference frames the decoder is created with, as in 1.0 (Tests (beta) also

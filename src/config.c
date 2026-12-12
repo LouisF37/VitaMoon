@@ -51,6 +51,9 @@ char *config_path;
 
 bool inputAdded = false;
 static bool mapped = true;
+/* The settings file had the key decode_spacing (Advanced > Spaced decoder
+ * calls): without it, config_parse() chooses the default by the display. */
+static bool decode_spacing_read = false;
 const char* audio_device = NULL;
 
 static int ini_handle(void *out, const char *section, const char *name,
@@ -218,21 +221,28 @@ static int ini_handle(void *out, const char *section, const char *name,
       config->test_immediate_flip = BOOL(value);
     } else if (strcmp(name, "test_catchup_retry") == 0) {
       config->test_catchup_retry = BOOL(value);
-    } else if (strcmp(name, "test_void_pts") == 0) {
-      config->test_void_pts = BOOL(value);
-    } else if (strcmp(name, "test_decode_spacing") == 0) {
-      config->test_decode_spacing = BOOL(value);
-    } else if (strcmp(name, "test_848") == 0) {
-      config->test_848 = BOOL(value);
+    } else if (strcmp(name, "decode_spacing") == 0) {
+      config->decode_spacing = BOOL(value);
+      decode_spacing_read = true;
+    } else if (strcmp(name, "test_two_step") == 0) {
+      config->test_two_step = BOOL(value);
     }
-    // test_skip_late and test_queue_60 (1.6 betas) are no longer read: the
-    // first was dropped, the second is always on in 1.7.
+    // No longer read: test_skip_late and test_queue_60 (1.6 betas; the first
+    // was dropped, the second is always on in 1.7), test_void_pts and test_848
+    // (1.7.0-beta.1, dropped), test_decode_spacing (the beta.1 test, now the
+    // Advanced setting decode_spacing, whose default it must not override).
   }
   return 0;
 }
 
 bool config_file_parse(char* filename, PCONFIGURATION config) {
-  return ini_parse(filename, ini_handle, config);
+  decode_spacing_read = false;
+  bool ret = ini_parse(filename, ini_handle, config);
+  // A file of 1.7.0-beta.1 or older: Spaced decoder calls take the default of
+  // the display in use (on, but off for Paced, where it was not measured).
+  if (!decode_spacing_read)
+    config->decode_spacing = config->display_mode != DISPLAY_MODE_PACED;
+  return ret;
 }
 
 /* Values from a settings file written by another version or edited by hand:
@@ -368,9 +378,8 @@ void config_save(const char* filename, PCONFIGURATION config) {
   write_config_int(fd, "net_indicator", config->net_indicator);
   write_config_bool(fd, "test_immediate_flip", config->test_immediate_flip);
   write_config_bool(fd, "test_catchup_retry", config->test_catchup_retry);
-  write_config_bool(fd, "test_void_pts", config->test_void_pts);
-  write_config_bool(fd, "test_decode_spacing", config->test_decode_spacing);
-  write_config_bool(fd, "test_848", config->test_848);
+  write_config_bool(fd, "decode_spacing", config->decode_spacing);
+  write_config_bool(fd, "test_two_step", config->test_two_step);
   write_config_int(fd, "controller_type", config->controller_type); // top level
   
 
@@ -532,9 +541,11 @@ void config_set_defaults(PCONFIGURATION config) {
   config->net_indicator = NET_INDICATOR_PILL;
   config->test_immediate_flip = false;
   config->test_catchup_retry = false;
-  config->test_void_pts = false;
-  config->test_decode_spacing = false;
-  config->test_848 = false;
+  // 1.7.0-beta.1, T9: one picture less inside the decoder, 17 to 20 ms less
+  // on the Vita side, as smooth. The Paced display was not measured with it:
+  // config_file_parse() leaves it off there when the file has no key yet.
+  config->decode_spacing = true;
+  config->test_two_step = false;
 
   config->double_tap_sprint_step_time = 200;
 

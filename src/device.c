@@ -11,6 +11,7 @@
 #include "wake_on_lan.h"
 
 #include "device.h"
+#include "route.h"
 #include "device_name.h"
 #include "debug.h"
 #include "config.h"
@@ -240,7 +241,9 @@ bool load_device_info(device_info_t *info) {
     vita_debug_log("load_device_info:   info->name = %s\n", info->name);
     vita_debug_log("load_device_info:   info->paired = %s\n", info->paired ? "true" : "false");
     vita_debug_log("load_device_info:   info->internal = %s\n", info->internal);
-    vita_debug_log("load_device_info:   info->external = %s\n", info->external);
+    char external_log[64];
+    vita_debug_log("load_device_info:   info->external = %s\n",
+                   route_address_for_log(info->external, external_log, sizeof(external_log)));
     vita_debug_log("load_device_info:   info->port= %d\n", info->port);
     return true;
   } else {
@@ -269,7 +272,9 @@ void save_device_info(const device_info_t *info) {
   vita_debug_log("save_device_info: internal = %s\n", info->internal);
   write_string(fd, "internal", info->internal);
 
-  vita_debug_log("save_device_info: external = %s\n", info->external);
+  char external_log[64];
+  vita_debug_log("save_device_info: external = %s\n",
+                 route_address_for_log(info->external, external_log, sizeof(external_log)));
   write_string(fd, "external", info->external);
 
   vita_debug_log("save_device_info: mac = %s\n", info->mac);

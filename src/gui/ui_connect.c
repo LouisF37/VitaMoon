@@ -118,14 +118,16 @@ static int host_open(const char *name, char *address, uint16_t port) {
   vitapower_busy_end();
   if (ret == GS_UNSUPPORTED_VERSION && config.unsupported_version)
     ret = GS_OK;
+  char address_log[64];
+  route_address_for_log(address, address_log, sizeof(address_log));
   if (ret == GS_OK) {
-    LOGI("host", "%s at %s:%d: %s %s, GPU %s, %s, game running %d, codecs 0x%x, MAC %s", name, address, port,
+    LOGI("host", "%s at %s:%d: %s %s, GPU %s, %s, game running %d, codecs 0x%x, MAC %s", name, address_log, port,
          server.isNvidiaSoftware ? "GeForce Experience" : "Sunshine",
          server.serverInfo.serverInfoAppVersion ? server.serverInfo.serverInfoAppVersion : "?",
          server.gpuType ? server.gpuType : "?", server.paired ? "paired" : "not paired", server.currentGame,
          (unsigned)server.serverInfo.serverCodecModeSupport, server.mac[0] ? server.mac : "unknown");
   } else {
-    LOGW("host", "%s at %s:%d: no usable answer (%d) %s", name, address, port, ret, gs_error ? gs_error : "");
+    LOGW("host", "%s at %s:%d: no usable answer (%d) %s", name, address_log, port, ret, gs_error ? gs_error : "");
   }
   return ret;
 }
@@ -140,7 +142,7 @@ typedef struct {
   int display_mode;
   bool low_latency_audio, decoder_catchup, decode_yuv, thread_pinning;
   int reorder_wait_ms;
-  bool test_immediate_flip, test_catchup_retry, test_void_pts, test_decode_spacing, test_848;
+  bool test_immediate_flip, decode_spacing, test_catchup_retry, test_two_step;
 } stream_start_settings;
 
 static stream_start_settings started_with;
@@ -164,10 +166,9 @@ static void read_start_settings(stream_start_settings *out, int width, int heigh
   out->thread_pinning = config.thread_pinning;
   out->reorder_wait_ms = config.video_reorder_wait_ms;
   out->test_immediate_flip = config.test_immediate_flip;
+  out->decode_spacing = config.decode_spacing;
   out->test_catchup_retry = config.test_catchup_retry;
-  out->test_void_pts = config.test_void_pts;
-  out->test_decode_spacing = config.test_decode_spacing;
-  out->test_848 = config.test_848;
+  out->test_two_step = config.test_two_step;
 }
 
 static bool start_settings_changed(void) {
@@ -258,17 +259,15 @@ void ui_connect_preview_moon(const char *host, int stage) {
  * report_errors is set (a reconnection retries quietly instead). */
 static int start_stream(int appId, bool report_errors) {
   const SceUInt64 began = sceKernelGetProcessTimeWide();
+  // The menu page being timed ends here (its line is logged): until 1.7.0-
+  // beta.1 the home page went on counting through the stream, and the line
+  // written when it came back held the whole stream as one frame.
+  gui_perf_page(NULL);
   // The Away connection has its own bitrate: the stream starts from a copy of
   // the settings that carries it (gs_start_app and LiStartConnection both read
   // the copy; gs_start_app also writes the input key in it for the other).
   STREAM_CONFIGURATION stream = config.stream;
   stream.bitrate = config_stream_bitrate(&config);
-  // Tests (beta) > Stream in 848 x 480: asked of the PC instead of the
-  // resolution of Settings (same bitrate), stretched to the screen (video/vita.c).
-  if (config.test_848) {
-    stream.width = 848;
-    stream.height = 480;
-  }
   bool auto_bitrate = config.away ? config.away_auto_bitrate : config.auto_bitrate;
   LOGI("stream", "%s app %d: %dx%d at %d fps, %d kbps%s, packets %d bytes, %s connection, %s, adapt the PC screen %d, "
        "sound on the PC %d",
@@ -1015,7 +1014,9 @@ void ui_connect_paired_device(device_info_t *info) {
   char *addr = connection_address(info);
   if (addr == NULL)
     return;
-  LOGI("host", "%s: %s connection, at %s", info->name, config.away ? "Away" : "Home", addr);
+  char addr_log[64];
+  LOGI("host", "%s: %s connection, at %s", info->name, config.away ? "Away" : "Home",
+       route_address_for_log(addr, addr_log, sizeof(addr_log)));
   int ret = host_open(info->name, addr, info->port);
   if (ret != GS_OK) {
     bool silent = ret != GS_OUT_OF_MEMORY && ret != GS_INVALID && ret != GS_UNSUPPORTED_VERSION && ret != GS_ERROR;
