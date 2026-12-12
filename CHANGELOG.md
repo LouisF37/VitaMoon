@@ -3,6 +3,35 @@
 All notable changes of this project. Versions follow [Semantic Versioning](https://semver.org);
 milestones are named after the phases of the moon ([docs/RELEASING.md](docs/RELEASING.md)).
 
+## 1.7.0-beta.2 "Premier Quartier" (2026-12-12)
+
+What the tests of 1.7.0-beta.1 settled (11 and 12 December 2026, Final Fantasy IX at 60 frames a second,
+960 x 544, at home), one new test aimed at the two frames the decoder still keeps, and the fixes the
+sessions showed. Details: [docs/design/tests-1.7.md](docs/design/tests-1.7.md).
+
+- **Spaced decoder calls** move to *Advanced*, on by default: the decoder kept 2.1 pictures instead of
+  3.2, 17 to 20 ms less on the Vita side, in Smooth and in Lowest latency, as smooth and for the same
+  battery (T9). The Smooth and Lowest latency profiles turn it on, Paced leaves it off (not measured
+  with that display; it can be turned on by hand). A settings file without the new key takes the
+  default of its display.
+- **Removed**: *Frames without timestamps* (T8: no effect) and *Stream in 848 x 480* (T10: no gain, a
+  softer picture), with their code.
+- **New in Tests (beta)**, off by default: **Two-step decoder** (T12). The decoder is set up through the
+  firmware's internal calls, as OpenNOW-vita, VitaIPTV and FFmpeg-vita do; each frame is fed by one call
+  and a ready picture read by another, asked again every 1 ms until the next frame, so that a picture
+  finished between two arrivals leaves at once. Any refused step falls back to the usual decoder,
+  logged. For the first 10 s a probe also asks for the decoder's "work picture" (log only).
+- **Profiles**: *At home* is called **Smooth** again (*Fluide*, *Fluido*); *At home* only names the
+  connection.
+- **Home screen**: covers are read in one go instead of 256 reads each, which removes the hitch (eight
+  frames of about 0.1 s) when the home comes back after a stream; the log gives their loading time. The
+  `menu: home` line no longer counts a stream started from the home.
+- **Logs**: the box's Internet address is cut (`176.133.x.x`; a name keeps its last two labels), so that
+  a log can be shared.
+- **Settings help**: every description rewritten, in English, French and Spanish.
+- Tests: `test_config.c` (the new setting, its default by display, the removed tests ignored);
+  `test_route.c` (the address in the logs).
+
 ## 1.7.0-beta.1 "Premier Quartier" (2026-12-11)
 
 What the three weeks of tests of 1.6 decided (23 November to 11 December 2026, Final Fantasy IX at 60

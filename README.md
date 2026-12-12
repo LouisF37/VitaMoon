@@ -136,6 +136,10 @@ bubble can then be deleted.
 | Paced | at the PC's capture cadence, plus a small margin | on | 20 ms |
 | Lowest latency | newest frame at once | on | 20 ms |
 
+Smooth and Lowest latency also turn on *Advanced > Spaced decoder calls* (at least 10 ms between two
+frames fed to the decoder: one picture less kept inside it, 17 to 20 ms less on the Vita side in the
+tests of 1.7.0-beta.1); Paced leaves it off, not measured with that display.
+
 The *Original* profile (the original code path, with all of them off) was removed in 1.6.0-beta.4: in
 the 1.6.0 tests it did a little worse than *Lowest latency* (about 12 ms more on the Vita side on the
 test page, 4 to 9 ms more in game, more frames lost).
