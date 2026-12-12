@@ -226,15 +226,22 @@ avec Sunshine, à laisser sur Non, à la maison comme à distance.
 
 | Profil | Affichage | Son faible latence, rattrapage du décodeur, décodage rapide des couleurs, répartition sur les cœurs | Attente des paquets en retard |
 |---|---|---|---|
-| Maison (par défaut ; « Fluide » jusqu'à la 1.6) | Fluide : une image par rafraîchissement, dessinée juste à temps | Oui | 20 ms |
+| Fluide (par défaut ; « Maison » dans la 1.7.0-bêta.1) | Fluide : une image par rafraîchissement, dessinée juste à temps | Oui | 20 ms |
 | Cadencé | Cadencé : chaque image à l'instant où le PC l'a capturée, plus un petit délai | Oui | 20 ms |
 | Latence minimale | Faible latence : la dernière image tout de suite | Oui | 20 ms |
 
-Ce que les essais de la 1.6 ont mesuré (FF9 à la maison, 960 x 544) : Fluide coûte une image de plus
-que Faible latence (183 ms contre 166 en jeu, 166 contre 149 sur la page de test) mais montre 57
-nouvelles images par seconde contre 46 à 51, la Faible latence répétant environ une image sur cinq.
-Cadencé : le délai du Fluide côté Vita (88 ms contre 86) et 55 nouvelles images par seconde, pour les
-liaisons où les images arrivent irrégulièrement (à distance). Depuis la 1.7.0-bêta.1, la ligne d'aide en
+Ce que les essais ont mesuré (FF9 à la maison, 960 x 544, avec les appels au décodeur espacés de la
+1.7.0-bêta.2) : Fluide arrive environ 16 ms après Faible latence côté Vita (72 ms contre 56) mais montre
+environ 57 nouvelles images par seconde contre 50, la Faible latence laissant environ un
+rafraîchissement sur six sans nouvelle image. Cadencé : 88 ms côté Vita et 55 nouvelles images par
+seconde dans la 1.6, pour les liaisons où les images arrivent irrégulièrement (à distance).
+
+`Appels au décodeur espacés` (rubrique Avancé, depuis la 1.7.0-bêta.2) : au moins 10 ms entre deux
+images données au décodeur, sauf si 3 images ou plus attendent. Mesuré en T9 (1.7.0-bêta.1) : le
+décodeur garde une image de moins (2,1 au lieu de 3,2), soit 17 à 20 ms de moins côté Vita, sans perte de
+fluidité. Les profils Fluide et Latence minimale l'activent, Cadencé le laisse sur Non (pas mesuré avec
+cet affichage) : à activer soi-même dans Avancé si on veut l'essayer en Cadencé. Un fichier de réglages
+d'une version plus ancienne prend la valeur du profil. Depuis la 1.7.0-bêta.1, la ligne d'aide en
 bas des Réglages donne ces chiffres pour la valeur choisie, avec **Recommandé** à droite quand c'est la
 valeur retenue par les essais, et passe en orange pour une valeur qui a fait moins bien (résolution
 au-dessus de 960 x 544, 10 Mbit/s en 960 x 544, vitesse maximale, images tout de suite). La résolution
@@ -296,7 +303,7 @@ Vita sont dans [celui de la 1.0.0](checkpoints/2026-11-17.md). L'essentiel :
 
 Même jeu, même endroit, 3 à 5 minutes par session, statistiques affichées (Général → Statistiques
 pendant le stream) :
-1. Profil **Maison** (affichage Fluide ; « Fluide » avant la 1.7).
+1. Profil **Fluide** (« Maison » dans la 1.7.0-bêta.1).
 2. Profil **Cadencé**.
 3. Profil **Latence minimale**.
 4. Puis, en partant de Fluide, une option changée à la fois : `Attendre les paquets en retard` à Non puis
@@ -323,7 +330,38 @@ profil à l'autre : les moyennes cachent les saccades.
 
 ## Essais (bêta)
 
-**Depuis la 1.7.0-bêta.1** (détail en anglais : [design/tests-1.7.md](design/tests-1.7.md)) : la file de
+**Depuis la 1.7.0-bêta.2** (détail en anglais : [design/tests-1.7.md](design/tests-1.7.md)) : ce que les
+essais de la bêta.1 ont tranché.
+- *Appels au décodeur espacés* (T9) : le décodeur garde une image de moins, 17 à 20 ms de moins côté
+  Vita en Fluide comme en Latence minimale, aussi fluide, même batterie ; vérifié encore sur 70 min de jeu
+  le 12/12 et par une contre-épreuve. Passe dans la rubrique **Avancé**, activé par les profils Fluide et
+  Latence minimale (voir *Performance*).
+- *Images sans horodatage* (T8) : aucun effet, retiré.
+- *Stream en 848 x 480* (T10) : aucun gain (images gardées 2,0 contre 2,1 à 2,2), image moins nette,
+  retiré.
+- *Rattrapage renforcé* (T5) reste à essayer.
+
+Nouvel essai, sur Non par défaut :
+
+| Option | Ce qu'elle change | Où regarder |
+|---|---|---|
+| Décodeur en deux temps (T12) | le décodeur est préparé par les fonctions internes de Sony (comme OpenNOW Vita, VitaIPTV et FFmpeg pour Vita), puis chaque image est donnée au décodeur par un appel et récupérée par un autre, redemandé toutes les 1 ms jusqu'à l'arrivée de l'image suivante : une image prête entre deux arrivées sort aussitôt au lieu d'attendre la suivante. Si la Vita refuse une étape, le décodeur habituel est utilisé et le journal dit laquelle. Pendant les 10 premières secondes, une sonde regarde aussi l'« image de travail » du décodeur, une case que tout le monde laisse vide (journal seulement). | lignes `two-step decoder` et `work picture probe` du journal ; `hold_avg_x100`, `pull_try`/`pull_got` (les relectures), délai côté Vita |
+
+À essayer en A-B-A (Non, Oui, Non), 10 minutes par tour, en Fluide dans FF9, en **relançant VitaMoon
+avant chaque tour** : les fonctions internes changent un réglage du décodeur pour toute la session de
+l'appli. Le rattrapage du décodeur habituel n'est pas utilisé pendant cet essai (les relectures le
+remplacent).
+
+Autres changements de la 1.7.0-bêta.2, sans option :
+- le profil **Fluide** reprend son nom (« Maison » ne désigne plus que la connexion) ;
+- l'accueil ne saccade plus en chargeant les jaquettes (lues d'un coup au lieu de 256 lectures chacune ;
+  le journal dit combien de temps : `covers: N loaded in T ms`) ; la ligne `menu: home` n'inclut plus la
+  durée d'un stream lancé depuis l'accueil ;
+- l'adresse Internet de la box est masquée dans le journal (`203.0.x.x`, un nom n'en garde que la fin),
+  pour pouvoir partager un journal sans elle ;
+- toutes les descriptions des Réglages sont réécrites.
+
+**Dans la 1.7.0-bêta.1** (détail en anglais : [design/tests-1.7.md](design/tests-1.7.md)) : la file de
 60 images est toujours active (elle a absorbé les répliques des coupures en T6) ; *Sauter les images en
 retard* est retiré (la file de 60 suffit : après une coupure, le délai revient à la normale dans la
 seconde) ; *Afficher les images tout de suite* passe dans la rubrique Avancé (environ 9 ms gagnées, mais

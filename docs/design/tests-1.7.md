@@ -9,7 +9,7 @@ logs and the frame traces of those sessions, gathered in the test workbook.
 
 | Setting | Decision in 1.7 | Measured |
 |---|---|---|
-| Profile and display | *At home* (Smooth display, every option on) stays the default; *Lowest latency* stays offered | Smooth costs one frame: 88 ms on the Vita side against 70, 166 ms on the test page against 149, 183 ms in game against 166. It removes the stutter: 57 new frames seen a second against 46 to 51 in Low latency, where 16 to 22 % of the refreshes repeat a frame. Louis rated Smooth 4/5 and Low latency 3.5/5, and did not feel the 10 ms between them that day |
+| Profile and display | *At home* (Smooth display, every option on) stays the default; *Lowest latency* stays offered (renamed back to *Smooth* in beta.2) | Smooth costs one frame: 88 ms on the Vita side against 70, 166 ms on the test page against 149, 183 ms in game against 166. It removes the stutter: 57 new frames seen a second against 46 to 51 in Low latency, where 16 to 22 % of the refreshes repeat a frame. Louis rated Smooth 4/5 and Low latency 3.5/5, and did not feel the 10 ms between them that day |
 | Paced display | kept, for uneven arrivals (away) | at home, 88 ms on the Vita side (Smooth 86), 55.3 new frames a second, its margin between 0 and 33 ms |
 | Resolution | 960 x 544 by default | against 1280 x 720: one frame less (150 ms against 166 on the test page, 82 against 102 ms on the Vita side), a third of the lost frames (3.4 a minute against 10.5) and half the sound gaps |
 | Bitrate | Auto (8 Mbps at 960 x 544) | 10 Mbps: nothing visible, almost three times more sound gaps |
@@ -115,3 +115,81 @@ the decoder's error in the log.
   top instead, *No warning* nothing).
 - **Quick menu > Display** switches between Smooth and Low latency during the stream, marked in the
   statistics (`stream_stats_mark`) and in the log (`display switched from the quick menu`).
+
+## What the tests of 1.7.0-beta.1 decided (11 and 12 December 2026)
+
+FF9 at 60 frames a second, 960 x 544, at home, A-B-A rounds of 5 to 15 minutes. The Vita side is the
+median of `r2p` (first packet to the refresh that shows the frame); held pictures are `hold_avg_x100`.
+
+| Test | Result | Decision in beta.2 |
+|---|---|---|
+| T8, frames without timestamps | pictures held 3.17 / 3.23 / 3.42 (off / on / off), Vita side 89 / 90 / 97 ms: no effect | removed |
+| T9, spaced decoder calls, Smooth | held 3.03 → 2.09 and 3.37 → 2.20; Vita side 83 → 65.5 and 93.5 → 75 ms; as smooth (56 to 58 new frames a second); same battery (0.26 % a minute) | on by default, moved to *Advanced* |
+| T9, Lowest latency | held 3.20 → 2.17 and 3.41 → 2.14; Vita side 72 → 56.5 and 75.5 → 55.5 ms | same |
+| T9, check | off again on 12 December: 3.23 held, 89 ms (72 ms the round before, on); 70 minutes of play in Lowest latency that evening: 56 ms all along, 2.1 held | |
+| T10, 848 x 480 | held 2.14 / 2.01 / 2.18, Vita side 73.5 / 71 / 72 ms, decoding 3.05 / 2.55 / 3.05 ms; a softer picture | removed, with the stretching code |
+
+With the spacing, calls less than 8 ms after the previous one fell from about 10 % of the calls to 0.1
+to 0.9 %. The test page in Smooth gave 149 ms (1.6: 149 to 166 ms), its part from the first packet to the
+decoder's output 35 ms, the lowest seen in Smooth.
+
+**Spaced decoder calls as a setting.** `config.decode_spacing` (key `decode_spacing`, *Advanced*). The
+profiles set it: on for Smooth and Lowest latency, off for Paced, which was not measured with it; it is
+not part of what makes a profile (`current_profile()`), so it can be turned on in Paced without the
+profile becoming *Custom*. A settings file without the key (1.7.0-beta.1 or older, whose
+`test_decode_spacing` is no longer read) takes the default of its display (`config_file_parse()`).
+
+## The option of 1.7.0-beta.2: Two-step decoder (T12)
+
+The decoder still holds about 2 pictures (33 ms, half of the Vita side in Smooth). With the public call
+(`sceAvcdecDecode`) a frame goes in and at most one picture comes out in the same call: a picture
+finished between two arrivals waits for the next frame. Three projects set the decoder up through the
+firmware's internal calls instead: OpenNOW-vita (GeForce NOW client, `src/streaming/video/decoder.rs`),
+VitaIPTV (`src/tsplayer.c`, tested on a Vita above 720p) and FFmpeg-vita (`vitadec_video.c`, above
+1280 x 720 only). VitaIPTV's notes: `sceVideodecSetConfigInternal(2)` and decode mode 0x80 make the
+decoder "hand pictures out as they are ready", though "pictures come out one or two units later than
+they went in". VitaRPS5 tried mode 0x80 alone (issue #413): no effect.
+
+*Tests (beta) > Two-step decoder* (`config.test_two_step`, `two_step_open()` and the functions after it
+in `src/video/vita.c`):
+
+- **Set-up**: `sceVideodecSetConfigInternal(2)`, `sceAvcdecSetDecodeMode(0x80)`,
+  `sceVideodecQueryMemSizeInternal()`; the codec memory in video memory (1 MiB aligned), opened for the
+  codec engine (`sceCodecEngineOpenUnmapMemBlock`, an address 256 KiB aligned); the library with
+  `sceVideodecInitLibraryWithUnmapMemInternal()`, its control structure in VitaIPTV's layout and, if
+  refused, in OpenNOW-vita's (the two projects describe it differently); then
+  `sceAvcdecQueryDecoderMemSizeInternal()` and `sceAvcdecCreateDecoderInternal()`, the frame memory as
+  for the usual decoder. Any refusal undoes everything and the usual decoder is set up; the log names
+  the step and its code. The low-delay mode is not set (VitaMoon measured it without effect in 1.6).
+- **Decoding**: `sceAvcdecDecodeAuInternal()` feeds the frame, then
+  `sceAvcdecDecodeGetPictureWithWorkPictureInternal()` takes a ready picture, if any, into the frame's
+  texture; the read is asked again every 1 ms while the decoder holds pictures, until the next frame
+  waits or 14 ms after the feed. A picture read later replaces the one already in the texture, as the
+  catch-up does; the catch-up of the usual decoder is not used. "No room" (0x8062000A) takes a
+  picture out and gives the frame again; "invalid" (0x8062000D) is counted, not an error (VitaIPTV saw it
+  on frames that decoded fine).
+- **Work picture probe**: every project passes an empty array for the second argument of the read. For
+  the first 600 reads (about 10 s) VitaMoon gives it one picture, in a spare texture never shown, and
+  logs the first 8 that come back and a summary: which frame it was against the newest frame fed.
+- **Log**: `two-step decoder:` lines at the set-up and at the end of a stream (frames fed, pictures out
+  at once, by a later read and how long after the feed, reads, frames without a picture), `work
+  picture probe:` lines. The CSV's `pull_try` and `pull_got` count the later reads; the trace's `how`
+  is 3 for a picture from a later read.
+- The internal calls change a setting of the decoder for the rest of the app's run: VitaMoon is
+  restarted before each round of the A-B-A.
+
+The prototypes are VitaIPTV's; `libSceVideodec_stub` (SceVideodecUser) has the decoder's calls and
+`libSceCodecEngine_stub` the codec engine's, as VitaIPTV links them.
+
+## Other changes of 1.7.0-beta.2
+
+- **Profiles**: *At home* is *Smooth* again; *At home* only names the connection.
+- **Home screen covers**: each cover was read from the memory card one row at a time (256 reads), about
+  0.1 s each, eight frames of 98 to 130 ms whenever the home came back after a stream. Now one read
+  (`boxart_load_texture_from()`); the log gives the time (`covers: N loaded in T ms`). The `menu: home`
+  line no longer counts a stream started from the home as one of its frames (`gui_perf_page(NULL)` in
+  `start_stream()`).
+- **Address in the logs**: the box's Internet address is cut (`route_address_for_log()`: a public IPv4
+  keeps its first two numbers, a name its last two labels), in the STUN line, the Away connection and
+  host lines and the detailed log of the saved PCs.
+- **Settings help**: every description rewritten; Spaced decoder calls has its own, by display.
