@@ -232,9 +232,8 @@ In function ‘snprintf’,
   ok    round trip: rear_touch
   ok    round trip: test_immediate_flip
   ok    round trip: test_catchup_retry
-  ok    round trip: test_void_pts
-  ok    round trip: test_decode_spacing
-  ok    round trip: test_848
+  ok    round trip: decode_spacing
+  ok    round trip: test_two_step
   ok    round trip: net_indicator
   ok    round trip: library_stats
   ok    round trip: twinkle_stars
@@ -313,7 +312,8 @@ In function ‘snprintf’,
   ok    sanitize: mouse acceleration
   ok    sanitize: tap time out of 100..250 back to 250
   ok    sanitize: unknown sky speed back to a still sky
-  ok    settings of removed tests (1.6 betas) are ignored
+  ok    settings of removed tests (1.6 betas, 1.7.0-beta.1) are ignored
+  ok    a file without decode_spacing (beta.1's test_decode_spacing = false ignored): on, the default
   ok    sanitize: unknown connection warning back to the pill
   ok    sanitize: NaN motion scale
   ok    sanitize: huge motion scale
@@ -326,6 +326,10 @@ In function ‘snprintf’,
   ok    sanitize: a tap time of 100 ms is kept
   ok    sanitize: the fastest sky is kept
   ok    sanitize: a saved Direct display becomes Low latency
+  ok    no decode_spacing in the file, Paced display: off
+  ok    no decode_spacing in the file, Low latency display: on
+  ok    decode_spacing in the file: kept, even for Paced
+  ok    decode_spacing = false in the file: kept
   ok    sanitize leaves valid settings alone
     auto bitrate: 960x544@60 8000, 1280x720@60 10000, 1280x720@30 6250 kbps
   ok    auto bitrate grows with the resolution
@@ -345,8 +349,9 @@ In function ‘snprintf’,
   ok    maximum CPU and GPU speed off by default (1.6.0-beta.4: no noticeable gain)
   ok    default profile: Smooth with decoder catch-up and low-latency sound
   ok    every test (beta) off by default, and Show frames at once
+  ok    spaced decoder calls on by default (1.7.0-beta.2, T9 of beta.1)
   ok    connection warning: the pill by default
-[config] 116 checks, 0 failed
+[config] 121 checks, 0 failed
 
 [sps rewrite]
   ok    test SPS built
@@ -711,7 +716,17 @@ In function ‘snprintf’,
   ok    1.5's both-public PC at home: its address changed
   ok    after Yes: home address 192.168.1.24, the Internet address kept
   ok    then Home and Away both reach it
-[route] 49 checks, 0 failed
+  ok    log: a public IPv4 keeps its first two numbers
+  ok    log: a home address is kept whole
+  ok    log: 10/8 kept
+  ok    log: a name keeps its last two labels
+  ok    log: a longer name too
+  ok    log: a single label is hidden
+  ok    log: two labels are hidden
+  ok    log: empty stays empty
+  ok    log: no address, empty
+  ok    log: cut to the room given
+[route] 59 checks, 0 failed
 
 [archive_betas] all passed
 all tests passed
