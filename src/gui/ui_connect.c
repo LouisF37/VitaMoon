@@ -142,7 +142,7 @@ typedef struct {
   int display_mode;
   bool low_latency_audio, decoder_catchup, decode_yuv, thread_pinning;
   int reorder_wait_ms;
-  bool test_immediate_flip, decode_spacing, test_catchup_retry, test_two_step;
+  bool test_immediate_flip, decode_spacing, two_step_decoder;
 } stream_start_settings;
 
 static stream_start_settings started_with;
@@ -167,8 +167,7 @@ static void read_start_settings(stream_start_settings *out, int width, int heigh
   out->reorder_wait_ms = config.video_reorder_wait_ms;
   out->test_immediate_flip = config.test_immediate_flip;
   out->decode_spacing = config.decode_spacing;
-  out->test_catchup_retry = config.test_catchup_retry;
-  out->test_two_step = config.test_two_step;
+  out->two_step_decoder = config.two_step_decoder;
 }
 
 static bool start_settings_changed(void) {

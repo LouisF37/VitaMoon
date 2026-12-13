@@ -42,7 +42,7 @@ static volatile bool config_changed = false;
 #define QM_Y      64
 #define QM_W      480
 #define QM_HEAD   76
-#define QM_ROW_H  36
+#define QM_ROW_H  33   /* 10 rows since 1.7.0-beta.4: 36 left the menu below the screen */
 #define QM_FOOT   54
 #define QM_H      (QM_HEAD + 10 + QM_COUNT * QM_ROW_H + QM_FOOT)
 #define QM_NAME_W (QM_W - 48)
@@ -70,6 +70,7 @@ void quickmenu_set_context(const char *host, const char *game) {
   snprintf(display_sample, sizeof(display_sample), "%s %s %s %s", tr("Display"), tr("Smooth"), tr("Low latency"),
            tr("Paced"));
   theme_prepare_text(TS_BODY, display_sample);
+  theme_prepare_text(TS_BODY, tr("Adaptive Smooth (test)"));
   // The connection warning, drawn over the game (video/vita.c).
   netwarn_prepare_text();
   theme_prepare_text(TS_BODY, tr("Stop the delay test"));
@@ -149,6 +150,16 @@ bool quickmenu_handle_input(uint32_t buttons) {
         stream_stats_mark(LiGetMicroseconds());
         break;
       }
+      case QM_ACT_TOGGLE_ADAPTIVE:
+        // Tests (beta) > Adaptive Smooth, at once; marked in the statistics
+        // (the CSV's adapt_on shows its effect), kept for the next streams.
+        config.test_adaptive_smooth = !config.test_adaptive_smooth;
+        config_changed = true;
+        vitavideo_set_adaptive_smooth(config.test_adaptive_smooth);
+        stream_stats_mark(LiGetMicroseconds());
+        LOGI("menu", "quick menu: adaptive smooth %s%s", config.test_adaptive_smooth ? "on" : "off",
+             config.display_mode == DISPLAY_MODE_SMOOTH ? "" : " (used by the Smooth display only)");
+        break;
       case QM_ACT_KEYBOARD:
         LOGI("menu", "quick menu: keyboard");
         keyboardsystem_open_keyboard();
@@ -230,6 +241,12 @@ void quickmenu_draw(void) {
       case QM_RESUME: label = tr("Back to the game"); break;
       case QM_STATS: label = tr("Statistics while streaming"); break;
       case QM_DISPLAY: label = tr("Display"); break;
+      case QM_ADAPTIVE:
+        label = tr("Adaptive Smooth (test)");
+        // only the Smooth display uses it: greyed with the others
+        if (config.display_mode != DISPLAY_MODE_SMOOTH)
+          color = TH_TEXT3;
+        break;
       case QM_KEYBOARD: label = tr("Keyboard"); shortcut = tr("START + Left"); break;
       case QM_LATENCY:
         label = latency_test_running() ? tr("Stop the delay test") : tr("Measure the delay (test page)");
@@ -253,8 +270,9 @@ void quickmenu_draw(void) {
     }
     int right = x + w - 28;
     int label_max = w - 56;
-    if (i == QM_STATS) {
-      theme_toggle(right - 44, cy, config.show_fps ? 1.0f : 0.0f);
+    if (i == QM_STATS || i == QM_ADAPTIVE) {
+      bool on = i == QM_STATS ? config.show_fps : config.test_adaptive_smooth;
+      theme_toggle(right - 44, cy, on ? 1.0f : 0.0f);
       label_max -= 60;
     } else if (i == QM_DISPLAY) {
       // the display of this stream; confirm switches to the other one

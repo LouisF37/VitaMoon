@@ -58,9 +58,9 @@ static CONFIGURATION sample(void) {
   c.tap_time_ms = 150;
   c.rear_touch = false;       /* not the default: the file must carry it */
   c.test_immediate_flip = true;
-  c.test_catchup_retry = true;
   c.decode_spacing = false;   /* not the default: the file must carry it */
-  c.test_two_step = true;
+  c.two_step_decoder = false; /* not the default: the file must carry it */
+  c.test_adaptive_smooth = true;
   c.net_indicator = NET_INDICATOR_LINE;
   c.enable_ref_frame_invalidation = true;
   c.stream.streamingRemotely = 1;
@@ -113,8 +113,8 @@ int main(void) {
   config_file_parse((char *)k_file, &b);
 
 #define SAME(field) CHECK(a.field == b.field, "round trip: " #field)
-  SAME(rear_touch); SAME(test_immediate_flip); SAME(test_catchup_retry);
-  SAME(decode_spacing); SAME(test_two_step); SAME(net_indicator);
+  SAME(rear_touch); SAME(test_immediate_flip); SAME(test_adaptive_smooth);
+  SAME(decode_spacing); SAME(two_step_decoder); SAME(net_indicator);
   SAME(library_stats); SAME(twinkle_stars); SAME(sky_speed); SAME(sky_anticlockwise); SAME(tap_time_ms);
   SAME(stream.width); SAME(stream.height); SAME(stream.fps); SAME(stream.bitrate);
   SAME(auto_bitrate); SAME(away); SAME(away_bitrate); SAME(away_auto_bitrate);
@@ -184,7 +184,8 @@ int main(void) {
              "keyboard_layout = 12\ntap_time_ms = 30\nsky_speed = 9\n"
              "test_decoder_delay = 5\ntest_decoder_refs = 3\ntest_audio_5ms = 1\n"
              "test_skip_late = 1\ntest_queue_60 = 1\nnet_indicator = 7\n"
-             "test_void_pts = true\ntest_848 = true\ntest_decode_spacing = false\n");
+             "test_void_pts = true\ntest_848 = true\ntest_decode_spacing = false\n"
+             "test_catchup_retry = true\ntest_two_step = false\n");
   config_file_parse((char *)k_file, &c);
   config_sanitize(&c);
   CHECK(c.stream.width == 960 && c.stream.height == 544, "sanitize: resolution back to 960x544");
@@ -195,8 +196,9 @@ int main(void) {
   CHECK(c.mouse_acceleration == 150, "sanitize: mouse acceleration");
   CHECK(c.tap_time_ms == TAP_TIME_DEFAULT, "sanitize: tap time out of 100..250 back to 250");
   CHECK(c.sky_speed == SKY_STILL, "sanitize: unknown sky speed back to a still sky");
-  CHECK(!c.test_catchup_retry && !c.test_two_step, "settings of removed tests (1.6 betas, 1.7.0-beta.1) are ignored");
+  CHECK(!c.test_adaptive_smooth, "settings of removed tests (1.6 betas, 1.7.0-beta.1 to 3) are ignored");
   CHECK(c.decode_spacing, "a file without decode_spacing (beta.1's test_decode_spacing = false ignored): on, the default");
+  CHECK(c.two_step_decoder, "a file without two_step_decoder (beta.3's test_two_step = false ignored): on, the default");
   CHECK(c.net_indicator == NET_INDICATOR_PILL, "sanitize: unknown connection warning back to the pill");
   CHECK(c.motion_controls_scalar_x > 1.19f && c.motion_controls_scalar_x < 1.21f, "sanitize: NaN motion scale");
   CHECK(c.motion_controls_scalar_y > 0.79f && c.motion_controls_scalar_y < 0.81f, "sanitize: huge motion scale");
@@ -237,6 +239,23 @@ int main(void) {
   write_text("display_mode = 2\ndecode_spacing = false\n");
   config_file_parse((char *)k_file, &c);
   CHECK(!c.decode_spacing, "decode_spacing = false in the file: kept");
+  /* Two-step decoder (1.7.0-beta.4): the same rule as Spaced decoder calls. */
+  memset(&c, 0, sizeof(c));
+  write_text("display_mode = 3\ntest_two_step = true\n");
+  config_file_parse((char *)k_file, &c);
+  CHECK(!c.two_step_decoder, "no two_step_decoder in the file, Paced display: off");
+  memset(&c, 0, sizeof(c));
+  write_text("display_mode = 1\n");
+  config_file_parse((char *)k_file, &c);
+  CHECK(c.two_step_decoder, "no two_step_decoder in the file, Low latency display: on");
+  memset(&c, 0, sizeof(c));
+  write_text("display_mode = 3\ntwo_step_decoder = true\n");
+  config_file_parse((char *)k_file, &c);
+  CHECK(c.two_step_decoder, "two_step_decoder in the file: kept, even for Paced");
+  memset(&c, 0, sizeof(c));
+  write_text("display_mode = 2\ntwo_step_decoder = false\ntest_adaptive_smooth = true\n");
+  config_file_parse((char *)k_file, &c);
+  CHECK(!c.two_step_decoder && c.test_adaptive_smooth, "two_step_decoder = false and the adaptive test: kept");
   CONFIGURATION good = sample();
   CONFIGURATION copy = good;
   config_sanitize(&copy);
@@ -287,9 +306,10 @@ int main(void) {
   CHECK(!d.boost_clocks, "maximum CPU and GPU speed off by default (1.6.0-beta.4: no noticeable gain)");
   CHECK(d.display_mode == DISPLAY_MODE_SMOOTH && d.decoder_catchup && d.low_latency_audio,
         "default profile: Smooth with decoder catch-up and low-latency sound");
-  CHECK(!d.test_immediate_flip && !d.test_catchup_retry && !d.test_two_step,
+  CHECK(!d.test_immediate_flip && !d.test_adaptive_smooth,
         "every test (beta) off by default, and Show frames at once");
   CHECK(d.decode_spacing, "spaced decoder calls on by default (1.7.0-beta.2, T9 of beta.1)");
+  CHECK(d.two_step_decoder, "two-step decoder on by default (1.7.0-beta.4, T12 of beta.2 and beta.3)");
   CHECK(d.net_indicator == NET_INDICATOR_PILL, "connection warning: the pill by default");
 
   remove(k_file);

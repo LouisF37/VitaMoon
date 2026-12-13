@@ -51,9 +51,11 @@ char *config_path;
 
 bool inputAdded = false;
 static bool mapped = true;
-/* The settings file had the key decode_spacing (Advanced > Spaced decoder
- * calls): without it, config_parse() chooses the default by the display. */
+/* The settings file had the keys decode_spacing (Advanced > Spaced decoder
+ * calls) and two_step_decoder (Advanced > Two-step decoder): without them,
+ * config_file_parse() chooses their default by the display. */
 static bool decode_spacing_read = false;
+static bool two_step_read = false;
 const char* audio_device = NULL;
 
 static int ini_handle(void *out, const char *section, const char *name,
@@ -219,29 +221,37 @@ static int ini_handle(void *out, const char *section, const char *name,
       config->net_indicator = INT(value);
     } else if (strcmp(name, "test_immediate_flip") == 0) {
       config->test_immediate_flip = BOOL(value);
-    } else if (strcmp(name, "test_catchup_retry") == 0) {
-      config->test_catchup_retry = BOOL(value);
     } else if (strcmp(name, "decode_spacing") == 0) {
       config->decode_spacing = BOOL(value);
       decode_spacing_read = true;
-    } else if (strcmp(name, "test_two_step") == 0) {
-      config->test_two_step = BOOL(value);
+    } else if (strcmp(name, "two_step_decoder") == 0) {
+      config->two_step_decoder = BOOL(value);
+      two_step_read = true;
+    } else if (strcmp(name, "test_adaptive_smooth") == 0) {
+      config->test_adaptive_smooth = BOOL(value);
     }
     // No longer read: test_skip_late and test_queue_60 (1.6 betas; the first
     // was dropped, the second is always on in 1.7), test_void_pts and test_848
     // (1.7.0-beta.1, dropped), test_decode_spacing (the beta.1 test, now the
-    // Advanced setting decode_spacing, whose default it must not override).
+    // Advanced setting decode_spacing, whose default it must not override),
+    // test_catchup_retry (beta.2 and beta.3, T5, dropped in beta.4) and
+    // test_two_step (the T12 test, now two_step_decoder, whose default it must
+    // not override either).
   }
   return 0;
 }
 
 bool config_file_parse(char* filename, PCONFIGURATION config) {
   decode_spacing_read = false;
+  two_step_read = false;
   bool ret = ini_parse(filename, ini_handle, config);
   // A file of 1.7.0-beta.1 or older: Spaced decoder calls take the default of
   // the display in use (on, but off for Paced, where it was not measured).
   if (!decode_spacing_read)
     config->decode_spacing = config->display_mode != DISPLAY_MODE_PACED;
+  // A file of 1.7.0-beta.3 or older: the Two-step decoder likewise.
+  if (!two_step_read)
+    config->two_step_decoder = config->display_mode != DISPLAY_MODE_PACED;
   return ret;
 }
 
@@ -377,9 +387,9 @@ void config_save(const char* filename, PCONFIGURATION config) {
   write_config_bool(fd, "rear_touch", config->rear_touch);
   write_config_int(fd, "net_indicator", config->net_indicator);
   write_config_bool(fd, "test_immediate_flip", config->test_immediate_flip);
-  write_config_bool(fd, "test_catchup_retry", config->test_catchup_retry);
   write_config_bool(fd, "decode_spacing", config->decode_spacing);
-  write_config_bool(fd, "test_two_step", config->test_two_step);
+  write_config_bool(fd, "two_step_decoder", config->two_step_decoder);
+  write_config_bool(fd, "test_adaptive_smooth", config->test_adaptive_smooth);
   write_config_int(fd, "controller_type", config->controller_type); // top level
   
 
@@ -540,12 +550,14 @@ void config_set_defaults(PCONFIGURATION config) {
   config->rear_touch = true;
   config->net_indicator = NET_INDICATOR_PILL;
   config->test_immediate_flip = false;
-  config->test_catchup_retry = false;
   // 1.7.0-beta.1, T9: one picture less inside the decoder, 17 to 20 ms less
   // on the Vita side, as smooth. The Paced display was not measured with it:
   // config_file_parse() leaves it off there when the file has no key yet.
   config->decode_spacing = true;
-  config->test_two_step = false;
+  // 1.7.0-beta.3, T12: 41 ms on the Vita side instead of 68 in Smooth, 28
+  // instead of 56 in Lowest latency, as smooth. Same rule for Paced.
+  config->two_step_decoder = true;
+  config->test_adaptive_smooth = false;
 
   config->double_tap_sprint_step_time = 200;
 

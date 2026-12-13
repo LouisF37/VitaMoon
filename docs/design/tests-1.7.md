@@ -256,3 +256,57 @@ Final Fantasy IX at 60 frames a second, 960 x 544, Smooth, spaced decoder calls 
 - **Not done**: a Smooth display without its reserve. The simulation above says it would be Low
   latency under another name (about 5 ms less, 4.4 fewer frames a second); the two-step decoder's lost
   pictures also fed that reserve, so the Smooth display is measured again once they are gone.
+
+## What the tests of 1.7.0-beta.3 showed (13 December 2026)
+
+Final Fantasy IX at 60 frames a second, 960 x 544, at home; rows 113 to 117 of the test workbook.
+
+- **Smooth, two-step decoder off / on / off** (09:39, 09:49, 10:06): Vita side 68 / 41 / 68 ms (p50),
+  55.9 new frames a second with it against 56.8 without; 264 pictures lost of 54 415 with it (0.5 %,
+  9.8 % in beta.2). The decoder never held more than 2 pictures (86 after a freeze in beta.2).
+- **Lowest latency with it** (10:13): 28 ms on the Vita side (p50; 56 in beta.2's tests without it), 51
+  new frames a second, 117 ms from a press to the picture in game (11 presses; 89 ms before the first
+  packet).
+- **Smoothness, on calm seconds only** (network steady, the game at 60): 58.3 / 58.0 / 55.5 new frames a
+  second; seconds with 3 refreshes or more without a new frame 12 / 24 / 24 %. The round with the decoder
+  sits between the two without: no measurable cost. But it drops a little more (0.9 decoded pictures a
+  second never shown, against 0.4 to 0.6), and the usual decoder's 2 frames also absorbed late frames:
+  with the same jitter (35 to 60 ms in a second), 85 % of such seconds had 3 repeats or more with it
+  against 70 and 89 % without. Louis found it "sometimes a little less smooth".
+- **Network**: the round with the decoder had more large gaps (7.5 % of the seconds with a frame 60 ms or
+  more late, against 1 to 3 %), the lags of its first minutes.
+
+## Changes of 1.7.0-beta.4
+
+- **Two-step decoder** (`two_step_decoder`, Advanced, on by default but off for Paced, like
+  `decode_spacing`; `test_two_step` is no longer read). The internal calls change a setting of the
+  decoder for the rest of the app's run: the help asks for a restart after turning it off, and a stream
+  that starts without it after it was used logs a warning.
+- **Firmware without the internal calls**: `libSceVideodec_stub_weak` and `libSceCodecEngine_stub_weak`
+  instead of the strong stubs. A weak import missing from the firmware keeps the stub vita-elf-create
+  writes, `mvn r0, #0; bx lr` (checked in the built program); `two_step_calls_missing()` reads the 12
+  stubs before any internal call and falls back to the usual decoder, naming the missing one. A refused
+  configuration (`sceVideodecSetConfigInternal`) or decode mode now means the usual decoder too, and an
+  address of `0xFFFFFFFF` from the codec engine is an error.
+- **Adaptive Smooth** (T13, *Tests (beta)*, off; `adaptive_logic.h`, tested by `test_adaptive.c`). The
+  Smooth display shows the oldest frame waiting and drops a lasting backlog: after 20 refreshes in a row
+  with 2 frames or more waiting (`SMOOTH_BACKLOG_LIMIT`), one goes. A late frame leaves exactly that
+  backlog behind it (the frames behind it arrive together), a reserve that absorbs the next late frame,
+  and it used to be dropped a third of a second later. With the test, for `ADAPT_CALM_MS` (10 s) after a
+  frame that came `ADAPT_LATE_US` (35 ms) or more later than the previous one, compared with the time
+  between their captures on the PC (`pts_ring`), only a second frame waiting counts towards the backlog.
+  Cost: one frame of delay while the reserve is there. A frame 40 ms late, which repeats two pictures,
+  repeats one with the reserve; two would need a second reserve frame (33 ms), not tried. The trigger is
+  the lateness of the frames only: refreshes without a new frame are not used, as the game's own skipped
+  frames make them too (13 to 22 % of the seconds of 13/12 had one).
+- **Quick menu > Adaptive Smooth (test)**: switched at once (`vitavideo_set_adaptive_smooth()`), marked
+  in the statistics, saved; greyed out unless the display is Smooth. Ten rows, 33 px each (36 put the
+  menu below the screen).
+- **CSV**: `adapt_on` (Smooth refreshes with the reserve kept) and `late_arr` (late frames, every display)
+  in place of `pull_retry` and `pull_retry_got`; the summary adds both. Log lines `adaptive smooth:`
+  when the reserve starts being kept and when it stops.
+- **Stronger catch-up** (T5) removed with its code.
+- **One summary per session**: the summary written at a pause is replaced by the next one (the next pause
+  or the end of the stream): the `.txt` is read back and written again up to where it began, as the
+  Vita's file calls have no truncate (`cut_file()`).
+- **Settings**: a test turned on shows "Recommended: Off" as its tag.
