@@ -168,9 +168,9 @@ in `src/video/vita.c`):
   catch-up does; the catch-up of the usual decoder is not used. "No room" (0x8062000A) takes a
   picture out and gives the frame again; "invalid" (0x8062000D) is counted, not an error (VitaIPTV saw it
   on frames that decoded fine).
-- **Work picture probe**: every project passes an empty array for the second argument of the read. For
-  the first 600 reads (about 10 s) VitaMoon gives it one picture, in a spare texture never shown, and
-  logs the first 8 that come back and a summary: which frame it was against the newest frame fed.
+- **Work picture probe** (removed in beta.3: nothing ever came out): every project passes an empty array
+  for the second argument of the read. For the first 600 reads (about 10 s) VitaMoon gave it one
+  picture, in a spare texture never shown, and logged the first 8 that came back and a summary.
 - **Log**: `two-step decoder:` lines at the set-up and at the end of a stream (frames fed, pictures out
   at once, by a later read and how long after the feed, reads, frames without a picture), `work
   picture probe:` lines. The CSV's `pull_try` and `pull_got` count the later reads; the trace's `how`
@@ -193,3 +193,66 @@ The prototypes are VitaIPTV's; `libSceVideodec_stub` (SceVideodecUser) has the d
   keeps its first two numbers, a name its last two labels), in the STUN line, the Away connection and
   host lines and the detailed log of the saved PCs.
 - **Settings help**: every description rewritten; Spaced decoder calls has its own, by display.
+
+## What the tests of 1.7.0-beta.2 showed (12 and 13 December 2026)
+
+Final Fantasy IX at 60 frames a second, 960 x 544, Smooth, spaced decoder calls on, at home; firmware
+3.65 with HENkaku (its version spoof reads 3.74). The rows are in the test workbook (106 to 112).
+
+- **T12, the set-up**: every step answered 0 on 3.65 (configuration, decode mode, 5632 KiB of codec
+  memory, the library in VitaIPTV's layout, the decoder); no decode error in about 54 minutes with it.
+  The work picture probe gave nothing in 600 reads, twice.
+- **T12, the delay**: Vita side (first packet to screen) 36.8 and 36.6 ms on average with it, against
+  75.7 and 70.8 ms without (A-B-C-D on 12/12, 8 to 19 minutes each): about 36 ms less. The decoder held
+  0.2 to 0.3 pictures instead of 2.1.
+- **T12, the cost**: 53.9 and 52.8 new frames seen a second instead of 58.3 and 58.5; 10 to 12 % of the
+  refreshes with no new frame instead of 2.4 to 2.8 %. The end-of-stream count said why: 2937 of 30081
+  frames still in the decoder when the next one arrived (9.8 %).
+- **The frame trace of 13/12** (two traces of 5 minutes, 35 501 frames): a picture leaves the decoder
+  10.7 ms after its feed (median; 9 in 10 between 8.8 and 11.7 ms, 99 % before 13 ms). In every case of
+  a lost picture the next frame was already waiting; it went in 9.7 ms after the previous feed (the
+  spacing), about 1 ms before that picture left, which then came out with the next feed and was
+  overwritten by the next picture in the same texture (10 % and 14 % of the frames of the two traces).
+  Waiting for it would delay the next picture by 1 to 2 ms on those frames only, 0.1 to 0.3 ms on
+  average. The reads came every 1.9 ms on average with a 1 ms wait asked.
+- **Where the 36 ms go** (trace medians): first packet to whole frame 1.7 ms, to the picture out of the
+  decoder 13.5 ms, then 22 ms to the screen, 12.8 of them before the Smooth display picks the picture:
+  28 % of the pictures wait one refresh more, behind another one. In the first two minutes, in menus at
+  34 frames a second, the Vita side was 28 ms. A simulation of the Smooth display on the trace
+  reproduces the wait (12.5 against 12.8 ms): always showing the newest frame would save about 5 ms
+  and show 48.5 new frames a second instead of 53, which is what Low latency gives.
+- **T12 with the Low latency display** (152 s switched from the quick menu, same session): 31.3 ms
+  (p50 29 ms) against 38.0 ms in Smooth at the same time, 47.3 new frames a second, 21 % of the
+  refreshes with no new frame.
+- **Wi-Fi freezes**: with T12 the decoder takes in every frame that arrives at once after a freeze (up
+  to 86 after one of 1.6 s), and the picture stays up to 0.6 s late for about 2 s; the usual decoder
+  shows the same kind of tail (0.5 s after a freeze of 0.26 s), the frames waiting in
+  moonlight-common-c's queue instead.
+- **Home screen**: after a stream the worst frame is now 37 to 45 ms (98 to 130 ms before), as at the
+  start of the app; a cover takes 24 to 33 ms to load, and the covers were read again at each return,
+  even from Settings.
+- **Switching the display from the quick menu** (end of U1): six switches, each applied in about 15 ms,
+  no stall.
+- Three rounds out of four were left by Pause and the app closed from the library: no end-of-session
+  summary.
+
+## Changes of 1.7.0-beta.3
+
+- **Two-step decoder, the reads** (`two_step_poll()`, `two_step_poll_stop()`): the reads go on while
+  the next frame waits, until this call has a picture or 13 ms after the feed (`TWO_STEP_POLL_MAX_US`,
+  was 14); they stop early only when 3 frames wait (`TWO_STEP_QUEUE_STOP`, as the spacing) and the
+  decoder holds fewer than 3. A picture read while no frame waits still replaces the one in the texture
+  (the catch-up). The wait between reads is 0.5 ms (`TWO_STEP_POLL_US`, was 1); the log gives the real
+  interval and how many reads went on while the next frame waited.
+- **Two-step decoder, after a freeze**: the decoder is never given a frame while it holds 3
+  (`TWO_STEP_MAX_AHEAD`): the reads wait for a picture first, and the frames that arrived together wait
+  in moonlight-common-c's queue, where a later version can drop them.
+- **Work picture probe** removed, with its texture.
+- **Session summary at a pause** (`stream_stats_on_pause()`, called by `connection_minimize()`): the
+  percentiles and the library's short summary are written when the stream is paused, then again at its
+  end; the summary at the pause is headed as such.
+- **Home screen covers** stay loaded while Settings or Help is open (`before_light_page()`), and the
+  home keeps them when it comes back to the same PC's folder; any other screen still frees them.
+- **Not done**: a Smooth display without its reserve. The simulation above says it would be Low
+  latency under another name (about 5 ms less, 4.4 fewer frames a second); the two-step decoder's lost
+  pictures also fed that reserve, so the Smooth display is measured again once they are gone.

@@ -262,16 +262,28 @@ static uint32_t gap_calls[2], gap_empty[2];
  * video memory handed to the codec engine. A frame then goes in with one call
  * (sceAvcdecDecodeAuInternal) and a ready picture comes out with another
  * (sceAvcdecDecodeGetPictureWithWorkPictureInternal). The second one is asked
- * again every TWO_STEP_POLL_US until the next frame arrives (or
- * TWO_STEP_POLL_MAX_US): a picture finished between two arrivals leaves at
- * once instead of with the next frame. The decoder catch-up (empty calls of
- * the usual decoder) is not used then. If a step of the set-up is refused, the
- * usual decoder is set up instead and the log says which step.
+ * again every TWO_STEP_POLL_US, up to TWO_STEP_POLL_MAX_US after the feed: a
+ * picture finished between two arrivals leaves at once instead of with the
+ * next frame. The decoder catch-up (empty calls of the usual decoder) is not
+ * used then. If a step of the set-up is refused, the usual decoder is set up
+ * instead and the log says which step.
  *
- * Each read can also ask for the decoder's "work picture", a slot every
- * project leaves empty: for the first TWO_STEP_PROBE_CALLS reads it is given a
- * spare texture, never shown, and the log tells whether something came out and
- * which frame it was (the probe of the work picture).
+ * 1.7.0-beta.3, from the frame trace of 13/12: a picture leaves 10.7 ms after
+ * its feed (median; 99 % before 13 ms), while beta.2 stopped reading as soon
+ * as the next frame waited, which it does 9.7 ms after the feed (the spacing):
+ * the picture then left with the next feed and was overwritten by the next
+ * picture, never shown (10 to 14 % of the frames). Now the reads go on while
+ * the next frame waits, until this call has a picture; they stop early only
+ * when TWO_STEP_QUEUE_STOP frames wait and the decoder holds fewer than
+ * TWO_STEP_MAX_AHEAD. That keeps the decoder at most TWO_STEP_MAX_AHEAD frames
+ * ahead after a Wi-Fi freeze, the rest waiting in moonlight-common-c's queue.
+ * The reads came every 1.9 ms with a 1 ms wait asked: the wait is now 0.5 ms,
+ * and the log gives the real interval.
+ *
+ * The decoder's "work picture" is left empty, as every other project does.
+ * Beta.2 gave it a spare texture for the first 600 reads of each stream (the
+ * probe of the work picture): nothing ever came out (12 and 13/12), so the
+ * probe was removed in beta.3.
  *
  * The vita-headers do not declare these calls; libSceVideodec_stub has them
  * (SceVideodecUser), and libSceCodecEngine_stub the codec engine's, which is
@@ -306,9 +318,10 @@ int sceCodecEngineFreeMemoryFromUnmapMemBlock(SceUID uid, SceUIntVAddr addr);
 
 #define TWO_STEP_CONFIG         2
 #define TWO_STEP_DECODE_MODE    0x80
-#define TWO_STEP_POLL_US        1000
-#define TWO_STEP_POLL_MAX_US    14000   /* a little less than a frame at 60 fps */
-#define TWO_STEP_PROBE_CALLS    600     /* about 10 s of reads */
+#define TWO_STEP_POLL_US        500
+#define TWO_STEP_POLL_MAX_US    13000   /* 99 % of the pictures are out by then (trace of 13/12) */
+#define TWO_STEP_QUEUE_STOP     3       /* frames waiting: stop waiting for the picture (as the spacing does) */
+#define TWO_STEP_MAX_AHEAD      3       /* ... unless the decoder already holds this many */
 #define TWO_STEP_ES_FULL        0x8062000Au   /* the decoder has no room for the frame yet */
 #define TWO_STEP_ES_INVALID     0x8062000Du   /* seen by VitaIPTV on frames that decoded fine */
 static bool two_step = false;            /* this stream's decoder came from the internal calls */
@@ -317,12 +330,8 @@ static SceUID two_step_cdram = -1;       /* the codec engine's working memory */
 static SceUID two_step_unmap = -1;
 static SceUIntVAddr two_step_vaddr = 0;
 static uint32_t ts_at_once, ts_polled, ts_polls, ts_none, ts_full, ts_invalid;
-static uint64_t ts_poll_us_total;
-static vita2d_texture *probe_tex = NULL; /* where the work picture may be written */
-static uint32_t probe_calls, probe_out, probe_lag[4], probe_unknown, probe_with_main;
-static bool probe_done = false;
-static int last_fed_frame = -1;
-static void probe_summary(void);
+static uint32_t ts_waited, ts_capped;    /* reads that went on while the next frame waited; with the decoder full */
+static uint64_t ts_poll_us_total, ts_read_us_total;
 
 /* The press-to-picture test. Receive thread only. */
 static uint16_t host_ring[PTS_RING];     /* the PC's time for each recent frame, 0.1 ms */
@@ -757,7 +766,11 @@ static void vita_cleanup() {
          "feed on average), %u later reads, %u frames without a picture; no room %u, called invalid %u",
          dec_fed, ts_at_once, ts_polled,
          ts_polled ? (unsigned)(ts_poll_us_total / ts_polled / 1000) : 0u, ts_polls, ts_none, ts_full, ts_invalid);
-    probe_summary();
+    LOGI("video", "two-step decoder: a read every %u.%u ms on average (%u us asked); %u reads went on while the next "
+         "frame waited, %u of them with %d frames already in the decoder",
+         ts_polls ? (unsigned)(ts_read_us_total / ts_polls / 1000) : 0u,
+         ts_polls ? (unsigned)(ts_read_us_total / ts_polls / 100 % 10) : 0u, (unsigned)TWO_STEP_POLL_US, ts_waited,
+         ts_capped, TWO_STEP_MAX_AHEAD);
   }
   stream_stats_session_end();
 
@@ -781,10 +794,6 @@ static void vita_cleanup() {
     }
     slot_count = 0;
     frame_texture = NULL;
-    if (probe_tex != NULL) {
-      vita2d_free_texture(probe_tex);
-      probe_tex = NULL;
-    }
 
     if (decoder_buffer != NULL) {
       free(decoder_buffer);
@@ -848,15 +857,6 @@ static int vita_setup(int videoFormat, int width, int height, int redrawRate, vo
       }
     }
     frame_texture = slots[0].tex;
-    // Tests (beta) > Two-step decoder: where the probe lets the decoder write
-    // its work picture (never shown).
-    if (config.test_two_step) {
-      probe_tex = vita2d_create_empty_texture_format(image_scaling.texture_width, image_scaling.texture_height,
-                                                     decode_yuv ? SCE_GXM_TEXTURE_FORMAT_YVU420P2_CSC0
-                                                                : SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR);
-      if (probe_tex == NULL)
-        LOGW("video", "work picture probe: no video memory for its texture, probe skipped");
-    }
 
     printf("Initalized Framebuffer");
 
@@ -916,12 +916,9 @@ static int vita_setup(int videoFormat, int width, int height, int redrawRate, vo
   memset(gap_empty, 0, sizeof(gap_empty));
   memset(fed_ring, 0, sizeof(fed_ring));
   order_checked = order_mismatch = 0;
-  last_fed_frame = -1;
   ts_at_once = ts_polled = ts_polls = ts_none = ts_full = ts_invalid = 0;
-  ts_poll_us_total = 0;
-  probe_calls = probe_out = probe_unknown = probe_with_main = 0;
-  memset(probe_lag, 0, sizeof(probe_lag));
-  probe_done = false;
+  ts_waited = ts_capped = 0;
+  ts_poll_us_total = ts_read_us_total = 0;
 
   // Every mode draws under this lock, so that vitavideo_stop() can wait for a
   // frame being drawn before the menus take the screen back (the original
@@ -1504,85 +1501,17 @@ static int handed_frame(const struct SceAvcdecPicture *picture, int fed_frame) {
 
 /* ---- Tests (beta) > Two-step decoder: the decode calls ---- */
 
-static void probe_summary(void) {
-  if (probe_done || probe_calls == 0)
-    return;
-  probe_done = true;
-  LOGI("video", "work picture probe: %u reads, %u with a work picture (%u of them with a picture as well); newest "
-       "frame fed minus the work picture's frame: 0: %u, 1: %u, 2: %u, 3 or more: %u, unknown: %u",
-       probe_calls, probe_out, probe_with_main, probe_lag[0], probe_lag[1], probe_lag[2], probe_lag[3],
-       probe_unknown);
-}
-
-/* What one read gave in the work picture: counted, the first few logged. */
-static void probe_note(int ret, const SceAvcdecArrayPicture *pictures, const SceAvcdecArrayPicture *work,
-                       const struct SceAvcdecPicture *wp) {
-  probe_calls++;
-  if (ret < 0) {
-    LOGW("video", "work picture probe: read error 0x%08x, probe stopped", (unsigned)ret);
-    probe_summary();
-    return;
-  }
-  if (work->numOfOutput > 0) {
-    probe_out++;
-    bool main_out = pictures->numOfOutput > 0;
-    if (main_out)
-      probe_with_main++;
-    int frame = wp->info.pts.upper == 0 ? (int)wp->info.pts.lower : -1;
-    uint32_t lag = frame >= 0 && last_fed_frame >= 0 ? (uint32_t)(last_fed_frame - frame) : 0xFFFFFFFFu;
-    if (lag < 3)
-      probe_lag[lag]++;
-    else if (lag < 64)
-      probe_lag[3]++;
-    else
-      probe_unknown++;
-    if (probe_out <= 8) {
-      const struct SceAvcdecPicture *mp = pictures->pPicture[0];
-      LOGI("video", "work picture probe: read %u gave a work picture: frame %d (pts %08x:%08x), newest fed %d, "
-           "picture %s %d, %u x %u",
-           probe_calls, frame, (unsigned)wp->info.pts.upper, (unsigned)wp->info.pts.lower, last_fed_frame,
-           main_out ? "out too, frame" : "not out, last", main_out ? (int)mp->info.pts.lower : -1,
-           (unsigned)wp->frame.frameWidth, (unsigned)wp->frame.frameHeight);
-    }
-  }
-  if (probe_calls >= TWO_STEP_PROBE_CALLS)
-    probe_summary();
-}
-
-/* One read: a ready picture into the texture of pictures->pPicture[0], and
- * while the probe runs, the work picture into probe_tex. */
+/* One read: a ready picture into the texture of pictures->pPicture[0]; no
+ * work picture (numOfElm 0, as every other project leaves it). */
 static int two_step_get(SceAvcdecArrayPicture *pictures) {
   struct SceAvcdecPicture wp;
   struct SceAvcdecPicture *wpp = &wp;
   SceAvcdecArrayPicture work;
   memset(&wp, 0, sizeof(wp));
   memset(&work, 0, sizeof(work));
-  work.pPicture = &wpp;   /* numOfElm 0, as every other project leaves it */
-  bool probing = probe_tex != NULL && !probe_done;
-  if (probing) {
-    wp.size = sizeof(wp);
-    wp.frame = pictures->pPicture[0]->frame;
-    wp.frame.pPicture[0] = vita2d_texture_get_datap(probe_tex);
-    if (decode_yuv)
-      wp.frame.pPicture[1] = (uint8_t *)wp.frame.pPicture[0]
-                             + image_scaling.texture_width * image_scaling.texture_height;
-    wp.info.pts.lower = 0xFFFFFFFF;
-    wp.info.pts.upper = 0xFFFFFFFF;
-    work.numOfElm = 1;
-  }
+  work.pPicture = &wpp;
   pictures->numOfOutput = 0;
-  int ret = sceAvcdecDecodeGetPictureWithWorkPictureInternal(decoder, pictures, &work, &two_step_state);
-  if (probing) {
-    probe_note(ret, pictures, &work, &wp);
-    if (ret < 0) {
-      // Once more without the probe: the error may be the probe's.
-      pictures->numOfOutput = 0;
-      memset(&work, 0, sizeof(work));
-      work.pPicture = &wpp;
-      ret = sceAvcdecDecodeGetPictureWithWorkPictureInternal(decoder, pictures, &work, &two_step_state);
-    }
-  }
-  return ret;
+  return sceAvcdecDecodeGetPictureWithWorkPictureInternal(decoder, pictures, &work, &two_step_state);
 }
 
 /* The frame in, then the picture that is ready, if any. "No room yet": a
@@ -1611,24 +1540,45 @@ static int two_step_decode(SceAvcdecAu *au, SceAvcdecArrayPicture *pictures) {
   return two_step_get(pictures);
 }
 
+/* Whether to stop reading the decoder for this call (see the comment at
+ * TWO_STEP_POLL_US): too long after the feed; or the next frame waits and this
+ * call already has a picture to show (another read would overwrite it); or
+ * frames pile up while the decoder still has room. */
+static bool two_step_poll_stop(uint64_t t_fed, bool had_picture) {
+  if (LiGetMicroseconds() - t_fed >= TWO_STEP_POLL_MAX_US)
+    return true;
+  int waiting = LiGetPendingVideoFrames();
+  if (waiting <= 0)
+    return false;
+  if (had_picture)
+    return true;
+  bool full = dec_fed - dec_handed >= TWO_STEP_MAX_AHEAD;
+  if (waiting >= TWO_STEP_QUEUE_STOP && !full)
+    return true;
+  ts_waited++;
+  if (full)
+    ts_capped++;
+  return false;
+}
+
 /* After the frame went in: the picture is asked for again every
- * TWO_STEP_POLL_US while the decoder holds some, until the next frame waits or
- * TWO_STEP_POLL_MAX_US after the feed. A picture that comes out replaces the
- * one already in the texture (as the catch-up does). Returns how many came out,
- * -1 on an error; *frame and *out_us describe the last one. */
+ * TWO_STEP_POLL_US while the decoder holds some, until two_step_poll_stop().
+ * A picture that comes out while no frame waits replaces the one already in
+ * the texture (as the catch-up does). Returns how many came out, -1 on an
+ * error; *frame and *out_us describe the last one. */
 static int two_step_poll(SceAvcdecArrayPicture *pictures, struct SceAvcdecPicture *picture, uint64_t t_fed,
                          int fed_frame, bool had_picture, int *frame, uint64_t *out_us) {
   int got = 0;
   while (dec_fed - dec_handed > 0) {
-    if (LiGetMicroseconds() - t_fed >= TWO_STEP_POLL_MAX_US || LiGetPendingVideoFrames() > 0)
+    if (two_step_poll_stop(t_fed, had_picture))
       break;
+    uint64_t t_read = LiGetMicroseconds();
     sceKernelDelayThread(TWO_STEP_POLL_US);
-    if (LiGetPendingVideoFrames() > 0)
-      break;
     picture->info.pts.lower = 0xFFFFFFFF;
     picture->info.pts.upper = 0xFFFFFFFF;
     int ret = two_step_get(pictures);
     ts_polls++;
+    ts_read_us_total += LiGetMicroseconds() - t_read;
     if (ret < 0) {
       LOGW("video", "two-step decoder: read error 0x%08x", (unsigned)ret);
       return -1;
@@ -1771,7 +1721,6 @@ static int vita_submit_decode_unit(PDECODE_UNIT decodeUnit) {
   bool gap_known = last_feed_us != 0;
   int gap_idx = gap_known && t_dec0 - last_feed_us < SPACING_CLOSE_US ? 0 : 1;
   last_feed_us = t_dec0;
-  last_fed_frame = decodeUnit->frameNumber;
   int ret = two_step ? two_step_decode(&au, &array_picture) : sceAvcdecDecode(decoder, &au, &array_picture);
   uint64_t t_dec1 = LiGetMicroseconds();
   uint32_t dec_us = (uint32_t)(t_dec1 - t_dec0);

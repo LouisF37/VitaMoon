@@ -175,6 +175,7 @@ int connection_minimize() {
   pause_output();
   connection_status = LI_MINIMIZED;
   LOGI("stream", "paused");
+  stream_stats_on_pause();
   return 0;
 }
 

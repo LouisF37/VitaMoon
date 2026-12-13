@@ -3,6 +3,25 @@
 All notable changes of this project. Versions follow [Semantic Versioning](https://semver.org);
 milestones are named after the phases of the moon ([docs/RELEASING.md](docs/RELEASING.md)).
 
+## 1.7.0-beta.3 "Premier Quartier" (2026-12-13)
+
+What the tests of the two-step decoder showed (12 and 13 December 2026, Final Fantasy IX at 60 frames a
+second, firmware 3.65, two frame traces of 5 minutes) and the fixes they called for. Details:
+[docs/design/tests-1.7.md](docs/design/tests-1.7.md).
+
+- **Two-step decoder** (*Tests (beta)*, off by default): about 36 ms less on the Vita side in Smooth (37
+  ms instead of 71 to 76), but one picture in ten was overwritten before being seen. The trace showed
+  why: the reads stopped as soon as the next frame waited, about 1 ms before the picture left the
+  decoder. Now they go on until this frame's picture is out (13 ms at most), unless 3 frames wait, and
+  they come every 0.5 ms instead of about 1.9; the log gives the real interval.
+- **Two-step decoder, after a Wi-Fi freeze**: the decoder is never more than 3 frames ahead; the frames
+  that arrived together wait in the frame queue instead.
+- **Removed**: the probe of the decoder's "work picture" (nothing came out, twice).
+- **Statistics**: the session summary is also written when the stream is paused, so closing VitaMoon
+  from the library while paused no longer loses it.
+- **Home screen**: the covers stay loaded while Settings or Help is open, instead of being read again
+  (a hitch of about 25 ms per cover) at each return.
+
 ## 1.7.0-beta.2 "Premier Quartier" (2026-12-12)
 
 What the tests of 1.7.0-beta.1 settled (11 and 12 December 2026, Final Fantasy IX at 60 frames a second,

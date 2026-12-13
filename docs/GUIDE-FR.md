@@ -330,6 +330,28 @@ profil à l'autre : les moyennes cachent les saccades.
 
 ## Essais (bêta)
 
+**Depuis la 1.7.0-bêta.3** (détail en anglais : [design/tests-1.7.md](design/tests-1.7.md)) : ce que les
+essais du *Décodeur en deux temps* (T12) ont montré les 12 et 13/12, sur une Vita en 3.65.
+- La Vita accepte les fonctions internes. Côté Vita, en Fluide : 37 ms au lieu de 71 à 76, mais une
+  image sur dix était écrasée avant d'être vue (53 nouvelles images par seconde au lieu de 58). Deux
+  traces de 5 minutes ont montré pourquoi : VitaMoon arrêtait de relire le décodeur dès que l'image
+  suivante arrivait, environ 1 ms avant que l'image en cours sorte.
+- Corrigé : VitaMoon attend maintenant l'image en cours (13 ms au plus), sauf si 3 images attendent
+  déjà, et relit le décodeur toutes les 0,5 ms (environ 1,9 ms avant). Après une coupure du Wi-Fi, le
+  décodeur n'a jamais plus de 3 images d'avance.
+- La sonde de l'« image de travail » est retirée : elle n'a jamais rien trouvé.
+- Avec l'affichage Faible latence (profil Latence minimale), T12 donne environ 31 ms, mais nettement
+  moins fluide (47 nouvelles images par seconde).
+
+À essayer en A-B-A comme pour la bêta.2 (Non, Oui, Non), 10 minutes par tour en Fluide dans FF9, en
+**relançant VitaMoon avant chaque tour**, et en quittant chaque tour par *Quitter le jeu*.
+
+Autres changements de la 1.7.0-bêta.3, sans option :
+- le résumé de fin de session est aussi écrit à la mise en pause : fermer VitaMoon depuis la
+  bibliothèque pendant une pause ne le fait plus perdre ;
+- les jaquettes de l'accueil restent chargées pendant les Réglages et l'Aide (avant, chaque retour les
+  relisait : une petite saccade d'environ 25 ms par jaquette).
+
 **Depuis la 1.7.0-bêta.2** (détail en anglais : [design/tests-1.7.md](design/tests-1.7.md)) : ce que les
 essais de la bêta.1 ont tranché.
 - *Appels au décodeur espacés* (T9) : le décodeur garde une image de moins, 17 à 20 ms de moins côté
@@ -345,7 +367,7 @@ Nouvel essai, sur Non par défaut :
 
 | Option | Ce qu'elle change | Où regarder |
 |---|---|---|
-| Décodeur en deux temps (T12) | le décodeur est préparé par les fonctions internes de Sony (comme OpenNOW Vita, VitaIPTV et FFmpeg pour Vita), puis chaque image est donnée au décodeur par un appel et récupérée par un autre, redemandé toutes les 1 ms jusqu'à l'arrivée de l'image suivante : une image prête entre deux arrivées sort aussitôt au lieu d'attendre la suivante. Si la Vita refuse une étape, le décodeur habituel est utilisé et le journal dit laquelle. Pendant les 10 premières secondes, une sonde regarde aussi l'« image de travail » du décodeur, une case que tout le monde laisse vide (journal seulement). | lignes `two-step decoder` et `work picture probe` du journal ; `hold_avg_x100`, `pull_try`/`pull_got` (les relectures), délai côté Vita |
+| Décodeur en deux temps (T12) | le décodeur est préparé par les fonctions internes de Sony (comme OpenNOW Vita, VitaIPTV et FFmpeg pour Vita), puis chaque image est donnée au décodeur par un appel et récupérée par un autre, redemandé jusqu'à ce qu'elle sorte : une image prête entre deux arrivées sort aussitôt au lieu d'attendre la suivante. Si la Vita refuse une étape, le décodeur habituel est utilisé et le journal dit laquelle. (Bêta.2 : relu toutes les 1 ms jusqu'à l'arrivée de l'image suivante, et une sonde de l'« image de travail » pendant 10 s ; corrigé et retirée en bêta.3, voir plus haut.) | lignes `two-step decoder` du journal ; `hold_avg_x100`, `pull_try`/`pull_got` (les relectures), délai côté Vita |
 
 À essayer en A-B-A (Non, Oui, Non), 10 minutes par tour, en Fluide dans FF9, en **relançant VitaMoon
 avant chaque tour** : les fonctions internes changent un réglage du décodeur pour toute la session de

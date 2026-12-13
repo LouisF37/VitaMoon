@@ -24,6 +24,7 @@
  * the same refresh). */
 void stream_stats_session_start(int width, int height, int fps, uint32_t refresh_us);
 void stream_stats_session_end(void);
+void stream_stats_on_pause(void);   /* writes the summaries now, in case VitaMoon is closed while paused */
 
 /* Video thread. pts_us: the PC's capture time of the frame (decode unit). */
 void stream_stats_on_frame(int frame_number, int frame_type, int length,
