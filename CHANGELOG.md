@@ -3,6 +3,40 @@
 All notable changes of this project. Versions follow [Semantic Versioning](https://semver.org);
 milestones are named after the phases of the moon ([docs/RELEASING.md](docs/RELEASING.md)).
 
+## 1.7.0-beta.4 "Premier Quartier" (2026-12-13)
+
+What the tests of 1.7.0-beta.3 settled (13 December 2026, Final Fantasy IX at 60 frames a second, 960 x
+544, at home), one new test for the smoothness the two-step decoder may cost on an irregular Wi-Fi, and
+two small fixes. Details: [docs/design/tests-1.7.md](docs/design/tests-1.7.md).
+
+- **Two-step decoder** moves to *Advanced*, on by default: 41 ms on the Vita side instead of 68 in Smooth,
+  28 instead of 56 in Lowest latency, 0.5 % of the pictures lost, as smooth on calm seconds (58.0 new frames
+  a second, between the two rounds without it, 58.3 and 55.5). The Smooth and Lowest latency profiles turn
+  it on, Paced leaves it off (not measured with that display). A settings file without the new key takes
+  the default of its display; the beta's test key is no longer read. Its settings stay in the decoder
+  until VitaMoon is restarted: after turning it off, restart VitaMoon (the help says so, the log warns).
+- **Two-step decoder, on a firmware without Sony's internal calls**: VitaMoon still starts and uses the
+  usual decoder. The decoder's and the codec engine's stub libraries are linked weak; each internal call
+  is checked before the first one is made (the log names a missing one), and a refused setting of the
+  decoder (config 2, decode mode 0x80) now means the usual decoder instead of going on.
+- **New in Tests (beta)**, off by default: **Adaptive Smooth**. Without the two-step decoder, the decoder
+  kept about 2 frames of its own, which also absorbed late frames. With the test, the Smooth display keeps
+  the reserve frame a late frame leaves behind it, for 10 s after the last frame that came 35 ms or more
+  late (compared with the time between their captures on the PC, so a frame the game skipped is not late),
+  instead of dropping it after a third of a second: about 17 ms more delay while it is kept. The quick menu
+  switches it at once (*Adaptive Smooth (test)*, a marker goes in the statistics). New CSV columns in place
+  of the stronger catch-up's: `adapt_on` (refreshes with the reserve kept) and `late_arr` (late frames);
+  the summary gives both.
+- **Removed**: *Stronger catch-up* (T5; no measurable gain, and the two-step decoder reads its pictures
+  itself).
+- **Settings**: a test turned on shows "Recommended: Off" next to its help.
+- **Statistics**: one summary at the end of the `.txt` when the game is quit from the pause (the
+  summary written at the pause is replaced by the whole session's, instead of both).
+- **Quick menu**: ten rows, a little closer together, so that it stays on the screen.
+- Tests: `test_adaptive.c` (late frames, when the reserve is kept, a model of the Smooth display: a frame
+  40 ms late repeats one picture instead of two); `test_config.c` (the new setting, its default by
+  display, the removed tests ignored); `test_quickmenu.c` (the new row).
+
 ## 1.7.0-beta.3 "Premier Quartier" (2026-12-13)
 
 What the tests of the two-step decoder showed (12 and 13 December 2026, Final Fantasy IX at 60 frames a

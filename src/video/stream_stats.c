@@ -35,6 +35,7 @@
 
 #include <pthread.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "../i18n.h"
 #include "latency_test.h"
@@ -183,8 +184,8 @@ static struct {
   uint32_t marks;        /* Quick menu > Mark this moment, whole stream */
   uint32_t new_vis;      /* screen refreshes that showed a new frame */
   uint32_t superseded;   /* flips never seen: a later flip landed on the same refresh */
-  uint32_t pull_retry;   /* Tests (beta) > Stronger catch-up: later tries */
-  uint32_t pull_retry_got;  /* ... that returned a picture */
+  uint32_t adapt_on;     /* Tests (beta) > Adaptive Smooth: Smooth refreshes with the reserve frame kept */
+  uint32_t late_arr;     /* frames that arrived 35 ms or more later than the previous one (vita.c) */
   uint32_t stall_max_ms; /* longest stall that ended during the second (0: none) */
 } c;
 
@@ -211,6 +212,13 @@ static char s_press_path[640];
 static char s_trace_base[600];        /* <stats>/session-<date>, for the frame traces */
 static uint32_t sess_presses, sess_samples, sess_clean;
 static uint64_t sess_vblanks, sess_new_vis, sess_superseded;
+static uint32_t sess_adapt_on;     /* Smooth refreshes with the adaptive test's reserve frame kept */
+static uint32_t sess_late_arr;     /* frames 35 ms or more late (vita.c) */
+/* Where the summary written at a pause starts in the .txt (0: none): the next
+ * summary, at the next pause or at the end of the stream, replaces it, so that
+ * the file ends with one summary (1.7.0-beta.4; before, quitting the game from
+ * the pause gave two almost alike). */
+static uint32_t s_summary_at = 0;
 
 /* Session state */
 static volatile bool s_running = false;
@@ -409,10 +417,15 @@ void stream_stats_on_decoder_pull(bool got_picture) {
     cnt_add(&c.pull_got, 1);
 }
 
-void stream_stats_on_pull_retry(bool got_picture) {
-  cnt_add(&c.pull_retry, 1);
-  if (got_picture)
-    cnt_add(&c.pull_retry_got, 1);
+void stream_stats_on_adaptive(bool reserve_kept) {
+  if (reserve_kept) {
+    cnt_add(&c.adapt_on, 1);
+    sess_adapt_on++;   /* display thread only */
+  }
+}
+
+void stream_stats_on_late_arrival(void) {
+  cnt_add(&c.late_arr, 1);
 }
 
 void stream_stats_on_display_late(void) {
@@ -563,8 +576,14 @@ static const char *k_legend =
   "                  RSSI_DBM), written as read; -999 = not readable\n"
   "  stall_ms        longest wait without a frame that ended during the second, when\n"
   "                  100 ms or more (each one is in the log with the frames lost)\n"
-  "  pull_retry, pull_retry_got  Tests (beta) > Stronger catch-up: later tries /\n"
-  "                  that returned a picture\n"
+  "  adapt_on        Tests (beta) > Adaptive Smooth: refreshes of the Smooth display\n"
+  "                  during which the reserve frame was kept (the test on and a\n"
+  "                  frame late less than 10 s ago); 0 with the test off (columns\n"
+  "                  pull_retry and pull_retry_got of the stronger catch-up until\n"
+  "                  1.7.0-beta.3)\n"
+  "  late_arr        frames whose first packet came 35 ms or more later than the\n"
+  "                  previous frame's, compared with the time between their\n"
+  "                  captures on the PC (counted whatever the display and the test)\n"
   "  trace           1 while a frame trace runs (see the end of this file)\n"
   "  cpu_<thread>_us time the thread ran during the second; pre_<thread>: times it\n"
   "                  was interrupted or pushed aside. vrecv/vdec: video reception and\n"
@@ -575,9 +594,11 @@ static const char *k_legend =
   "                  this moment); the log gives when its quick menu was opened\n"
   "  clock           the Vita's clock at the end of the second\n"
   "  *_avg = average over the second, *_max = maximum over the second\n"
-  "When the stream is paused, a summary of the session so far is added (in case\n"
-  "VitaMoon is closed while paused). The end of this file gives percentiles over\n"
-  "the whole session: half of the values are below p50, 95 % below p95, 99 %\n"
+  "When the stream is paused, a summary of the session so far is written (in case\n"
+  "VitaMoon is closed while paused); the next pause or the end of the stream\n"
+  "replaces it, so that there is one summary. The end of this file gives\n"
+  "percentiles over the whole session: half of the values are below p50, 95 %\n"
+  "below p95, 99 %\n"
   "below p99. Intervals between shown frames over 1.5 frame times are frames\n"
   "shown late or repeated.\n"
   "\n"
@@ -617,8 +638,9 @@ static const char *k_legend =
   "  submit_us       handed to VitaMoon for decoding\n"
   "  dec_start_us, dec_end_us  the decoder call that took the frame in\n"
   "  picture_us      its picture left the decoder; hold: pictures still inside then;\n"
-  "                  how: 0 that call, 1 the catch-up right after, 2 a stronger\n"
-  "                  catch-up try, 3 a later read of the two-step decoder\n"
+  "                  how: 0 that call, 1 the catch-up right after, 3 a later read\n"
+  "                  of the two-step decoder (2: the stronger catch-up, removed in\n"
+  "                  1.7.0-beta.4)\n"
   "  replaced        1 if that picture was dropped for a newer one before drawing\n"
   "  pick_us, flip_us  the display took it; its buffer flip was queued\n"
   "  visible_us      the refresh at which it shows\n"
@@ -753,10 +775,11 @@ static void open_session_files(void) {
              "decoder: %d reference frames, delay mode not set (both fixed since 1.6.0-beta.4)\n"
              "immediate_flip=%d (low latency display only), frames waiting for the decoder: 60 (since 1.7)\n"
              "decode_spacing=%d (at least 10 ms between decoder calls, since 1.7.0-beta.2)\n"
-             "tests (beta): catchup_retry=%d (stronger catch-up, needs decoder_catchup) two_step=%d "
-             "(two-step decoder asked; the log says whether the Vita took it) rear_touch=%d\n\n",
-             DECODER_REF_FRAMES, config.test_immediate_flip, config.decode_spacing, config.test_catchup_retry,
-             config.test_two_step, config.rear_touch);
+             "two_step_decoder=%d (asked, since 1.7.0-beta.4; the log says whether the Vita took it)\n"
+             "tests (beta): adaptive_smooth=%d (Smooth display: the reserve frame kept while arrivals are "
+             "irregular; can be switched from the quick menu, the CSV's adapt_on says when) rear_touch=%d\n\n",
+             DECODER_REF_FRAMES, config.test_immediate_flip, config.decode_spacing, config.two_step_decoder,
+             config.test_adaptive_smooth, config.rear_touch);
     write_fd(info, line);
     write_fd(info, k_legend);
     sceIoClose(info);
@@ -782,7 +805,7 @@ static void open_session_files(void) {
                  "pc_int_max_us;pc_int_over;net_jit_avg_us;net_jit_max_us;pkts;pkt_gaps;pkt_late;"
                  "in_sends;in_proc_avg_us;in_proc_max_us;in_wire_avg_us;in_wire_max_us;in_gap_max_us;"
                  "presses;press_n;press_avg_us;"
-                 "new_vis;no_new;superseded;slack_p10_us;slack_p50_us;wifi_dbm;stall_ms;pull_retry;pull_retry_got;trace;");
+                 "new_vis;no_new;superseded;slack_p10_us;slack_p50_us;wifi_dbm;stall_ms;adapt_on;late_arr;trace;");
   char cols[256] = "";
   for (int i = 0; i < TS_COUNT; i++) {
     size_t used = strlen(cols);
@@ -914,8 +937,8 @@ static void emit_second(uint64_t t_us, uint64_t win_us, int vblanks) {
   uint32_t new_vis = cnt_take(&c.new_vis);
   uint32_t superseded = cnt_take(&c.superseded);
   uint32_t no_new = (uint32_t)vblanks > new_vis ? (uint32_t)vblanks - new_vis : 0;
-  uint32_t pull_retry = cnt_take(&c.pull_retry);
-  uint32_t pull_retry_got = cnt_take(&c.pull_retry_got);
+  uint32_t adapt_on = cnt_take(&c.adapt_on);
+  uint32_t late_arr = cnt_take(&c.late_arr);
   uint32_t stall_ms = cnt_take(&c.stall_max_ms);
 
   // 10th percentile and median of flip -> visible over the second.
@@ -1080,8 +1103,8 @@ static void emit_second(uint64_t t_us, uint64_t win_us, int vblanks) {
                     presses, press_n, press_avg_us);
   if (len > 0 && (size_t)len < sizeof(line))
     len += snprintf(line + len, sizeof(line) - len, "%u;%u;%u;%u;%u;%d;%u;%u;%u;%d;",
-                    new_vis, no_new, superseded, slack_p10, slack_p50, wifi_dbm, stall_ms, pull_retry,
-                    pull_retry_got, frame_trace_active() ? 1 : 0);
+                    new_vis, no_new, superseded, slack_p10, slack_p50, wifi_dbm, stall_ms, adapt_on,
+                    late_arr, frame_trace_active() ? 1 : 0);
   for (int i = 0; i < TS_COUNT && len > 0 && (size_t)len < sizeof(line); i++)
     len += snprintf(line + len, sizeof(line) - len, "%u;", (unsigned)cpu_us[i]);
   for (int i = 0; i < TS_COUNT && len > 0 && (size_t)len < sizeof(line); i++)
@@ -1093,6 +1116,7 @@ static void emit_second(uint64_t t_us, uint64_t win_us, int vblanks) {
 
   sess_ms += win_ms;
   sess_vblanks += (uint32_t)vblanks;
+  sess_late_arr += late_arr;
   sess_new_vis += new_vis;
   sess_superseded += superseded;
   sess_shown += shown;
@@ -1163,6 +1187,8 @@ void stream_stats_session_start(int width, int height, int fps, uint32_t refresh
   memset(slack_sec, 0, sizeof(slack_sec));
   sess_ms = sess_shown = sess_lost = sess_r2p_sum = sess_r2p_n = 0;
   sess_vblanks = sess_new_vis = sess_superseded = 0;
+  sess_adapt_on = sess_late_arr = 0;
+  s_summary_at = 0;
   sess_presses = sess_samples = sess_clean = 0;
   sess_stalls = sess_stall_ms = sess_stall_lost = sess_stall_max_ms = 0;
   hist_reset(&h_r2p);
@@ -1218,11 +1244,43 @@ void stream_stats_session_start(int width, int height, int fps, uint32_t refresh
   s_thread_created = true;
 }
 
+/* Cuts the file at `path` back to its first `size` bytes (the Vita's file
+ * calls have no truncate: read, then written again). False if it failed, the
+ * file then being as it was or, at worst, shorter. */
+static bool cut_file(const char *path, uint32_t size) {
+  SceUID fd = sceIoOpen(path, SCE_O_RDONLY, 0);
+  if (fd < 0)
+    return false;
+  char *buf = malloc(size ? size : 1);
+  int got = buf ? sceIoRead(fd, buf, size) : -1;
+  sceIoClose(fd);
+  if (got != (int)size) {
+    free(buf);
+    return false;
+  }
+  fd = sceIoOpen(path, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
+  int put = fd >= 0 ? sceIoWrite(fd, buf, size) : -1;
+  if (fd >= 0)
+    sceIoClose(fd);
+  free(buf);
+  return put == (int)size;
+}
+
 /* Percentiles of the session so far, at the end of its description file:
- * heading names the summary ("whole session", or the one written at a pause). */
-static void write_summary(const char *heading) {
+ * heading names the summary ("whole session", or the one written at a pause,
+ * at_pause, which the next summary replaces). */
+static void write_summary(const char *heading, bool at_pause) {
+  if (s_summary_at > 0) {
+    if (!cut_file(s_info_path, s_summary_at))
+      LOGW("stats", "the summary written at the pause could not be replaced: the file has both");
+    s_summary_at = 0;
+  }
   SceUID fd = sceIoOpen(s_info_path, SCE_O_WRONLY | SCE_O_APPEND, 0777);
   if (fd >= 0) {
+    if (at_pause) {
+      SceOff end = sceIoLseek(fd, 0, SCE_SEEK_END);
+      s_summary_at = end > 0 && end < 0x7FFFFFFF ? (uint32_t)end : 0;
+    }
     char line[384];
     snprintf(line, sizeof(line), "\n%s, %u s (percentiles: upper bound of buckets of 0.5 / 0.25 / 0.05 ms):\n",
              heading, (unsigned)(sess_ms / 1000));
@@ -1238,6 +1296,16 @@ static void write_summary(const char *heading) {
              (unsigned)(intervals ? (uint64_t)interval_over * 1000 / intervals % 10 : 0));
     write_fd(fd, line);
     hist_format(line, sizeof(line), "hardware decode", &h_decode);
+    write_fd(fd, line);
+    snprintf(line, sizeof(line),
+             "  %-32s %u (frames whose first packet came 35 ms or more late)\n"
+             "  %-32s %u.%u s (%u.%u %% of the refreshes)%s\n",
+             "late arrivals", (unsigned)sess_late_arr, "adaptive Smooth: reserve kept",
+             (unsigned)((uint64_t)sess_adapt_on * s_half_refresh_us * 2 / 1000000),
+             (unsigned)((uint64_t)sess_adapt_on * s_half_refresh_us * 2 / 100000 % 10),
+             (unsigned)(sess_vblanks ? (uint64_t)sess_adapt_on * 100 / sess_vblanks : 0),
+             (unsigned)(sess_vblanks ? (uint64_t)sess_adapt_on * 1000 / sess_vblanks % 10 : 0),
+             config.test_adaptive_smooth ? "" : " (test off at the end of the stream)");
     write_fd(fd, line);
     // Frames on screen: refreshes with a new frame, without, flips never seen.
     uint64_t refreshes = sess_vblanks;
@@ -1336,7 +1404,7 @@ void stream_stats_session_end(void) {
   /* Percentiles of the whole session, at the end of its description file, and
    * the short summary of the app for the library screen. */
   if (was_running && s_info_path[0])
-    write_summary("whole session");
+    write_summary("whole session", false);
   if (was_running && s_app_id != 0 && sess_ms >= 10000)
     write_app_summary();
 }
@@ -1344,13 +1412,13 @@ void stream_stats_session_end(void) {
 /* The stream is paused (Quick menu > Pause, START + L + R): the summaries are
  * written now as well (1.7.0-beta.3), as VitaMoon is often closed from the
  * library while a stream is paused, which used to lose them. The end of the
- * stream writes the whole session's summary after this one. */
+ * stream (or the next pause) writes its summary in place of this one. */
 void stream_stats_on_pause(void) {
   if (!s_running || sess_ms < 1000)
     return;
   if (s_info_path[0])
-    write_summary("summary at the pause (in case VitaMoon is closed while paused; the whole session follows at the "
-                  "end of the stream)");
+    write_summary("summary at the pause (in case VitaMoon is closed while paused; replaced by the whole session's "
+                  "at the end of the stream)", true);
   if (s_app_id != 0 && sess_ms >= 10000)
     write_app_summary();
   LOGI("stats", "summary written at the pause, %u s into the stream", (unsigned)(sess_ms / 1000));

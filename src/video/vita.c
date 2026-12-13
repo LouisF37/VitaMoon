@@ -27,6 +27,7 @@
 #include "sps.h"
 #include "stream_stats.h"
 #include "pacing.h"
+#include "adaptive_logic.h"
 #include "latency_test.h"
 #include "press_meter.h"
 #include "thread_stats.h"
@@ -219,11 +220,10 @@ int LiVitaDecodeQueueSize(void) {
   return 60;
 }
 
-/* Tests (beta) > Stronger catch-up: an empty answer to the catch-up is tried
- * again a little later, while nothing else waits for the decoder. */
-#define CATCHUP_RETRY_TRIES   4
-#define CATCHUP_RETRY_WAIT_US 1500
-static bool catchup_retry = false;
+/* The stronger catch-up (a test of 1.6.0-beta.4 to 1.7.0-beta.3, T5: an
+ * empty answer of the catch-up asked again a little later) was removed in
+ * beta.4: no measurable gain, and the two-step decoder reads its pictures
+ * itself. */
 
 /* Frame number of each frame fed to the decoder, by feeding count: the decoder
  * hands pictures back in the order it was fed (Sunshine sends no B-frames), so
@@ -325,6 +325,7 @@ int sceCodecEngineFreeMemoryFromUnmapMemBlock(SceUID uid, SceUIntVAddr addr);
 #define TWO_STEP_ES_FULL        0x8062000Au   /* the decoder has no room for the frame yet */
 #define TWO_STEP_ES_INVALID     0x8062000Du   /* seen by VitaIPTV on frames that decoded fine */
 static bool two_step = false;            /* this stream's decoder came from the internal calls */
+static bool two_step_used_this_run = false;  /* the internal settings were sent since VitaMoon started */
 static SceInt32 two_step_state = 0;      /* the int both internal decode calls share */
 static SceUID two_step_cdram = -1;       /* the codec engine's working memory */
 static SceUID two_step_unmap = -1;
@@ -364,6 +365,15 @@ static uint32_t last_drawn_gen = 0;
 
 /* Quick menu > Display: Smooth or Low latency, switched by the display thread. */
 static volatile int pending_display_mode = -1;
+
+/* Tests (beta) > Adaptive Smooth (adaptive_logic.h): on or off at once (quick
+ * menu). The decode thread notes the late frames, the display thread keeps the
+ * reserve frame for ADAPT_CALM_MS after the last one. */
+static volatile bool adaptive_enabled = false;
+static volatile uint32_t adapt_late_n = 0;     /* late frames this stream (decode thread writes) */
+static volatile uint32_t adapt_late_ms = 0;    /* when the last one arrived, ms clock */
+static volatile uint32_t adapt_late_by_us = 0; /* how late it was */
+static adapt_arrivals adapt_arr;               /* decode thread */
 
 uint32_t frame_count = 0;
 uint32_t need_drop = 0;
@@ -535,10 +545,61 @@ static void decoder_release(void) {
  * filled in by decoder_open). On a refusal everything it made is undone, the
  * log says which step, and false is returned: decoder_open() then sets up the
  * usual decoder. */
+/* A call the firmware does not have. The decoder's and the codec engine's
+ * stub libraries are linked weak (CMakeLists.txt, 1.7.0-beta.4): an internal
+ * call missing from some firmware no longer stops VitaMoon from starting; the
+ * loader leaves its stub as VitaSDK made it, "mvn r0, #0; bx lr" (return -1).
+ * Checked before any internal call, so that a missing one means the usual
+ * decoder, untouched. */
+static bool import_missing(const void *fn) {
+  const volatile uint32_t *code = (const volatile uint32_t *)fn;
+  return code[0] == 0xE3E00000u && code[1] == 0xE12FFF1Eu;
+}
+
+static bool two_step_calls_missing(void) {
+  static const struct { const char *name; const void *fn; } calls[] = {
+    {"sceVideodecSetConfigInternal", (const void *)sceVideodecSetConfigInternal},
+    {"sceAvcdecSetDecodeMode", (const void *)sceAvcdecSetDecodeMode},
+    {"sceVideodecQueryMemSizeInternal", (const void *)sceVideodecQueryMemSizeInternal},
+    {"sceAvcdecQueryDecoderMemSizeInternal", (const void *)sceAvcdecQueryDecoderMemSizeInternal},
+    {"sceVideodecInitLibraryWithUnmapMemInternal", (const void *)sceVideodecInitLibraryWithUnmapMemInternal},
+    {"sceAvcdecCreateDecoderInternal", (const void *)sceAvcdecCreateDecoderInternal},
+    {"sceAvcdecDecodeAuInternal", (const void *)sceAvcdecDecodeAuInternal},
+    {"sceAvcdecDecodeGetPictureWithWorkPictureInternal", (const void *)sceAvcdecDecodeGetPictureWithWorkPictureInternal},
+    {"sceCodecEngineOpenUnmapMemBlock", (const void *)sceCodecEngineOpenUnmapMemBlock},
+    {"sceCodecEngineCloseUnmapMemBlock", (const void *)sceCodecEngineCloseUnmapMemBlock},
+    {"sceCodecEngineAllocMemoryFromUnmapMemBlock", (const void *)sceCodecEngineAllocMemoryFromUnmapMemBlock},
+    {"sceCodecEngineFreeMemoryFromUnmapMemBlock", (const void *)sceCodecEngineFreeMemoryFromUnmapMemBlock},
+  };
+  bool missing = false;
+  for (unsigned i = 0; i < sizeof(calls) / sizeof(calls[0]); i++) {
+    if (import_missing(calls[i].fn)) {
+      LOGW("video", "two-step decoder: %s is not in this firmware", calls[i].name);
+      missing = true;
+    }
+  }
+  return missing;
+}
+
 static bool two_step_open(void) {
   const SceVideodecType avc = SCE_VIDEODEC_TYPE_HW_AVCDEC;
+  if (two_step_calls_missing()) {
+    LOGW("video", "two-step decoder: the usual decoder instead");
+    return false;
+  }
   int r_config = sceVideodecSetConfigInternal(avc, TWO_STEP_CONFIG);
+  if (r_config < 0) {
+    LOGW("video", "two-step decoder: config %d refused (0x%08x): the usual decoder instead", TWO_STEP_CONFIG,
+         (unsigned)r_config);
+    return false;
+  }
+  two_step_used_this_run = true;
   int r_mode = sceAvcdecSetDecodeMode(avc, TWO_STEP_DECODE_MODE);
+  if (r_mode < 0) {
+    LOGW("video", "two-step decoder: decode mode 0x%x refused (0x%08x): the usual decoder instead",
+         TWO_STEP_DECODE_MODE, (unsigned)r_mode);
+    return false;
+  }
   SceVideodecQueryInitInfo query;
   memset(&query, 0, sizeof(query));
   query.hwAvc = *init;
@@ -577,7 +638,8 @@ static bool two_step_open(void) {
     return false;
   }
   two_step_vaddr = sceCodecEngineAllocMemoryFromUnmapMemBlock(two_step_unmap, codec_size, 256 * 1024);
-  if (two_step_vaddr == 0) {
+  if (two_step_vaddr == 0 || two_step_vaddr == 0xFFFFFFFFu) {   /* 0xFFFFFFFF: an error code, not an address */
+    two_step_vaddr = 0;
     LOGW("video", "two-step decoder: no address in the codec engine memory: the usual decoder instead");
     two_step_free_codec_memory();
     return false;
@@ -677,7 +739,7 @@ static int decoder_open(int width, int height, unsigned int refs) {
   int ret = decoder_init_info(width, height, refs);
   if (ret < 0)
     return ret;
-  if (config.test_two_step) {
+  if (config.two_step_decoder) {
     if (two_step_open())
       return 0;
     // A refusal past the library freed init with the rest.
@@ -902,12 +964,14 @@ static int vita_setup(int videoFormat, int width, int height, int redrawRate, vo
   net_reset = true;
   last_drawn_slot = -1;
   pending_display_mode = -1;
+  adaptive_enabled = config.test_adaptive_smooth;
+  adapt_late_n = adapt_late_ms = adapt_late_by_us = 0;
+  adapt_arrivals_reset(&adapt_arr);
   memset(pts_ring, 0, sizeof(pts_ring));
   memset(host_ring, 0, sizeof(host_ring));
   sps_refs_logged = -2;
   immediate_flip = config.test_immediate_flip && display_mode == DISPLAY_MODE_LOW_LATENCY;
   immediate_failed_logged = false;
-  catchup_retry = config.test_catchup_retry && config.decoder_catchup;
   decode_spacing = config.decode_spacing;
   last_feed_us = 0;
   spacing_waits = 0;
@@ -951,16 +1015,18 @@ static int vita_setup(int videoFormat, int width, int height, int redrawRate, vo
          (unsigned)init->numOfRefFrames, (unsigned)(decoder->frameBuf.size / 1024),
          decode_yuv ? "YUV converted by the GPU" : "RGBA from the decoder",
          mode_names[display_mode >= 0 && display_mode <= 3 ? display_mode : 0], slot_count, refresh_hz);
-    LOGI("video", "show frames at once %s%s, spaced decoder calls %s; tests (beta): stronger catch-up %s%s, "
-         "two-step decoder %s%s; frame queue 60 frames",
+    LOGI("video", "show frames at once %s%s, spaced decoder calls %s, two-step decoder %s%s; tests (beta): "
+         "adaptive smooth %s%s; frame queue 60 frames",
          immediate_flip ? "on" : "off",
          config.test_immediate_flip && !immediate_flip ? " (asked, but only for the Low latency display)" : "",
          decode_spacing ? "on" : "off",
-         catchup_retry && !two_step ? "on" : "off",
-         config.test_catchup_retry && !catchup_retry ? " (asked, but Decoder catch-up is off)"
-         : catchup_retry && two_step ? " (asked, but the two-step decoder reads instead)" : "",
          two_step ? "on" : "off",
-         config.test_two_step && !two_step ? " (asked, but refused: the usual decoder, see above)" : "");
+         config.two_step_decoder && !two_step ? " (asked, but refused: the usual decoder, see above)" : "",
+         adaptive_enabled ? "on" : "off",
+         adaptive_enabled && display_mode != DISPLAY_MODE_SMOOTH ? " (used by the Smooth display only)" : "");
+    if (!two_step && two_step_used_this_run)
+      LOGW("video", "the two-step decoder was used earlier since VitaMoon started: its settings stay in the "
+           "decoder until VitaMoon is restarted, so this usual decoder may not behave as usual");
   }
 
   return VITA_VIDEO_INIT_OK;
@@ -1047,7 +1113,7 @@ static int slot_pick_paced(uint64_t deadline) {
 /* Display thread: choose the frame to draw. LOW_LATENCY takes the newest and
  * frees the others; SMOOTH takes the oldest and trims a lasting backlog; PACED
  * takes the newest frame that is due (see pace_pick). */
-static int slot_pick_for_display(int *backlog, uint64_t deadline) {
+static int slot_pick_for_display(int *backlog, uint64_t deadline, bool keep_reserve) {
   int pick = -1, ready = 0;
   sceKernelLockMutex(slot_mutex, 1, NULL);
   if (display_mode == DISPLAY_MODE_PACED) {
@@ -1083,7 +1149,9 @@ static int slot_pick_for_display(int *backlog, uint64_t deadline) {
     } else {
       // SMOOTH: 2+ frames waiting at every refresh means latency has grown by a
       // frame for good (e.g. host slightly faster than the screen): drop one.
-      *backlog = ready >= 2 ? *backlog + 1 : 0;
+      // Tests (beta) > Adaptive Smooth: while arrivals are irregular one frame
+      // may stay (the reserve), only a second one counts.
+      *backlog = ready >= adapt_backlog_from(keep_reserve) ? *backlog + 1 : 0;
       if (*backlog > SMOOTH_BACKLOG_LIMIT) {
         int oldest = -1;
         for (int i = 0; i < slot_count; i++) {
@@ -1188,6 +1256,9 @@ static void switch_display_mode(int mode) {
 
 static int display_thread_main(SceSize args, void *argp) {
   int backlog = 0;
+  // Tests (beta) > Adaptive Smooth: the reserve frame's state, for the log.
+  bool reserve_was = false;
+  uint32_t reserve_since_ms = 0, reserve_turns = 0;
   // SMOOTH: time kept before the vertical blank = measured cost + safety margin.
   uint32_t cost_peak_us = 4000;
   uint32_t margin_us = LATCH_MARGIN_START_US;
@@ -1256,7 +1327,28 @@ static int display_thread_main(SceSize args, void *argp) {
     if (!display_running)
       break;
 
-    int slot = slot_pick_for_display(&backlog, t_vblank + refresh_period_us);
+    // Tests (beta) > Adaptive Smooth: is the reserve frame kept now?
+    bool keep_reserve = false;
+    if (display_mode == DISPLAY_MODE_SMOOTH) {
+      uint32_t now_ms = (uint32_t)(LiGetMicroseconds() / 1000);
+      keep_reserve = adapt_keep_reserve(adaptive_enabled, adapt_late_n, adapt_late_ms, now_ms);
+      if (active_video_thread)
+        stream_stats_on_adaptive(keep_reserve);
+      if (keep_reserve != reserve_was) {
+        if (keep_reserve) {
+          reserve_since_ms = now_ms;
+          reserve_turns++;
+          LOGI("video", "adaptive smooth: reserve frame kept (a frame %u ms late; %u time%s this stream)",
+               (unsigned)(adapt_late_by_us / 1000), (unsigned)reserve_turns, reserve_turns == 1 ? "" : "s");
+        } else {
+          LOGI("video", "adaptive smooth: back to the usual Smooth after %u.%u s (%s)",
+               (unsigned)((now_ms - reserve_since_ms) / 1000), (unsigned)((now_ms - reserve_since_ms) % 1000 / 100),
+               adaptive_enabled ? "10 s without a late frame" : "test switched off");
+        }
+        reserve_was = keep_reserve;
+      }
+    }
+    int slot = slot_pick_for_display(&backlog, t_vblank + refresh_period_us, keep_reserve);
     if (slot < 0) {
       if (latched && active_video_thread)
         stream_stats_on_display_idle(); // a refresh with no new frame
@@ -1388,12 +1480,9 @@ static void display_stop(void) {
  * the current hold so the same level is not probed again, and steps back down
  * every few seconds. An error turns the catch-up off for the session.
  *
- * Tests (beta) > Stronger catch-up (1.6.0-beta.4): the floor stays at the
- * level of the first empty answer of the stream (pull_base), so every frame
- * above it is probed; and an empty answer is asked again up to
- * CATCHUP_RETRY_TRIES times, CATCHUP_RETRY_WAIT_US apart, while no frame waits
- * to be decoded (decoder_pull_later): a picture the decoder was still
- * finishing can leave it before the next frame arrives instead of with it.
+ * (The stronger catch-up of 1.6.0-beta.4 to 1.7.0-beta.3, which kept the
+ * floor at the first empty answer and asked again a little later, was
+ * removed in beta.4.)
  */
 typedef enum { PULL_NOT_TRIED, PULL_GOT_PICTURE, PULL_NO_PICTURE, PULL_FAILED } pull_result;
 
@@ -1431,42 +1520,6 @@ static pull_result decoder_pull(const SceAvcdecAu *fed_au, SceAvcdecArrayPicture
     pull_base_set = true;
     LOGI("video", "decoder catch-up: %u picture%s kept by the decoder at the first empty answer", (unsigned)pull_base,
          pull_base == 1 ? "" : "s");
-  }
-  if (catchup_retry)
-    pull_floor = pull_base;
-  return PULL_NO_PICTURE;
-}
-
-/* Stronger catch-up (test): the empty answer of decoder_pull() asked again a
- * little later, while the decoder still holds more than at the first empty
- * answer and no frame waits to be decoded (its own call lets a picture out
- * too). Each try is counted (stream_stats_on_pull_retry). */
-static pull_result decoder_pull_later(const SceAvcdecAu *fed_au, SceAvcdecArrayPicture *array_picture,
-                                      struct SceAvcdecPicture *picture) {
-  for (int i = 0; i < CATCHUP_RETRY_TRIES; i++) {
-    if (pull_disabled || dec_fed - dec_handed <= pull_base || LiGetPendingVideoFrames() > 0)
-      return PULL_NO_PICTURE;
-    sceKernelDelayThread(CATCHUP_RETRY_WAIT_US);
-    if (LiGetPendingVideoFrames() > 0)
-      return PULL_NO_PICTURE;
-    SceAvcdecAu pull_au = *fed_au;
-    pull_au.es.pBuf = NULL;
-    pull_au.es.size = 0;
-    picture->info.pts.lower = 0xFFFFFFFF;
-    picture->info.pts.upper = 0xFFFFFFFF;
-    array_picture->numOfOutput = 0;
-    int ret = sceAvcdecDecode(decoder, &pull_au, array_picture);
-    if (ret < 0) {
-      pull_disabled = true;
-      LOGW("video", "stronger catch-up: error 0x%x, catch-up turned off for this stream", ret);
-      return PULL_FAILED;
-    }
-    bool got = array_picture->numOfOutput == 1;
-    stream_stats_on_pull_retry(got);
-    if (got) {
-      dec_handed++;
-      return PULL_GOT_PICTURE;
-    }
   }
   return PULL_NO_PICTURE;
 }
@@ -1777,11 +1830,6 @@ static int vita_submit_decode_unit(PDECODE_UNIT decodeUnit) {
   pull_result pulled = two_step ? PULL_NOT_TRIED : decoder_pull(&au, &array_picture, &picture, t_dec1);
   if (pulled == PULL_NO_PICTURE) {
     stream_stats_on_decoder_pull(false);
-    if (catchup_retry) {
-      pulled = decoder_pull_later(&au, &array_picture, &picture);
-      if (pulled == PULL_GOT_PICTURE)
-        how = FRAME_TRACE_FROM_RETRY;
-    }
   } else if (pulled == PULL_GOT_PICTURE) {
     stream_stats_on_decoder_pull(true);
     how = FRAME_TRACE_FROM_PULL;
@@ -1828,6 +1876,17 @@ static int vita_submit_decode_unit(PDECODE_UNIT decodeUnit) {
     latency_test_on_decoded(shown_frame, picture.frame.pPicture[0], decode_yuv,
                             (int)image_scaling.texture_width, (int)image_scaling.texture_height, t_out,
                             shown_receive_us, (uint32_t)host_ring[(uint32_t)shown_frame % PTS_RING] * 100u);
+
+  // Tests (beta) > Adaptive Smooth: a frame much later than the previous one
+  // (adaptive_logic.h). Counted in every mode, for the statistics.
+  uint32_t late_us = adapt_lateness(&adapt_arr, shown_frame, shown_receive_us,
+                                    pts_ring[(uint32_t)shown_frame % PTS_RING]);
+  if (late_us >= ADAPT_LATE_US) {
+    adapt_late_by_us = late_us;
+    adapt_late_ms = (uint32_t)(LiGetMicroseconds() / 1000);
+    adapt_late_n++;
+    stream_stats_on_late_arrival();
+  }
 
   // 4. Hand the picture to the display thread (all modes but DIRECT).
   if (display_mode != DISPLAY_MODE_DIRECT) {
@@ -1946,6 +2005,8 @@ static void redraw_for_warning(void) {
 
 void vitavideo_start() {
   net_reset = true;   /* the pause is not a lost picture */
+  adapt_arrivals_reset(&adapt_arr);   /* the pause is not a late frame (decode thread idle while paused) */
+  adaptive_enabled = config.test_adaptive_smooth;   /* changed in Settings during the pause */
   active_video_thread = true;
   // The display thread paces itself; vita2d must not block its swaps.
   vita2d_set_vblank_wait(display_mode == DISPLAY_MODE_DIRECT ? config.enable_vita_vblank_wait : false);
@@ -1968,6 +2029,10 @@ void vitavideo_show_poor_net_indicator() {
 
 void vitavideo_hide_poor_net_indicator() {
   net_poor = false;
+}
+
+void vitavideo_set_adaptive_smooth(bool on) {
+  adaptive_enabled = on;
 }
 
 void vitavideo_request_display_mode(int mode) {

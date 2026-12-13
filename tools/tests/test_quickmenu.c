@@ -43,9 +43,11 @@ int main(void) {
   press(&s, SCE_CTRL_DOWN);
   CHECK(s.selected == QM_DISPLAY && press(&s, CONFIRM) == QM_ACT_TOGGLE_DISPLAY && s.open,
         "third row: the display switched, the menu stays");
-  press(&s, SCE_CTRL_UP);
-  press(&s, SCE_CTRL_UP);
-  press(&s, SCE_CTRL_UP);
+  press(&s, SCE_CTRL_DOWN);
+  CHECK(s.selected == QM_ADAPTIVE && press(&s, CONFIRM) == QM_ACT_TOGGLE_ADAPTIVE && s.open,
+        "fourth row: the adaptive Smooth test switched, the menu stays");
+  for (int i = 0; i < 4; i++)
+    press(&s, SCE_CTRL_UP);
   CHECK(s.selected == QM_QUIT, "up from the top wraps to Quit");
   CHECK(press(&s, CONFIRM) == QM_ACT_NONE && s.confirm_quit && s.open, "first press on Quit asks again");
   press(&s, SCE_CTRL_DOWN);
@@ -69,32 +71,31 @@ int main(void) {
 
   qm_open(&s, COMBO);
   qm_input(&s, 0, CONFIRM, CANCEL);
-  press(&s, SCE_CTRL_DOWN);
-  press(&s, SCE_CTRL_DOWN);
-  press(&s, SCE_CTRL_DOWN);
-  CHECK(press(&s, CONFIRM) == QM_ACT_KEYBOARD && !s.open, "keyboard closes the menu");
-  qm_blocks(&s, 0);
-  qm_open(&s, COMBO);
-  qm_input(&s, 0, CONFIRM, CANCEL);
   for (int i = 0; i < 4; i++)
     press(&s, SCE_CTRL_DOWN);
-  CHECK(s.selected == QM_LATENCY, "fifth row: the delay test");
-  CHECK(press(&s, CONFIRM) == QM_ACT_LATENCY && !s.open, "the delay test closes the menu");
-  CHECK(qm_blocks(&s, CONFIRM), "the button that started the test does not reach the game");
+  CHECK(press(&s, CONFIRM) == QM_ACT_KEYBOARD && !s.open, "keyboard closes the menu");
   qm_blocks(&s, 0);
   qm_open(&s, COMBO);
   qm_input(&s, 0, CONFIRM, CANCEL);
   for (int i = 0; i < 5; i++)
     press(&s, SCE_CTRL_DOWN);
-  CHECK(s.selected == QM_MARK, "sixth row: the marker");
-  CHECK(press(&s, CONFIRM) == QM_ACT_MARK && !s.open, "the marker closes the menu");
-  CHECK(qm_blocks(&s, CONFIRM), "the button that set the marker does not reach the game");
+  CHECK(s.selected == QM_LATENCY, "sixth row: the delay test");
+  CHECK(press(&s, CONFIRM) == QM_ACT_LATENCY && !s.open, "the delay test closes the menu");
+  CHECK(qm_blocks(&s, CONFIRM), "the button that started the test does not reach the game");
   qm_blocks(&s, 0);
   qm_open(&s, COMBO);
   qm_input(&s, 0, CONFIRM, CANCEL);
   for (int i = 0; i < 6; i++)
     press(&s, SCE_CTRL_DOWN);
-  CHECK(s.selected == QM_TRACE, "seventh row: the frame trace");
+  CHECK(s.selected == QM_MARK, "seventh row: the marker");
+  CHECK(press(&s, CONFIRM) == QM_ACT_MARK && !s.open, "the marker closes the menu");
+  CHECK(qm_blocks(&s, CONFIRM), "the button that set the marker does not reach the game");
+  qm_blocks(&s, 0);
+  qm_open(&s, COMBO);
+  qm_input(&s, 0, CONFIRM, CANCEL);
+  for (int i = 0; i < 7; i++)
+    press(&s, SCE_CTRL_DOWN);
+  CHECK(s.selected == QM_TRACE, "eighth row: the frame trace");
   CHECK(press(&s, CONFIRM) == QM_ACT_TRACE && !s.open, "the frame trace closes the menu");
   CHECK(qm_blocks(&s, CONFIRM), "the button that started the trace does not reach the game");
   qm_blocks(&s, 0);

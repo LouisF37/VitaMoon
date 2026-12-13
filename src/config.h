@@ -141,10 +141,14 @@ typedef struct _CONFIGURATION {
   // Paced display when the settings file does not have the key yet; the
   // profiles set it the same way (gui/ui_settings.c).
   bool decode_spacing;
+  // Advanced since 1.7.0-beta.4 (a test of beta.2 and beta.3, T12): the
+  // decoder set up by Sony's internal calls, fed and emptied apart
+  // (video/vita.c). Same defaults as decode_spacing: on, but off for the Paced
+  // display when the settings file does not have the key yet.
+  bool two_step_decoder;
   // Tests of the betas (Settings > Tests (beta)), all off by default;
   // docs/design/tests-1.7.md says what each one measures.
-  bool test_catchup_retry;  // stronger decoder catch-up: lowest floor, retried a little later
-  bool test_two_step;       // the decoder set up by Sony's internal calls, fed and emptied apart
+  bool test_adaptive_smooth; // Smooth display: the reserve frame kept while arrivals are irregular
 } CONFIGURATION, *PCONFIGURATION;
 
 /* Reference frames the decoder is created with, as in 1.0 (Tests (beta) also

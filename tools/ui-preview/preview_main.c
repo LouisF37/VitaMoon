@@ -69,6 +69,7 @@ void vitapower_stop(void) {}
 void vitavideo_show_poor_net_indicator(void) {}
 void vitavideo_hide_poor_net_indicator(void) {}
 void vitavideo_request_display_mode(int mode) {}
+void vitavideo_set_adaptive_smooth(bool on) {}
 void stream_stats_on_conn_status(bool poor) {}
 void save_device_info(const device_info_t *info) {}
 bool update_device(device_info_t *info) { return true; }

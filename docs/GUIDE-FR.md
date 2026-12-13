@@ -236,6 +236,11 @@ environ 57 nouvelles images par seconde contre 50, la Faible latence laissant en
 rafraîchissement sur six sans nouvelle image. Cadencé : 88 ms côté Vita et 55 nouvelles images par
 seconde dans la 1.6, pour les liaisons où les images arrivent irrégulièrement (à distance).
 
+`Décodeur en deux temps` (rubrique Avancé, depuis la 1.7.0-bêta.4) : chaque image sort du décodeur dès
+qu'elle est prête au lieu d'attendre les suivantes. Mesuré en T12 (bêta.2 et bêta.3) : côté Vita 41 ms au
+lieu de 68 en Fluide, 28 au lieu de 56 en Latence minimale. Mêmes valeurs par profil que l'option
+suivante ; relancer VitaMoon après l'avoir désactivé.
+
 `Appels au décodeur espacés` (rubrique Avancé, depuis la 1.7.0-bêta.2) : au moins 10 ms entre deux
 images données au décodeur, sauf si 3 images ou plus attendent. Mesuré en T9 (1.7.0-bêta.1) : le
 décodeur garde une image de moins (2,1 au lieu de 3,2), soit 17 à 20 ms de moins côté Vita, sans perte de
@@ -329,6 +334,28 @@ de plus de 1,5 image (images affichées en retard ou répétées). Ce sont les c
 profil à l'autre : les moyennes cachent les saccades.
 
 ## Essais (bêta)
+
+**Depuis la 1.7.0-bêta.4** (détail en anglais : [design/tests-1.7.md](design/tests-1.7.md)) : ce que les
+essais de la bêta.3 ont tranché le 13/12.
+- *Décodeur en deux temps* (T12) passe dans la rubrique **Avancé**, activé par les profils Fluide et
+  Latence minimale (Cadencé le laisse sur Non) : côté Vita 41 ms au lieu de 68 en Fluide, 28 au lieu de
+  56 en Latence minimale, 0,5 % d'images perdues. Après l'avoir **désactivé**, relancer VitaMoon : ses
+  réglages restent dans le décodeur jusque-là (le journal le signale). Sur un firmware qui n'aurait pas
+  les fonctions internes, VitaMoon démarre quand même et prend le décodeur habituel.
+- *Rattrapage renforcé* (T5) : retiré.
+- Un essai activé affiche **Recommandé : Non** à droite de sa ligne d'aide.
+- Quitter le jeu depuis la pause ne donne plus qu'un résumé à la fin du `.txt` (celui de la pause est
+  remplacé).
+
+Nouvel essai, sur Non par défaut :
+
+| Option | Ce qu'elle change | Où regarder |
+|---|---|---|
+| Fluide adaptatif (T13) | sans T12, le décodeur gardait environ 2 images, qui amortissaient aussi les images en retard du Wi-Fi. Avec l'essai, l'affichage Fluide garde l'image de réserve qu'une image en retard laisse derrière elle, pendant 10 s après la dernière image arrivée avec 35 ms ou plus de retard (comparé à l'écart de leurs captures sur le PC : une image que le jeu n'a pas faite ne compte pas), au lieu de la jeter au bout d'un tiers de seconde. Environ 17 ms de plus seulement pendant ces moments. Une image en retard de 40 ms fait répéter une image au lieu de deux. Réglable aussi pendant le stream : menu rapide > *Fluide adaptatif (essai)*, avec un repère dans les statistiques. | colonnes `adapt_on` (rafraîchissements avec la réserve gardée) et `late_arr` (images en retard), lignes `adaptive smooth` du journal, `no_new` et délai côté Vita |
+
+À essayer dans une même session en Fluide (FF9, 10 minutes par tour) : Non, Oui, Non depuis le menu
+rapide. Et pour trancher le ressenti sur T12 : un A-B-A T12 Non / Oui / Non dans la même demi-heure, en
+relançant VitaMoon avant chaque tour.
 
 **Depuis la 1.7.0-bêta.3** (détail en anglais : [design/tests-1.7.md](design/tests-1.7.md)) : ce que les
 essais du *Décodeur en deux temps* (T12) ont montré les 12 et 13/12, sur une Vita en 3.65.
