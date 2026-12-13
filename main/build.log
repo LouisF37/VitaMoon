@@ -26,13 +26,13 @@ to suppress it.
 -- Check for working CXX compiler: /home/runner/work/VitaMoon/VitaMoon/vitasdk/bin/arm-vita-eabi-g++ - skipped
 -- Detecting CXX compile features
 -- Detecting CXX compile features - done
--- Configuring done (1.0s)
+-- Configuring done (0.9s)
 -- Generating done (0.0s)
 -- Build files have been written to: /home/runner/work/VitaMoon/VitaMoon/build
-[  1%] Building C object third_party/CMakeFiles/mdnsniff.dir/mdnsniff/udp_sniffer_vita.c.obj
-[  3%] Building C object third_party/CMakeFiles/h264bitstream.dir/h264bitstream/h264_nal.c.obj
+[  0%] Building C object third_party/CMakeFiles/enet.dir/enet/callbacks.c.obj
+[  2%] Building C object third_party/CMakeFiles/mdnsniff.dir/mdnsniff/udp_sniffer_vita.c.obj
+[  2%] Building C object third_party/CMakeFiles/h264bitstream.dir/h264bitstream/h264_nal.c.obj
 [  3%] Building C object third_party/CMakeFiles/inih.dir/inih/ini.c.obj
-[  3%] Building C object third_party/CMakeFiles/enet.dir/enet/callbacks.c.obj
 [  4%] Building C object third_party/CMakeFiles/enet.dir/enet/compress.c.obj
 [  5%] Linking C static library libinih.a
 [  5%] Building C object third_party/CMakeFiles/h264bitstream.dir/h264bitstream/h264_sei.c.obj
@@ -40,11 +40,12 @@ to suppress it.
 [  6%] Building C object third_party/CMakeFiles/h264bitstream.dir/h264bitstream/h264_stream.c.obj
 [  7%] Linking C static library libmdnsniff.a
 [  7%] Built target mdnsniff
-[  8%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/clear.c.obj
-[  9%] Building C object third_party/CMakeFiles/enet.dir/enet/host.c.obj
-[ 10%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/compare.c.obj
-[ 11%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/copy.c.obj
-[ 12%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/gen_uuid.c.obj
+[  8%] Building C object third_party/CMakeFiles/enet.dir/enet/host.c.obj
+[  9%] Building C object third_party/CMakeFiles/enet.dir/enet/list.c.obj
+[ 10%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/clear.c.obj
+[ 11%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/compare.c.obj
+[ 12%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/copy.c.obj
+[ 13%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/gen_uuid.c.obj
 /home/runner/work/VitaMoon/VitaMoon/third_party/libuuid/src/gen_uuid.c: In function 'random_get_bytes':
 /home/runner/work/VitaMoon/VitaMoon/third_party/libuuid/src/gen_uuid.c:97:24: warning: unused variable 'cbuf' [-Wunused-variable]
    97 |         unsigned char *cbuf = buf;
@@ -59,23 +60,22 @@ to suppress it.
 /home/runner/work/VitaMoon/VitaMoon/third_party/libuuid/src/gen_uuid.c:232:42: warning: unused variable 'state_f' [-Wunused-variable]
   232 |         THREAD_LOCAL FILE               *state_f;
       |                                          ^~~~~~~
-[ 13%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/isnull.c.obj
-[ 13%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/pack.c.obj
-[ 14%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/parse.c.obj
+[ 14%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/isnull.c.obj
 [ 14%] Built target param.sfo
-[ 15%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/unpack.c.obj
+[ 15%] Building C object third_party/CMakeFiles/enet.dir/enet/packet.c.obj
+[ 15%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/pack.c.obj
+[ 16%] Building C object third_party/CMakeFiles/enet.dir/enet/peer.c.obj
+[ 17%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/parse.c.obj
 In file included from /home/runner/work/VitaMoon/VitaMoon/third_party/libuuid/src/parse.c:37:
 /home/runner/work/VitaMoon/VitaMoon/third_party/libuuid/src/parse.c: In function 'uuid_parse':
 /home/runner/work/VitaMoon/VitaMoon/third_party/libuuid/src/parse.c:62:31: warning: array subscript has type 'char' [-Wchar-subscripts]
    62 |                 if (!isxdigit(*cp))
       |                               ^~~
-[ 16%] Building C object third_party/CMakeFiles/enet.dir/enet/list.c.obj
-[ 17%] Building C object third_party/CMakeFiles/enet.dir/enet/packet.c.obj
-[ 18%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/unparse.c.obj
-[ 19%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/uuid_time.c.obj
-[ 20%] Building C object third_party/CMakeFiles/enet.dir/enet/peer.c.obj
-[ 21%] Linking C static library liblibuuid.a
-[ 22%] Building C object third_party/CMakeFiles/enet.dir/enet/protocol.c.obj
+[ 18%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/unpack.c.obj
+[ 19%] Building C object third_party/CMakeFiles/enet.dir/enet/protocol.c.obj
+[ 20%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/unparse.c.obj
+[ 21%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/uuid_time.c.obj
+[ 22%] Linking C static library liblibuuid.a
 [ 22%] Built target libuuid
 [ 23%] Building C object third_party/CMakeFiles/enet.dir/enet/unix.c.obj
 [ 24%] Linking C static library libenet.a
@@ -235,6 +235,7 @@ In function 'device_file_path',
 /home/runner/work/VitaMoon/VitaMoon/libgamestream/client.c:370:13: warning: 'hex_to_bytes' defined but not used [-Wunused-function]
   370 | static void hex_to_bytes(const char *in, unsigned char* out, size_t len) {
       |             ^~~~~~~~~~~~
+[ 92%] Building C object CMakeFiles/vitamoon.elf.dir/libgamestream/mkcert.c.obj
 /home/runner/work/VitaMoon/VitaMoon/libgamestream/client.c: In function 'gs_pair':
 /home/runner/work/VitaMoon/VitaMoon/libgamestream/client.c:517:137: warning: '%s' directive output may be truncated writing up to 8191 bytes into a region of size between 4682 and 5025 [-Wformat-truncation=]
   517 |   snprintf(url, sizeof(url), "http://%s:%u/pair?uniqueid=%s&uuid=%s&devicename=%s&updateState=1&phrase=getservercert&salt=%s&clientcert=%s", server->serverInfo.address, server->httpPort, unique_id, uuid_str, device_name, salt_hex, cert_hex);
@@ -242,7 +243,6 @@ In function 'device_file_path',
 /home/runner/work/VitaMoon/VitaMoon/libgamestream/client.c:517:3: note: 'snprintf' output 96 or more bytes (assuming 8630) into a destination of size 5120
   517 |   snprintf(url, sizeof(url), "http://%s:%u/pair?uniqueid=%s&uuid=%s&devicename=%s&updateState=1&phrase=getservercert&salt=%s&clientcert=%s", server->serverInfo.address, server->httpPort, unique_id, uuid_str, device_name, salt_hex, cert_hex);
       |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-[ 92%] Building C object CMakeFiles/vitamoon.elf.dir/libgamestream/mkcert.c.obj
 [ 93%] Building C object CMakeFiles/vitamoon.elf.dir/libgamestream/sps.c.obj
 [ 94%] Building C object CMakeFiles/vitamoon.elf.dir/libgamestream/url.c.obj
 [ 95%] Building C object CMakeFiles/vitamoon.elf.dir/libgamestream/xml.c.obj
@@ -267,14 +267,14 @@ In function 'device_file_path',
 [100%] Built target vitamoon.velf
 [100%] Built target vitamoon.vpk
 total 25M
--rw-r--r-- 1 runner runner  17K Dec 13 08:13 CMakeCache.txt
-drwxr-xr-x 9 runner runner 4.0K Dec 13 08:14 CMakeFiles
--rw-r--r-- 1 runner runner  61K Dec 13 08:13 Makefile
--rw-r--r-- 1 runner runner 2.3K Dec 13 08:13 cmake_install.cmake
--rw-r--r-- 1 runner runner 2.9M Dec 13 08:14 eboot.bin
-drwxr-xr-x 2 runner runner 4.0K Dec 13 08:13 livearea
--rw-r--r-- 1 runner runner  912 Dec 13 08:13 param.sfo
-drwxr-xr-x 3 runner runner 4.0K Dec 13 08:13 third_party
--rwxr-xr-x 1 runner runner 8.2M Dec 13 08:14 vitamoon.elf
--rw-r--r-- 1 runner runner 9.6M Dec 13 08:14 vitamoon.velf
--rw-r--r-- 1 runner runner 4.2M Dec 13 08:14 vitamoon.vpk
+-rw-r--r-- 1 runner runner  17K Dec 13 12:38 CMakeCache.txt
+drwxr-xr-x 9 runner runner 4.0K Dec 13 12:39 CMakeFiles
+-rw-r--r-- 1 runner runner  61K Dec 13 12:38 Makefile
+-rw-r--r-- 1 runner runner 2.3K Dec 13 12:38 cmake_install.cmake
+-rw-r--r-- 1 runner runner 2.9M Dec 13 12:39 eboot.bin
+drwxr-xr-x 2 runner runner 4.0K Dec 13 12:38 livearea
+-rw-r--r-- 1 runner runner  912 Dec 13 12:38 param.sfo
+drwxr-xr-x 3 runner runner 4.0K Dec 13 12:38 third_party
+-rwxr-xr-x 1 runner runner 8.2M Dec 13 12:39 vitamoon.elf
+-rw-r--r-- 1 runner runner 9.6M Dec 13 12:39 vitamoon.velf
+-rw-r--r-- 1 runner runner 4.2M Dec 13 12:39 vitamoon.vpk

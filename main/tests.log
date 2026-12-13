@@ -182,6 +182,34 @@ In function ‘snprintf’,
   ok    lost again: worse than what is shown, said again
 [connection warning] 17 checks, 0 failed
 
+[adaptive]
+  ok    first frame: nothing to compare with
+  ok    on time: not late
+  ok    40 ms later than its capture spacing: 40 ms late
+  ok    the next one, as late as it: not late again
+  ok    earlier than the previous one: not late
+  ok    a frame skipped in between: still compared
+  ok    a frame number going back: not compared
+  ok    no capture time: not compared
+  ok    after an unknown one: not compared
+  ok    a pause (3 s): not lateness
+  ok    the PC captured 50 ms later: arriving 50 ms later is not late
+  ok    test off: never
+  ok    no late frame yet: no reserve
+  ok    within 10 s of a late frame: kept
+  ok    10 s of calm: back to the usual Smooth
+  ok    the millisecond clock wrapping
+  ok    backlog counted from 2 frames, 3 with the reserve
+    16 frames 40 ms late: repeats 30 (test off) / 16 (on); dropped 28 / 14; delay 0.45 / 0.99 refreshes
+  ok    test off: each late frame repeats two pictures
+  ok    test on: one picture fewer repeated for each late frame but the first
+  ok    test on: the reserve is dropped less often
+  ok    the reserve costs delay
+  ok    less than a frame of delay on average
+  ok    frames 20 ms late: the test does not start
+  ok    no late frame: the same with the test on or off
+[adaptive] 24 checks, 0 failed
+
 [url, percentiles, reconnection and PC names]
   ok    space encoded
   ok    unreserved characters kept
@@ -231,9 +259,9 @@ In function ‘snprintf’,
 [config]
   ok    round trip: rear_touch
   ok    round trip: test_immediate_flip
-  ok    round trip: test_catchup_retry
+  ok    round trip: test_adaptive_smooth
   ok    round trip: decode_spacing
-  ok    round trip: test_two_step
+  ok    round trip: two_step_decoder
   ok    round trip: net_indicator
   ok    round trip: library_stats
   ok    round trip: twinkle_stars
@@ -312,8 +340,9 @@ In function ‘snprintf’,
   ok    sanitize: mouse acceleration
   ok    sanitize: tap time out of 100..250 back to 250
   ok    sanitize: unknown sky speed back to a still sky
-  ok    settings of removed tests (1.6 betas, 1.7.0-beta.1) are ignored
+  ok    settings of removed tests (1.6 betas, 1.7.0-beta.1 to 3) are ignored
   ok    a file without decode_spacing (beta.1's test_decode_spacing = false ignored): on, the default
+  ok    a file without two_step_decoder (beta.3's test_two_step = false ignored): on, the default
   ok    sanitize: unknown connection warning back to the pill
   ok    sanitize: NaN motion scale
   ok    sanitize: huge motion scale
@@ -330,6 +359,10 @@ In function ‘snprintf’,
   ok    no decode_spacing in the file, Low latency display: on
   ok    decode_spacing in the file: kept, even for Paced
   ok    decode_spacing = false in the file: kept
+  ok    no two_step_decoder in the file, Paced display: off
+  ok    no two_step_decoder in the file, Low latency display: on
+  ok    two_step_decoder in the file: kept, even for Paced
+  ok    two_step_decoder = false and the adaptive test: kept
   ok    sanitize leaves valid settings alone
     auto bitrate: 960x544@60 8000, 1280x720@60 10000, 1280x720@30 6250 kbps
   ok    auto bitrate grows with the resolution
@@ -350,8 +383,9 @@ In function ‘snprintf’,
   ok    default profile: Smooth with decoder catch-up and low-latency sound
   ok    every test (beta) off by default, and Show frames at once
   ok    spaced decoder calls on by default (1.7.0-beta.2, T9 of beta.1)
+  ok    two-step decoder on by default (1.7.0-beta.4, T12 of beta.2 and beta.3)
   ok    connection warning: the pill by default
-[config] 121 checks, 0 failed
+[config] 127 checks, 0 failed
 
 [sps rewrite]
   ok    test SPS built
@@ -387,6 +421,7 @@ In function ‘snprintf’,
   ok    down: statistics
   ok    statistics toggled, the menu stays
   ok    third row: the display switched, the menu stays
+  ok    fourth row: the adaptive Smooth test switched, the menu stays
   ok    up from the top wraps to Quit
   ok    first press on Quit asks again
   ok    moving away cancels the question
@@ -398,18 +433,18 @@ In function ‘snprintf’,
   ok    and the game gets its buttons
   ok    SELECT closes it too
   ok    keyboard closes the menu
-  ok    fifth row: the delay test
+  ok    sixth row: the delay test
   ok    the delay test closes the menu
   ok    the button that started the test does not reach the game
-  ok    sixth row: the marker
+  ok    seventh row: the marker
   ok    the marker closes the menu
   ok    the button that set the marker does not reach the game
-  ok    seventh row: the frame trace
+  ok    eighth row: the frame trace
   ok    the frame trace closes the menu
   ok    the button that started the trace does not reach the game
   ok    pause closes the menu
   ok    swapped buttons: Circle confirms Back to the game
-[quick menu] 35 checks, 0 failed
+[quick menu] 36 checks, 0 failed
 
 [log]
   ok    lines go in
