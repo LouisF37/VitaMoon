@@ -26,22 +26,22 @@ to suppress it.
 -- Check for working CXX compiler: /home/runner/work/VitaMoon/VitaMoon/vitasdk/bin/arm-vita-eabi-g++ - skipped
 -- Detecting CXX compile features
 -- Detecting CXX compile features - done
--- Configuring done (1.2s)
+-- Configuring done (0.4s)
 -- Generating done (0.0s)
 -- Build files have been written to: /home/runner/work/VitaMoon/VitaMoon/build
 [  1%] Building C object third_party/CMakeFiles/mdnsniff.dir/mdnsniff/udp_sniffer_vita.c.obj
+[  1%] Building C object third_party/CMakeFiles/enet.dir/enet/callbacks.c.obj
 [  2%] Building C object third_party/CMakeFiles/h264bitstream.dir/h264bitstream/h264_nal.c.obj
-[  2%] Building C object third_party/CMakeFiles/enet.dir/enet/callbacks.c.obj
 [  3%] Building C object third_party/CMakeFiles/inih.dir/inih/ini.c.obj
 [  4%] Building C object third_party/CMakeFiles/enet.dir/enet/compress.c.obj
 [  5%] Linking C static library libinih.a
 [  5%] Building C object third_party/CMakeFiles/h264bitstream.dir/h264bitstream/h264_sei.c.obj
 [  5%] Built target inih
-[  6%] Building C object third_party/CMakeFiles/enet.dir/enet/host.c.obj
+[  6%] Building C object third_party/CMakeFiles/h264bitstream.dir/h264bitstream/h264_stream.c.obj
 [  7%] Linking C static library libmdnsniff.a
 [  7%] Built target mdnsniff
 [  8%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/clear.c.obj
-[  9%] Building C object third_party/CMakeFiles/h264bitstream.dir/h264bitstream/h264_stream.c.obj
+[  9%] Building C object third_party/CMakeFiles/enet.dir/enet/host.c.obj
 [ 10%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/compare.c.obj
 [ 11%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/copy.c.obj
 [ 12%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/gen_uuid.c.obj
@@ -59,22 +59,22 @@ to suppress it.
 /home/runner/work/VitaMoon/VitaMoon/third_party/libuuid/src/gen_uuid.c:232:42: warning: unused variable 'state_f' [-Wunused-variable]
   232 |         THREAD_LOCAL FILE               *state_f;
       |                                          ^~~~~~~
-[ 12%] Built target param.sfo
 [ 13%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/isnull.c.obj
+[ 13%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/pack.c.obj
+[ 13%] Built target param.sfo
 [ 14%] Building C object third_party/CMakeFiles/enet.dir/enet/list.c.obj
-[ 14%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/pack.c.obj
 [ 15%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/parse.c.obj
-[ 16%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/unpack.c.obj
-[ 17%] Building C object third_party/CMakeFiles/enet.dir/enet/packet.c.obj
+[ 16%] Building C object third_party/CMakeFiles/enet.dir/enet/packet.c.obj
 In file included from /home/runner/work/VitaMoon/VitaMoon/third_party/libuuid/src/parse.c:37:
 /home/runner/work/VitaMoon/VitaMoon/third_party/libuuid/src/parse.c: In function 'uuid_parse':
 /home/runner/work/VitaMoon/VitaMoon/third_party/libuuid/src/parse.c:62:31: warning: array subscript has type 'char' [-Wchar-subscripts]
    62 |                 if (!isxdigit(*cp))
       |                               ^~~
-[ 18%] Building C object third_party/CMakeFiles/enet.dir/enet/peer.c.obj
-[ 19%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/unparse.c.obj
-[ 20%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/uuid_time.c.obj
-[ 21%] Building C object third_party/CMakeFiles/enet.dir/enet/protocol.c.obj
+[ 17%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/unpack.c.obj
+[ 18%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/unparse.c.obj
+[ 19%] Building C object third_party/CMakeFiles/enet.dir/enet/peer.c.obj
+[ 20%] Building C object third_party/CMakeFiles/enet.dir/enet/protocol.c.obj
+[ 21%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/uuid_time.c.obj
 [ 22%] Linking C static library liblibuuid.a
 [ 22%] Built target libuuid
 [ 23%] Building C object third_party/CMakeFiles/enet.dir/enet/unix.c.obj
@@ -142,6 +142,7 @@ In function 'device_file_path',
 /home/runner/work/VitaMoon/VitaMoon/src/device.c:84:7: note: 'snprintf' output between 2 and 768 bytes into a destination of size 512
    84 |       snprintf(full_path, sizeof(full_path), "%s/%s", dir_path, dirent.d_name);
       |       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[ 59%] Building C object CMakeFiles/vitamoon.elf.dir/src/check_dir.c.obj
 /home/runner/work/VitaMoon/VitaMoon/src/device.c: In function 'device_file_path':
 /home/runner/work/VitaMoon/VitaMoon/src/device.c:112:23: warning: '%s' directive output may be truncated writing up to 4095 bytes into a region of size 512 [-Wformat-truncation=]
   112 |   snprintf(out, 512, "%s%s/%s", config.key_dir, dir, DEVICE_FILE);
@@ -149,7 +150,7 @@ In function 'device_file_path',
 /home/runner/work/VitaMoon/VitaMoon/src/device.c:112:3: note: 'snprintf' output 12 or more bytes (assuming 4107) into a destination of size 512
   112 |   snprintf(out, 512, "%s%s/%s", config.key_dir, dir, DEVICE_FILE);
       |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-[ 59%] Building C object CMakeFiles/vitamoon.elf.dir/src/check_dir.c.obj
+[ 60%] Building C object CMakeFiles/vitamoon.elf.dir/src/wake_on_lan.c.obj
 /home/runner/work/VitaMoon/VitaMoon/src/device.c: In function 'load_device_info':
 /home/runner/work/VitaMoon/VitaMoon/src/device.c:112:23: warning: '%s' directive output may be truncated writing up to 4095 bytes into a region of size 512 [-Wformat-truncation=]
   112 |   snprintf(out, 512, "%s%s/%s", config.key_dir, dir, DEVICE_FILE);
@@ -159,7 +160,6 @@ In function 'device_file_path',
 /home/runner/work/VitaMoon/VitaMoon/src/device.c:112:3: note: 'snprintf' output between 12 and 4362 bytes into a destination of size 512
   112 |   snprintf(out, 512, "%s%s/%s", config.key_dir, dir, DEVICE_FILE);
       |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-[ 60%] Building C object CMakeFiles/vitamoon.elf.dir/src/wake_on_lan.c.obj
 /home/runner/work/VitaMoon/VitaMoon/src/device.c: In function 'load_all_known_devices':
 /home/runner/work/VitaMoon/VitaMoon/src/device.c:220:5: warning: 'strncpy' output may be truncated copying 255 bytes from a string of length 255 [-Wstringop-truncation]
   220 |     strncpy(info.name, ent.d_name, 255);
@@ -267,14 +267,14 @@ In function 'device_file_path',
 [100%] Built target vitamoon.velf
 [100%] Built target vitamoon.vpk
 total 25M
--rw-r--r-- 1 runner runner  17K Dec 13 08:13 CMakeCache.txt
-drwxr-xr-x 9 runner runner 4.0K Dec 13 08:14 CMakeFiles
--rw-r--r-- 1 runner runner  61K Dec 13 08:13 Makefile
--rw-r--r-- 1 runner runner 2.3K Dec 13 08:13 cmake_install.cmake
--rw-r--r-- 1 runner runner 2.9M Dec 13 08:14 eboot.bin
-drwxr-xr-x 2 runner runner 4.0K Dec 13 08:13 livearea
--rw-r--r-- 1 runner runner  912 Dec 13 08:13 param.sfo
-drwxr-xr-x 3 runner runner 4.0K Dec 13 08:13 third_party
--rwxr-xr-x 1 runner runner 8.2M Dec 13 08:14 vitamoon.elf
--rw-r--r-- 1 runner runner 9.6M Dec 13 08:14 vitamoon.velf
--rw-r--r-- 1 runner runner 4.2M Dec 13 08:14 vitamoon.vpk
+-rw-r--r-- 1 runner runner  17K Dec 13 12:38 CMakeCache.txt
+drwxr-xr-x 9 runner runner 4.0K Dec 13 12:38 CMakeFiles
+-rw-r--r-- 1 runner runner  61K Dec 13 12:38 Makefile
+-rw-r--r-- 1 runner runner 2.3K Dec 13 12:38 cmake_install.cmake
+-rw-r--r-- 1 runner runner 2.9M Dec 13 12:38 eboot.bin
+drwxr-xr-x 2 runner runner 4.0K Dec 13 12:38 livearea
+-rw-r--r-- 1 runner runner  912 Dec 13 12:38 param.sfo
+drwxr-xr-x 3 runner runner 4.0K Dec 13 12:38 third_party
+-rwxr-xr-x 1 runner runner 8.2M Dec 13 12:38 vitamoon.elf
+-rw-r--r-- 1 runner runner 9.6M Dec 13 12:38 vitamoon.velf
+-rw-r--r-- 1 runner runner 4.2M Dec 13 12:38 vitamoon.vpk
