@@ -575,9 +575,11 @@ static const char *k_legend =
   "                  this moment); the log gives when its quick menu was opened\n"
   "  clock           the Vita's clock at the end of the second\n"
   "  *_avg = average over the second, *_max = maximum over the second\n"
-  "The end of this file gives percentiles over the whole session: half of the\n"
-  "values are below p50, 95 % below p95, 99 % below p99. Intervals between\n"
-  "shown frames over 1.5 frame times are frames shown late or repeated.\n"
+  "When the stream is paused, a summary of the session so far is added (in case\n"
+  "VitaMoon is closed while paused). The end of this file gives percentiles over\n"
+  "the whole session: half of the values are below p50, 95 % below p95, 99 %\n"
+  "below p99. Intervals between shown frames over 1.5 frame times are frames\n"
+  "shown late or repeated.\n"
   "\n"
   "In-game delay meter: on a quiet screen (a game menu), the PC's answer to a\n"
   "button press is the first frame much larger than the ones before it. Each such\n"
@@ -1216,6 +1218,86 @@ void stream_stats_session_start(int width, int height, int fps, uint32_t refresh
   s_thread_created = true;
 }
 
+/* Percentiles of the session so far, at the end of its description file:
+ * heading names the summary ("whole session", or the one written at a pause). */
+static void write_summary(const char *heading) {
+  SceUID fd = sceIoOpen(s_info_path, SCE_O_WRONLY | SCE_O_APPEND, 0777);
+  if (fd >= 0) {
+    char line[384];
+    snprintf(line, sizeof(line), "\n%s, %u s (percentiles: upper bound of buckets of 0.5 / 0.25 / 0.05 ms):\n",
+             heading, (unsigned)(sess_ms / 1000));
+    write_fd(fd, line);
+    hist_format(line, sizeof(line), "first packet -> visible (r2p)", &h_r2p);
+    write_fd(fd, line);
+    hist_format(line, sizeof(line), "interval between shown frames", &h_interval);
+    write_fd(fd, line);
+    uint32_t intervals = h_interval.n;
+    snprintf(line, sizeof(line), "  %-32s %u of %u (%u.%u %%)\n", "intervals over 1.5 frame times",
+             (unsigned)interval_over, (unsigned)intervals,
+             (unsigned)(intervals ? (uint64_t)interval_over * 100 / intervals : 0),
+             (unsigned)(intervals ? (uint64_t)interval_over * 1000 / intervals % 10 : 0));
+    write_fd(fd, line);
+    hist_format(line, sizeof(line), "hardware decode", &h_decode);
+    write_fd(fd, line);
+    // Frames on screen: refreshes with a new frame, without, flips never seen.
+    uint64_t refreshes = sess_vblanks;
+    uint64_t no_new = refreshes > sess_new_vis ? refreshes - sess_new_vis : 0;
+    snprintf(line, sizeof(line),
+             "  %-32s %u.%u a second; refreshes with no new frame %u.%u %%; flips never seen %u\n",
+             "new frames on screen", (unsigned)(sess_ms ? sess_new_vis * 1000 / sess_ms : 0),
+             (unsigned)(sess_ms ? sess_new_vis * 10000 / sess_ms % 10 : 0),
+             (unsigned)(refreshes ? no_new * 100 / refreshes : 0),
+             (unsigned)(refreshes ? no_new * 1000 / refreshes % 10 : 0), (unsigned)sess_superseded);
+    write_fd(fd, line);
+    uint32_t s10 = hist_percentile(&h_slack, 10), s50 = hist_percentile(&h_slack, 50);
+    snprintf(line, sizeof(line), "  %-32s p10 %u.%02u ms, p50 %u.%02u ms (%u flips)\n",
+             "flip -> the refresh that shows it", (unsigned)(s10 / 1000), (unsigned)(s10 % 1000 / 10),
+             (unsigned)(s50 / 1000), (unsigned)(s50 % 1000 / 10), (unsigned)h_slack.n);
+    write_fd(fd, line);
+    snprintf(line, sizeof(line), "  %-32s %u (%u ms in all, longest %u ms, %u frames lost in them)\n",
+             "stalls of 100 ms or more", (unsigned)sess_stalls, (unsigned)sess_stall_ms,
+             (unsigned)sess_stall_max_ms, (unsigned)sess_stall_lost);
+    write_fd(fd, line);
+    press_counters pc;
+    press_meter_counters(&pc);
+    snprintf(line, sizeof(line),
+             "\nin-game delay meter: %u presses sent, %u measured, %u reliable (in order, unambiguous, "
+             "screen still); no answer within 0.4 s %u, queue full %u, answers with no press waiting %u, "
+             "doubtful answers (over 200 ms on a still screen, not taken) %u, lost %u\n",
+             (unsigned)sess_presses, (unsigned)sess_samples, (unsigned)sess_clean, (unsigned)pc.expired,
+             (unsigned)pc.full, (unsigned)pc.unmatched, (unsigned)pc.doubtful, (unsigned)pc.lost);
+    write_fd(fd, line);
+    if (sess_clean > 0) {
+      hist_format(line, sizeof(line), "press -> first packet", &h_press_first);
+      write_fd(fd, line);
+      hist_format(line, sizeof(line), "press -> visible", &h_press_shown);
+      write_fd(fd, line);
+      if (h_press_react.n > 0) {
+        hist_format(line, sizeof(line), "PC reaction (below 0 counted as 0)", &h_press_react);
+        write_fd(fd, line);
+      }
+    }
+    sceIoClose(fd);
+  }
+}
+
+/* A short summary per app for the library screen (sessions >= 10 s). */
+static void write_app_summary(void) {
+  char path[640], line[160];
+  snprintf(path, sizeof(path), "%.400s/stats/last_%d.txt", config.key_dir, s_app_id);
+  SceUID fd = sceIoOpen(path, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
+  if (fd >= 0) {
+    snprintf(line, sizeof(line), "%u;%u;%u;%u;%04d-%02d-%02d %02d:%02d\n",
+             (unsigned)(sess_shown * 10000 / sess_ms),
+             (unsigned)(sess_r2p_n ? sess_r2p_sum / sess_r2p_n / 100 : 0),
+             (unsigned)sess_lost, (unsigned)(sess_ms / 1000),
+             s_start_time.year, s_start_time.month, s_start_time.day,
+             s_start_time.hour, s_start_time.minute);
+    sceIoWrite(fd, line, strlen(line));
+    sceIoClose(fd);
+  }
+}
+
 void stream_stats_session_end(void) {
   bool was_running = s_running;
   s_running = false;
@@ -1251,85 +1333,27 @@ void stream_stats_session_end(void) {
     }
   }
 
-  /* Percentiles of the whole session, at the end of its description file. */
-  if (was_running && s_info_path[0]) {
-    SceUID fd = sceIoOpen(s_info_path, SCE_O_WRONLY | SCE_O_APPEND, 0777);
-    if (fd >= 0) {
-      char line[384];
-      snprintf(line, sizeof(line),
-               "\nwhole session, %u s (percentiles: upper bound of buckets of 0.5 / 0.25 / 0.05 ms):\n",
-               (unsigned)(sess_ms / 1000));
-      write_fd(fd, line);
-      hist_format(line, sizeof(line), "first packet -> visible (r2p)", &h_r2p);
-      write_fd(fd, line);
-      hist_format(line, sizeof(line), "interval between shown frames", &h_interval);
-      write_fd(fd, line);
-      uint32_t intervals = h_interval.n;
-      snprintf(line, sizeof(line), "  %-32s %u of %u (%u.%u %%)\n", "intervals over 1.5 frame times",
-               (unsigned)interval_over, (unsigned)intervals,
-               (unsigned)(intervals ? (uint64_t)interval_over * 100 / intervals : 0),
-               (unsigned)(intervals ? (uint64_t)interval_over * 1000 / intervals % 10 : 0));
-      write_fd(fd, line);
-      hist_format(line, sizeof(line), "hardware decode", &h_decode);
-      write_fd(fd, line);
-      // Frames on screen: refreshes with a new frame, without, flips never seen.
-      uint64_t refreshes = sess_vblanks;
-      uint64_t no_new = refreshes > sess_new_vis ? refreshes - sess_new_vis : 0;
-      snprintf(line, sizeof(line),
-               "  %-32s %u.%u a second; refreshes with no new frame %u.%u %%; flips never seen %u\n",
-               "new frames on screen", (unsigned)(sess_ms ? sess_new_vis * 1000 / sess_ms : 0),
-               (unsigned)(sess_ms ? sess_new_vis * 10000 / sess_ms % 10 : 0),
-               (unsigned)(refreshes ? no_new * 100 / refreshes : 0),
-               (unsigned)(refreshes ? no_new * 1000 / refreshes % 10 : 0), (unsigned)sess_superseded);
-      write_fd(fd, line);
-      uint32_t s10 = hist_percentile(&h_slack, 10), s50 = hist_percentile(&h_slack, 50);
-      snprintf(line, sizeof(line), "  %-32s p10 %u.%02u ms, p50 %u.%02u ms (%u flips)\n",
-               "flip -> the refresh that shows it", (unsigned)(s10 / 1000), (unsigned)(s10 % 1000 / 10),
-               (unsigned)(s50 / 1000), (unsigned)(s50 % 1000 / 10), (unsigned)h_slack.n);
-      write_fd(fd, line);
-      snprintf(line, sizeof(line), "  %-32s %u (%u ms in all, longest %u ms, %u frames lost in them)\n",
-               "stalls of 100 ms or more", (unsigned)sess_stalls, (unsigned)sess_stall_ms,
-               (unsigned)sess_stall_max_ms, (unsigned)sess_stall_lost);
-      write_fd(fd, line);
-      press_counters pc;
-      press_meter_counters(&pc);
-      snprintf(line, sizeof(line),
-               "\nin-game delay meter: %u presses sent, %u measured, %u reliable (in order, unambiguous, "
-               "screen still); no answer within 0.4 s %u, queue full %u, answers with no press waiting %u, "
-               "doubtful answers (over 200 ms on a still screen, not taken) %u, lost %u\n",
-               (unsigned)sess_presses, (unsigned)sess_samples, (unsigned)sess_clean, (unsigned)pc.expired,
-               (unsigned)pc.full, (unsigned)pc.unmatched, (unsigned)pc.doubtful, (unsigned)pc.lost);
-      write_fd(fd, line);
-      if (sess_clean > 0) {
-        hist_format(line, sizeof(line), "press -> first packet", &h_press_first);
-        write_fd(fd, line);
-        hist_format(line, sizeof(line), "press -> visible", &h_press_shown);
-        write_fd(fd, line);
-        if (h_press_react.n > 0) {
-          hist_format(line, sizeof(line), "PC reaction (below 0 counted as 0)", &h_press_react);
-          write_fd(fd, line);
-        }
-      }
-      sceIoClose(fd);
-    }
-  }
+  /* Percentiles of the whole session, at the end of its description file, and
+   * the short summary of the app for the library screen. */
+  if (was_running && s_info_path[0])
+    write_summary("whole session");
+  if (was_running && s_app_id != 0 && sess_ms >= 10000)
+    write_app_summary();
+}
 
-  /* Keep a short summary per app for the library screen (sessions >= 10 s). */
-  if (was_running && s_app_id != 0 && sess_ms >= 10000) {
-    char path[640], line[160];
-    snprintf(path, sizeof(path), "%.400s/stats/last_%d.txt", config.key_dir, s_app_id);
-    SceUID fd = sceIoOpen(path, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
-    if (fd >= 0) {
-      snprintf(line, sizeof(line), "%u;%u;%u;%u;%04d-%02d-%02d %02d:%02d\n",
-               (unsigned)(sess_shown * 10000 / sess_ms),
-               (unsigned)(sess_r2p_n ? sess_r2p_sum / sess_r2p_n / 100 : 0),
-               (unsigned)sess_lost, (unsigned)(sess_ms / 1000),
-               s_start_time.year, s_start_time.month, s_start_time.day,
-               s_start_time.hour, s_start_time.minute);
-      sceIoWrite(fd, line, strlen(line));
-      sceIoClose(fd);
-    }
-  }
+/* The stream is paused (Quick menu > Pause, START + L + R): the summaries are
+ * written now as well (1.7.0-beta.3), as VitaMoon is often closed from the
+ * library while a stream is paused, which used to lose them. The end of the
+ * stream writes the whole session's summary after this one. */
+void stream_stats_on_pause(void) {
+  if (!s_running || sess_ms < 1000)
+    return;
+  if (s_info_path[0])
+    write_summary("summary at the pause (in case VitaMoon is closed while paused; the whole session follows at the "
+                  "end of the stream)");
+  if (s_app_id != 0 && sess_ms >= 10000)
+    write_app_summary();
+  LOGI("stats", "summary written at the pause, %u s into the stream", (unsigned)(sess_ms / 1000));
 }
 
 uint32_t stream_stats_elapsed_s(void) {

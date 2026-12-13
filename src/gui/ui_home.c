@@ -19,7 +19,8 @@
  * Kept light: the PC files and the summaries of the settings and the help are
  * read when the screen opens or comes back, not while it is shown; covers are
  * loaded one per frame, at most COVER_SLOTS, and freed before any other screen
- * (a stream needs the memory).
+ * (a stream needs the memory), except Settings and Help since 1.7.0-beta.3:
+ * coming back from those read them all again, a hitch of about 25 ms a cover.
  */
 #include "ui_home.h"
 #include "home_logic.h"
@@ -143,6 +144,7 @@ typedef struct {
 
 static home_cover covers[COVER_SLOTS];
 static int cover_count = 0;
+static char covers_dir[256];   /* the folder they were read from: kept when the home comes back to the same one */
 /* Covers loaded since the last log line: how many, how long in all, the
  * slowest (written once there is nothing left to load). */
 static int covers_timed = 0;
@@ -155,6 +157,7 @@ static void covers_free(void) {
   }
   memset(covers, 0, sizeof(covers));
   cover_count = 0;
+  covers_dir[0] = 0;
   covers_timed = 0;
   covers_time_us = covers_slowest_us = 0;
 }
@@ -274,7 +277,6 @@ static void load_help_cards(void) {
 
 static void load_view(void) {
   static home_games candidate;   /* menus thread only, kept off the stack */
-  covers_free();
   memset(&view, 0, sizeof(view));
   view.host = -1;
   view.connected = ui_connect_connected();
@@ -319,6 +321,13 @@ static void load_view(void) {
   if (view.has_games) {
     int skip = view.connected ? view.paused_id : (view.resume ? view.resume->id : 0);
     view.row_count = home_row_games(&view.games, skip, view.row, ROW_GAMES);
+  }
+  /* the covers still loaded (back from Settings or Help) are kept if they come
+   * from the folder of the PC shown now */
+  const char *dir = view.has_games ? view.games.covers : "";
+  if (strcmp(covers_dir, dir) != 0) {
+    covers_free();
+    snprintf(covers_dir, sizeof(covers_dir), "%s", dir);
   }
   load_settings_cards();
   load_help_cards();
@@ -1128,6 +1137,11 @@ static void before_page(bool stop_scan) {
     stop_host_scan_thread();
 }
 
+/* Settings and Help: light pages, the covers stay loaded for the return. */
+static void before_light_page(void) {
+  ui_end();
+}
+
 static void after_page(void) {
   gui_perf_page("home");
   load_view();
@@ -1231,7 +1245,7 @@ static void act_computers(int item) {
  * so that it forgets what it found for the other one. */
 static void open_settings(int category) {
   bool away = config.away;
-  before_page(false);
+  before_light_page();
   if (category < 0)
     ui_settings_menu();
   else
@@ -1242,7 +1256,7 @@ static void open_settings(int category) {
 }
 
 static void open_help(int topic) {
-  before_page(false);
+  before_light_page();
   ui_help(topic);
   after_page();
 }
