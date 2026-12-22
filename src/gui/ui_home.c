@@ -250,19 +250,6 @@ static void load_settings_cards(void) {
              changed);
     label_value(c->line[1], sizeof(c->line[1]), SETTINGS_SUM_REMOTE);
   }
-
-  c = &view.settings[SETTINGS_CAT_TESTS];
-  const char *names[2] = {NULL, NULL};
-  int on = ui_settings_tests_on(names, 2);
-  if (on == 0) {
-    snprintf(c->value, sizeof(c->value), "%s", tr("None"));
-    snprintf(c->line[0], sizeof(c->line[0]), "%s", tr("As in 1.0"));
-  } else {
-    snprintf(c->value, sizeof(c->value), i18n_plural(on) ? tr("%d options on") : tr("%d option on"), on);
-    for (int k = 0; k < 2; k++)
-      if (names[k])
-        snprintf(c->line[k], sizeof(c->line[k]), "%s", names[k]);
-  }
 }
 
 static void load_help_cards(void) {
@@ -693,11 +680,13 @@ static void panel_layout(int menu, home_panel *p, rect *where) {
     }
     case HOME_MENU_SETTINGS: {
       float w = (AREA_W - 3 * GAP) / 4;
+      // Four cards on the first row; Touch and Advanced take two columns
+      // each on the second (Tests (beta) had the last two until 1.7.0-beta.4).
       for (int c = 0; c < SETTINGS_CAT_COUNT; c++) {
-        int row = c < 4 ? 0 : 1, col = c < 4 ? c : c - 4;
-        i = home_panel_add(p, row, col, c == SETTINGS_CAT_TESTS ? 2 : 1);
+        int row = c < 4 ? 0 : 1, col = c < 4 ? c : (c - 4) * 2, span = c < 4 ? 1 : 2;
+        i = home_panel_add(p, row, col, span);
         where[i] = (rect){AREA_X + col * (w + GAP), PREVIEW_TOP + row * (CARD_H + GAP),
-                          c == SETTINGS_CAT_TESTS ? 2 * w + GAP : w, CARD_H};
+                          span == 2 ? 2 * w + GAP : w, CARD_H};
       }
       break;
     }

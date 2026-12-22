@@ -3,6 +3,51 @@
 All notable changes of this project. Versions follow [Semantic Versioning](https://semver.org);
 milestones are named after the phases of the moon ([docs/RELEASING.md](docs/RELEASING.md)).
 
+## 1.7.0-rc.1 "Premier Quartier" (2026-12-22)
+
+The version candidate of 1.7.0: what the tests of 1.7.0-beta.4 settled (15 to 21 December 2026, Final
+Fantasy IX at 60 frames a second, 960 x 544, about 9 hours of play), the fixes they called for, and no
+test option left. Details: [docs/design/tests-1.7.md](docs/design/tests-1.7.md).
+
+- **On-screen keyboard fixed** (quick menu > *Keyboard*, START + left): with the *Text* layout, the
+  default since 1.0.0-beta.2, the Vita refused to open it (0x80100703, "invalid parameter", log of 22
+  December 2026, eight tries on the Windows sign-in screen): no language was given to the keyboard. It now
+  gets the language of the menus, not forced (the Vita's own keyboards stay offered), as SDL does; if the
+  Vita still refuses, VitaMoon tries once more with the English keyboard of the fork this keyboard comes
+  from (AorsiniYT/vita-moonlight-motion), and logs both answers. Typed text still reaches the PC as text,
+  whatever its keyboard layout. The buffer for the typed text gets the room the Vita's keyboard may use
+  (SDL's size), and its work area is word-aligned.
+- **Spaced decoder calls and two-step decoder always on**, their rows gone from *Advanced*: 41 ms on the
+  Vita side instead of 68 in Smooth (T12), one picture less inside the decoder (T9), as smooth. They follow
+  the display (`config_decoder_tuned()`): on with Smooth and Lowest latency, off with Paced, never
+  measured with them, as the Paced profile set them. Their keys in the settings file are no longer read
+  nor written. The Paced profile's help says so.
+- **Removed: Adaptive Smooth** (test T13 of beta.4) and its row in the quick menu: no effect measured
+  over 2 h 40 of play with it and 1 h 20 without (refreshes without a new frame in the seconds with a
+  late frame: 4.9 a second with it, 5.2 without; 42 ms on the Vita side against 41). The CSV loses its
+  `adapt_on` column; `late_arr` stays.
+- **No more *Tests (beta)***: the category held only that test. The home screen's Settings preview shows
+  six cards, Touch and Advanced over two columns each. The quick menu has nine rows.
+- **Launching a game from the home screen**: one request less. The PC's status was read three times in a
+  second (two `/serverinfo` to open it, a third one by the library); it is not read again when it is
+  under 3 s old, about 0.3 s less of a still moon. While the PC's games are read, the moon says so
+  (*Reading the games of the PC...*).
+- **One .txt per stream to send**: the statistics `.txt` (`stats/session-<date>.txt`) now ends with the
+  log of the stream, from its launch to its end (or to the pause, replaced at the next summary like the
+  summary itself): the settings, the summary and what happened in one file. The `.csv` still has the
+  figures of every second, and `logs/` the log of the whole run.
+- **Controls**: how often they are really read, for the delay of the controls. The summary gives the
+  interval between two controller reads (p50, p95, p99, max) and the log a line at the end of the stream
+  (`controls read every ... ms`). The in-game delay meter starts at the reading: the wait before it, half
+  an interval on average, is not in it.
+- **Not changed**: the sound queue of moonlight-common-c (30 packets). Its 31 overflows in the logs of
+  15 to 21 December all came right after a Wi-Fi freeze, when the sound that waited arrives at once; the
+  low-latency sound drops sound piled up after a freeze anyway, so a larger queue would delay the sound,
+  not save it. The connection warning is the one of 1.7.0-beta.2 (Pill, Line).
+- Tests: `test_config.c` (the decoder's tuning by display, the old keys read without harm and not written
+  again); `test_adaptive.c` keeps the late frames only; `test_quickmenu.c` (nine rows). The UI preview goes
+  through six categories.
+
 ## 1.7.0-beta.4 "Premier Quartier" (2026-12-13)
 
 What the tests of 1.7.0-beta.3 settled (13 December 2026, Final Fantasy IX at 60 frames a second, 960 x

@@ -40,6 +40,16 @@
 
 static log_ring s_ring;
 static SceKernelLwMutexWork s_lock;
+/* The run's file: held while the ring is emptied into it (the writer thread,
+ * log_copy_session()), so that its lines keep their order. */
+static SceKernelLwMutexWork s_file_lock;
+static char s_chunk[8 * 1024];      /* under s_file_lock */
+static char s_copy[8 * 1024];       /* under s_file_lock */
+/* Bytes taken into the ring since the file was opened (under s_lock): they
+ * reach the file in that order, so this is also where the next line will
+ * start in it. s_session_mark: that place when the last stream was launched. */
+static uint32_t s_pushed;
+static volatile uint32_t s_session_mark;
 static SceUID s_sema = -1;
 static SceUID s_thread = -1;
 static SceUID s_fd = -1;
@@ -82,7 +92,8 @@ static void emit_locked(const char *stamp, log_level level, const char *tag, con
     len = sizeof(s_line) - 1;
     s_line[len - 1] = '\n';
   }
-  log_ring_push(&s_ring, s_line, (size_t)len);
+  if (log_ring_push(&s_ring, s_line, (size_t)len))
+    s_pushed += (uint32_t)len;
 }
 
 static void report_locked(const char *stamp, const char *fmt, uint32_t count) {
@@ -112,10 +123,21 @@ static void write_file(const char *data, size_t len) {
     s_file_bytes += (unsigned)ret;
 }
 
+/* Writes what the ring holds to the file. Under s_file_lock. */
+static void drain_ring_locked(void) {
+  for (;;) {
+    sceKernelLockLwMutex(&s_lock, 1, NULL);
+    size_t n = log_ring_pop(&s_ring, s_chunk, sizeof(s_chunk));
+    sceKernelUnlockLwMutex(&s_lock, 1);
+    if (n == 0)
+      break;
+    write_file(s_chunk, n);
+  }
+}
+
 static int writer_main(SceSize args, void *argp) {
   (void)args;
   (void)argp;
-  static char chunk[8 * 1024];
   for (;;) {
     SceUInt timeout = 1000 * 1000;
     sceKernelWaitSema(s_sema, 1, &timeout);
@@ -135,14 +157,9 @@ static int writer_main(SceSize args, void *argp) {
     }
     sceKernelUnlockLwMutex(&s_lock, 1);
 
-    for (;;) {
-      sceKernelLockLwMutex(&s_lock, 1, NULL);
-      size_t n = log_ring_pop(&s_ring, chunk, sizeof(chunk));
-      sceKernelUnlockLwMutex(&s_lock, 1);
-      if (n == 0)
-        break;
-      write_file(chunk, n);
-    }
+    sceKernelLockLwMutex(&s_file_lock, 1, NULL);
+    drain_ring_locked();
+    sceKernelUnlockLwMutex(&s_file_lock, 1);
   }
   return 0;
 }
@@ -212,7 +229,8 @@ void log_init(const char *dir) {
   if (s_ready)
     return;
   log_ring_init(&s_ring);
-  if (sceKernelCreateLwMutex(&s_lock, "log", 0, 0, NULL) < 0)
+  if (sceKernelCreateLwMutex(&s_lock, "log", 0, 0, NULL) < 0 ||
+      sceKernelCreateLwMutex(&s_file_lock, "log_file", 0, 0, NULL) < 0)
     return;
   /* <data>/logs/vitamoon-<start>.log, one per run (log_files.h) */
   char logs[200], name[64];
@@ -251,6 +269,40 @@ bool log_detailed(void) {
 void log_flush(void) {
   if (s_ready)
     sceKernelSignalSema(s_sema, 1);
+}
+
+void log_session_mark(void) {
+  if (!s_ready)
+    return;
+  sceKernelLockLwMutex(&s_lock, 1, NULL);
+  s_session_mark = s_pushed;
+  sceKernelUnlockLwMutex(&s_lock, 1);
+}
+
+uint32_t log_copy_session(int out) {
+  if (!s_ready || s_fd < 0 || out < 0)
+    return 0;
+  uint32_t copied = 0;
+  sceKernelLockLwMutex(&s_file_lock, 1, NULL);
+  drain_ring_locked();
+  uint32_t from = s_session_mark, to = s_file_bytes;   /* to: the lines that reached the card */
+  if (from < to) {
+    SceUID in = sceIoOpen(s_path, SCE_O_RDONLY, 0);
+    if (in >= 0) {
+      if (sceIoLseek(in, from, SCE_SEEK_SET) == (SceOff)from) {
+        while (copied < to - from) {
+          uint32_t want = to - from - copied;
+          int n = sceIoRead(in, s_copy, want < sizeof(s_copy) ? want : sizeof(s_copy));
+          if (n <= 0 || sceIoWrite(out, s_copy, (SceSize)n) != n)
+            break;
+          copied += (uint32_t)n;
+        }
+      }
+      sceIoClose(in);
+    }
+  }
+  sceKernelUnlockLwMutex(&s_file_lock, 1);
+  return copied;
 }
 
 static void vwrite_budget(log_budget *budget, log_level level, const char *tag, const char *fmt, va_list va) {

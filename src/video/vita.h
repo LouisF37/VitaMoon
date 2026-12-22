@@ -34,7 +34,5 @@ void vitavideo_hide_poor_net_indicator();
 /* Quick menu > Display: DISPLAY_MODE_SMOOTH or DISPLAY_MODE_LOW_LATENCY, for
  * the stream in progress (the display thread switches before its next frame). */
 void vitavideo_request_display_mode(int mode);
-/* Quick menu or Settings: Tests (beta) > Adaptive Smooth, applied at once. */
-void vitavideo_set_adaptive_smooth(bool on);
 int vitavideo_initialized();
 

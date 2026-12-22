@@ -107,6 +107,13 @@ static void report_host_error(int ret, const char *address) {
   }
 }
 
+/* When host_open() last read the PC's status (0: not since the last visit of
+ * its screens). The library's visit right after it does not ask again: the
+ * three /serverinfo requests of a launch from the home screen were one too
+ * many (about 0.3 s of a still moon, log of 22 December 2026). */
+static SceUInt64 host_status_us = 0;
+#define HOST_STATUS_FRESH_US (3 * 1000 * 1000ULL)
+
 /* Reads the status of a PC (one plain and one secure request) and keeps it in
  * `server`. Returns GS_OK when the PC can be used. */
 static int host_open(const char *name, char *address, uint16_t port) {
@@ -118,6 +125,7 @@ static int host_open(const char *name, char *address, uint16_t port) {
   vitapower_busy_end();
   if (ret == GS_UNSUPPORTED_VERSION && config.unsupported_version)
     ret = GS_OK;
+  host_status_us = ret == GS_OK ? sceKernelGetProcessTimeWide() : 0;
   char address_log[64];
   route_address_for_log(address, address_log, sizeof(address_log));
   if (ret == GS_OK) {
@@ -142,7 +150,7 @@ typedef struct {
   int display_mode;
   bool low_latency_audio, decoder_catchup, decode_yuv, thread_pinning;
   int reorder_wait_ms;
-  bool test_immediate_flip, decode_spacing, two_step_decoder;
+  bool test_immediate_flip;   /* the decoder's tuning follows display_mode (config_decoder_tuned) */
 } stream_start_settings;
 
 static stream_start_settings started_with;
@@ -166,8 +174,6 @@ static void read_start_settings(stream_start_settings *out, int width, int heigh
   out->thread_pinning = config.thread_pinning;
   out->reorder_wait_ms = config.video_reorder_wait_ms;
   out->test_immediate_flip = config.test_immediate_flip;
-  out->decode_spacing = config.decode_spacing;
-  out->two_step_decoder = config.two_step_decoder;
 }
 
 static bool start_settings_changed(void) {
@@ -258,6 +264,8 @@ void ui_connect_preview_moon(const char *host, int stage) {
  * report_errors is set (a reconnection retries quietly instead). */
 static int start_stream(int appId, bool report_errors) {
   const SceUInt64 began = sceKernelGetProcessTimeWide();
+  // The statistics file of this stream ends with the log from here (log.h).
+  log_session_mark();
   // The menu page being timed ends here (its line is logged): until 1.7.0-
   // beta.1 the home page went on counting through the stream, and the line
   // written when it came back held the whole stream as one frame.
@@ -721,9 +729,20 @@ int ui_connected_menu() {
     vitapower_busy_begin();
     // What runs on the PC may have changed since the PC was opened (a game
     // closed there, a launch refused): the library and its Play / Resume
-    // follow the PC, not what the Vita last believed.
-    if (gs_update_status(&server) != GS_OK)
+    // follow the PC, not what the Vita last believed. Not when host_open()
+    // has just read it.
+    SceUInt64 status_age_us = host_status_us ? sceKernelGetProcessTimeWide() - host_status_us : 0;
+    host_status_us = 0;
+    if (status_age_us != 0 && status_age_us < HOST_STATUS_FRESH_US)
+      LOGD("host", "status read %u ms ago: not asked again", (unsigned)(status_age_us / 1000));
+    else if (gs_update_status(&server) != GS_OK)
       LOGW("host", "status not read again: %s", gs_error ? gs_error : "");
+    // A game started from the home screen: the moon says what it waits for.
+    if (pending_launch_id != 0) {
+      char title[192];
+      snprintf(title, sizeof(title), tr("Connecting to %s..."), connected_host_name);
+      flash_moon(0, title, tr("Reading the games of the PC..."), false);
+    }
     // The list read last time goes: one more copy of every title was kept per
     // visit (the screens copy what they keep from it).
     xml_free_applist(server_applist);
@@ -908,6 +927,7 @@ device_info_t* ui_connect_and_pairing(device_info_t *info) {
   vita_debug_log("[CONNECT] adding name=%s, ip=%s, port=%d", info->name, info->internal, info->port);
 
   int ret = host_open(info->name, info->internal, info->port);
+  host_status_us = 0;   /* pairing changes the status: the next visit reads it */
   if (ret != GS_OK) {
     report_host_error(ret, info->internal);
     return NULL;

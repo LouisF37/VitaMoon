@@ -1,28 +1,21 @@
 #ifndef ADAPTIVE_LOGIC_H
 #define ADAPTIVE_LOGIC_H
 
-/* Tests (beta) > Adaptive Smooth (1.7.0-beta.4). Kept free of Vita calls so
- * that it is tested on a PC (tools/tests/test_adaptive.c); video/vita.c uses it.
+/* Late frames: a frame whose first packet came ADAPT_LATE_US or more later
+ * than the previous frame's, compared with the time between their captures on
+ * the PC (so a frame the game did not make, a skipped frame, is not late).
+ * Counted for the statistics (late_arr); kept free of Vita calls so that it is
+ * tested on a PC (tools/tests/test_adaptive.c); video/vita.c uses it.
  *
- * The Smooth display shows the oldest frame waiting. When a frame comes late,
- * its refresh repeats the previous picture, and the late frame then arrives
- * with the next one: one frame is left waiting after each pick, a reserve that
- * absorbs the next late frame. Until beta.3 this reserve was always dropped
- * after SMOOTH_BACKLOG_LIMIT refreshes (about a third of a second), as it adds
- * a frame of delay. With the two-step decoder the decoder no longer keeps
- * about 2 frames of its own, which used to absorb the Wi-Fi's late frames too.
- *
- * The test keeps that one reserve frame while arrivals are irregular: from a
- * frame that came ADAPT_LATE_US or more late, until ADAPT_CALM_MS without
- * another. It costs one frame of delay (about 17 ms) only then; a second frame
- * waiting is still dropped as before. Lateness is measured against the PC's
- * capture times: a frame the game did not make (a skipped frame) is not late. */
+ * 1.7.0-beta.4 also used them for the Adaptive Smooth test: the Smooth display
+ * kept one reserve frame for 10 s after a late frame, instead of dropping it
+ * after about a third of a second. No effect was measured (2 h 40 of play
+ * with it, 1 h 20 without, 17 to 21 December 2026): removed in 1.7.0-rc.1. */
 
 #include <stdbool.h>
 #include <stdint.h>
 
 #define ADAPT_LATE_US  35000u     /* a frame this much later than the previous one, compared with their captures */
-#define ADAPT_CALM_MS  10000u     /* the reserve is kept until this long without a late frame */
 #define ADAPT_RESET_US 2000000    /* a gap this large is a pause or a clock jump, not lateness */
 
 /* Decode thread: the arrival of the frames handed to the display. */
@@ -56,20 +49,6 @@ static inline uint32_t adapt_lateness(adapt_arrivals *a, int frame, uint64_t rec
   if (late <= 0 || late >= ADAPT_RESET_US)
     return 0;
   return (uint32_t)late;
-}
-
-/* Display thread: whether the reserve frame is kept now. late_count: late
- * frames so far in the stream; late_ms: when the last one arrived, and now_ms,
- * on the same millisecond clock (32 bits, wrapping). */
-static inline bool adapt_keep_reserve(bool enabled, uint32_t late_count, uint32_t late_ms, uint32_t now_ms) {
-  return enabled && late_count > 0 && (uint32_t)(now_ms - late_ms) < ADAPT_CALM_MS;
-}
-
-/* SMOOTH, at each pick: frames waiting (the one picked included) from which a
- * lasting backlog is counted. 2 means a frame left after the pick; with the
- * reserve kept, only a second one counts. */
-static inline int adapt_backlog_from(bool keep_reserve) {
-  return keep_reserve ? 3 : 2;
 }
 
 #endif // ADAPTIVE_LOGIC_H

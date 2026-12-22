@@ -21,7 +21,7 @@ five patches, listed in [third_party/patches/README.md](../../third_party/patche
    packets that filled one late, and a hook after each controller packet went out
    (`LiVitaInputSent()`, the time from VitaMoon's hand-off to the network).
 5. **Frame queue** (1.6.0-beta.4): `LiVitaDecodeQueueSize()` sets how many complete frames may wait
-   for the decoder (15 upstream, 60 with *Tests (beta) > Longer frame queue*): after a Wi-Fi freeze,
+   for the decoder (15 upstream, 60 since 1.7, the test T6 of 1.6): after a Wi-Fi freeze,
    an overflow throws every queued frame away and waits for a key frame.
 
 The FEC is [nanors](https://github.com/sleepybishop/nanors), whose ARM NEON path the Vita toolchain

@@ -69,7 +69,6 @@ void vitapower_stop(void) {}
 void vitavideo_show_poor_net_indicator(void) {}
 void vitavideo_hide_poor_net_indicator(void) {}
 void vitavideo_request_display_mode(int mode) {}
-void vitavideo_set_adaptive_smooth(bool on) {}
 void stream_stats_on_conn_status(bool poor) {}
 void save_device_info(const device_info_t *info) {}
 bool update_device(device_info_t *info) { return true; }
@@ -636,7 +635,7 @@ static void scenario_home_no_answer(void) {
 static void scenario_settings(void) {
   preview_wait(12);
   preview_snap("settings_1_categories");
-  for (int c = 0; c < 7; c++) {
+  for (int c = 0; c < 6; c++) {   /* six categories since 1.7.0-rc.1 (no Tests (beta)) */
     char name[64];
     preview_press(SCE_CTRL_RIGHT);          /* enter the rows */
     snprintf(name, sizeof(name), "settings_cat%d_a", c + 1);
@@ -674,18 +673,12 @@ static void scenario_settings_change(void) {
   preview_press(SCE_CTRL_RIGHT);
   preview_press(SCE_CTRL_DOWN); preview_press(SCE_CTRL_DOWN); preview_press(SCE_CTRL_DOWN);
   preview_snap("settings_advanced_rows");
-  /* Tests (beta): the stronger catch-up's row */
-  preview_press(SCE_CTRL_CIRCLE);
-  preview_press(SCE_CTRL_RTRIGGER);
-  preview_press(SCE_CTRL_RIGHT);
-  preview_press(SCE_CTRL_DOWN); preview_press(SCE_CTRL_DOWN);
-  preview_snap("settings_tests_rows");
   /* General: change the theme twice. The setting is applied in the middle of a
    * frame that has already drawn the old background (it froze beta.5 on a
    * Vita); fake_vita2d.c breaks the preview if that background is freed too
    * early. */
   preview_press(SCE_CTRL_CIRCLE);
-  for (int i = 0; i < 6; i++) preview_press(SCE_CTRL_LTRIGGER);
+  for (int i = 0; i < 5; i++) preview_press(SCE_CTRL_LTRIGGER);   /* Advanced back to General */
   preview_press(SCE_CTRL_RIGHT);
   preview_press(SCE_CTRL_DOWN); preview_press(SCE_CTRL_DOWN);   /* Connection, Language, Theme */
   preview_press(SCE_CTRL_RIGHT);

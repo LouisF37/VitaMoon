@@ -276,5 +276,7 @@ void log_vwrite(log_level level, const char *tag, const char *fmt, va_list va) {
 void log_set_detailed(bool on) {}
 bool log_detailed(void) { return false; }
 void log_flush(void) {}
+void log_session_mark(void) {}
+uint32_t log_copy_session(int out) { return 0; }
 void log_system_state(const char *when) {}
 void log_mcc(const char *fmt, ...) {}

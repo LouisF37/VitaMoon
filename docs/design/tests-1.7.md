@@ -310,3 +310,60 @@ Final Fantasy IX at 60 frames a second, 960 x 544, at home; rows 113 to 117 of t
   or the end of the stream): the `.txt` is read back and written again up to where it began, as the
   Vita's file calls have no truncate (`cut_file()`).
 - **Settings**: a test turned on shows "Recommended: Off" as its tag.
+
+## What the tests of 1.7.0-beta.4 showed (15 to 21 December 2026)
+
+Final Fantasy IX at 60 frames a second, 960 x 544, Smooth unless stated, about 9 hours of play over 17
+sessions with their logs (the workbook's rows 127 to 133).
+
+- **Adaptive Smooth (T13)**: no effect measured. 2 h 40 with it, 1 h 20 without: refreshes without a new
+  frame in the seconds with a late frame, 4.9 a second with it against 5.2 (1.9 against 2.0 in calm
+  seconds); 42 ms on the Vita side against 41. Removed in rc.1.
+- **The best Smooth sessions so far** (20 December, morning and evening): 57.7 and 57.6 new frames a
+  second, 0.19 and 0.17 late frames a second, 2.1 and 3.5 sound gaps a minute; 116 ms in game over 5
+  reliable presses.
+- **Test page** (press to picture): 82.6 ms in Lowest latency and 82.7 in Smooth on 15 December (the
+  PC's part 51 to 58 and 40 ms, decoding 11 ms each time); 116 ms on 18 December and 99 ms on 19 December
+  in Smooth, the difference in the PC's part (83 and 57 ms). In game, the PC's reaction (from the press
+  sent to the first packet of its answer, without the ping and the encoding) has a median of 78 ms over
+  132 reliable presses (64 to 107 between the quartiles).
+- **Wi-Fi collapse** (19 December, 23:13 to 23:25): 40 to 80 % of the video packets lost during the
+  blackouts while the sound came through, 143 key frames in 4 min 42, blackouts up to 33 s. The PC
+  captured normally: the link failed, not the stream.
+- **Sound**: the 31 `Audio packet queue overflow` lines of moonlight-common-c all come right after a Wi-Fi
+  freeze, when the sound that waited arrives at once (30 packets of 5 ms is the queue); the low-latency
+  sound drops sound piled up after a freeze anyway. Not changed.
+- **Launch**: from the press on the home screen, two `/serverinfo` to open the PC, a third one and the
+  `/applist` for the library, about 1 s in all before the launch request. The rest is on the PC's side:
+  it answered the launch request in 5.3 s on 22 December, and the stream setup (RTSP) took 4 to 6.5 s in
+  the sessions of 15 to 21 December.
+- **On-screen keyboard** (22 December, on the Windows sign-in screen, eight tries from the quick menu and
+  with START + left): `sceImeOpen` answered 0x80100703 (`SCE_IME_ERROR_INVALID_PARAM`) each time. The
+  *Text* layout gave the keyboard no language (`supportedLanguages = 0`, not forced), the only parameter
+  that differs from the fork the keyboard comes from (AorsiniYT/vita-moonlight-motion: English or Spanish,
+  forced); SDL gives one too (English, not forced).
+
+## Changes of 1.7.0-rc.1
+
+- **Decoder**: `decode_spacing` and `two_step_decoder` are no longer settings: `config_decoder_tuned()`
+  (`src/config.h`) turns both on for every display but Paced, the values the profiles set in beta.4. The
+  rows, their help, their keys in the settings file and their place in the start settings compared at a
+  resume are gone; the stream's header line and the press-to-picture file still print them.
+- **Adaptive Smooth** removed: the setting, the quick menu row (`QM_ADAPTIVE`), `vitavideo_set_adaptive_
+  smooth()`, the reserve in `slot_pick_for_display()` (a backlog counts from 2 frames again, as before
+  beta.4), `adapt_keep_reserve()` and `adapt_backlog_from()`, the CSV column `adapt_on` and its summary
+  line. The late frames stay (`adapt_lateness()`, column `late_arr`).
+- **Tests (beta)** category removed (`CAT_TESTS`, `SETTINGS_CAT_TESTS`, `ui_settings_tests_on()`); the
+  home screen's Settings preview gives Touch and Advanced two columns each.
+- **Keyboard**: with the *Text* layout, `supportedLanguages` is the language of the menus (English, French
+  or Spanish) and `languagesForced` stays false; a refusal is tried once more with English, forced. The
+  input buffer is `SCE_IME_MAX_PREEDIT_LENGTH + 4 + 1` characters, the work area word-aligned.
+- **Launch**: `host_open()` notes when it read the status; `ui_connected_menu()` does not read it again
+  within 3 s (`HOST_STATUS_FRESH_US`), and shows a moon with *Reading the games of the PC...* before the
+  `/applist` of a launch from the home screen. Adding a PC (pairing) clears the note.
+- **One .txt per stream**: `log_session_mark()` at the start of `start_stream()` notes where the log stands
+  (bytes taken into the ring so far, which reach the file in that order); `write_summary()` ends with
+  `log_copy_session()`, which empties the ring into the run's file and copies it from that place. The
+  writer thread and the copy share a lock on the file.
+- **Controls**: a whole-session histogram of the interval between two controller reads (0.1 ms buckets,
+  gaps of a second or more left out), in the summary and in a log line at the end of the stream.

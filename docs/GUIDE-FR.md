@@ -236,17 +236,14 @@ environ 57 nouvelles images par seconde contre 50, la Faible latence laissant en
 rafraîchissement sur six sans nouvelle image. Cadencé : 88 ms côté Vita et 55 nouvelles images par
 seconde dans la 1.6, pour les liaisons où les images arrivent irrégulièrement (à distance).
 
-`Décodeur en deux temps` (rubrique Avancé, depuis la 1.7.0-bêta.4) : chaque image sort du décodeur dès
-qu'elle est prête au lieu d'attendre les suivantes. Mesuré en T12 (bêta.2 et bêta.3) : côté Vita 41 ms au
-lieu de 68 en Fluide, 28 au lieu de 56 en Latence minimale. Mêmes valeurs par profil que l'option
-suivante ; relancer VitaMoon après l'avoir désactivé.
-
-`Appels au décodeur espacés` (rubrique Avancé, depuis la 1.7.0-bêta.2) : au moins 10 ms entre deux
-images données au décodeur, sauf si 3 images ou plus attendent. Mesuré en T9 (1.7.0-bêta.1) : le
-décodeur garde une image de moins (2,1 au lieu de 3,2), soit 17 à 20 ms de moins côté Vita, sans perte de
-fluidité. Les profils Fluide et Latence minimale l'activent, Cadencé le laisse sur Non (pas mesuré avec
-cet affichage) : à activer soi-même dans Avancé si on veut l'essayer en Cadencé. Un fichier de réglages
-d'une version plus ancienne prend la valeur du profil. Depuis la 1.7.0-bêta.1, la ligne d'aide en
+`Décodeur en deux temps` et `Appels au décodeur espacés` : depuis la 1.7.0-rc.1, ce ne sont plus des
+réglages, ils sont toujours actifs avec les affichages Fluide et Faible latence, et coupés en Cadencé
+(jamais mesuré avec eux). Le décodeur en deux temps fait sortir chaque image du décodeur dès qu'elle est
+prête au lieu d'attendre les suivantes : mesuré en T12 (bêta.2 et bêta.3), côté Vita 41 ms au lieu de 68
+en Fluide, 28 au lieu de 56 en Latence minimale. Les appels espacés laissent au moins 10 ms entre deux
+images données au décodeur, sauf si 3 images ou plus attendent : mesuré en T9 (1.7.0-bêta.1), le décodeur
+garde une image de moins (2,1 au lieu de 3,2), soit 17 à 20 ms de moins côté Vita, sans perte de
+fluidité. De la bêta.2 à la bêta.4, c'étaient deux réglages de la rubrique Avancé. Depuis la 1.7.0-bêta.1, la ligne d'aide en
 bas des Réglages donne ces chiffres pour la valeur choisie, avec **Recommandé** à droite quand c'est la
 valeur retenue par les essais, et passe en orange pour une valeur qui a fait moins bien (résolution
 au-dessus de 960 x 544, 10 Mbit/s en 960 x 544, vitesse maximale, images tout de suite). La résolution
@@ -319,8 +316,10 @@ pendant le stream) :
 5. Facultatif : Fluide avec `Lissage des contours` désactivé (après redémarrage de VitaMoon).
 
 Chaque session crée deux fichiers dans `ux0:data/vitamoon/stats/` : un `.csv` (une ligne par seconde)
-et un `.txt` (réglages de la session, signal Wi-Fi, légende des colonnes). Ce sont ces fichiers qu'il
-faut renvoyer, avec une phrase sur le ressenti (saccades, retard des commandes, son).
+et un `.txt` (réglages de la session, signal Wi-Fi, légende des colonnes, résumé et, depuis la
+1.7.0-rc.1, le journal du stream depuis son lancement). Le `.txt` suffit pour dire ce qui s'est passé ;
+pour un essai, renvoyer aussi le `.csv`, avec une phrase sur le ressenti (saccades, retard des
+commandes, son).
 
 Colonnes à regarder en premier : `shown` (images affichées par seconde), `lost`, `r2p_avg_us`
 (premier paquet reçu → image visible), `late`, `aud_underrun`, `wifi_pct`. Nouvelles colonnes :
@@ -334,6 +333,30 @@ de plus de 1,5 image (images affichées en retard ou répétées). Ce sont les c
 profil à l'autre : les moyennes cachent les saccades.
 
 ## Essais (bêta)
+
+**Depuis la 1.7.0-rc.1** (version candidate de la 1.7.0 ; détail en anglais :
+[design/tests-1.7.md](design/tests-1.7.md)) : ce que les essais de la bêta.4 ont tranché du 15 au 21/12,
+et plus aucun essai.
+- *Fluide adaptatif* (T13) : retiré, avec sa ligne du menu rapide. Aucun effet mesuré sur 2 h 40 de jeu
+  avec, 1 h 20 sans (rafraîchissements sans nouvelle image dans les secondes avec une image en retard :
+  4,9 par seconde avec, 5,2 sans ; côté Vita 42 ms contre 41). La rubrique **Essais (bêta)** disparaît
+  avec lui ; le menu rapide a neuf lignes.
+- *Décodeur en deux temps* et *Appels au décodeur espacés* : toujours actifs, sauf en Cadencé (voir les
+  profils plus haut). Leurs lignes quittent la rubrique Avancé.
+- **Clavier** (menu rapide > Clavier, ou START + gauche) : réparé. Avec la disposition *Texte*, la Vita
+  refusait de l'ouvrir (code 0x80100703, « paramètre invalide », journal du 22/12 sur l'écran de connexion
+  de Windows) : aucune langue n'était donnée au clavier. Il prend maintenant la langue des menus, sans
+  l'imposer ; si la Vita refuse encore, VitaMoon réessaie avec le clavier anglais. Le texte tapé arrive
+  toujours tel quel sur le PC, quelle que soit sa disposition de clavier.
+- **Lancement depuis l'accueil** : une requête de moins au PC (son état n'est pas relu s'il a moins de
+  3 s), et la lune indique *Lecture des jeux du PC...* pendant la lecture de la liste des jeux.
+- **Un seul `.txt` par stream** : le `.txt` de `stats/` finit par le journal du stream, de son lancement à
+  sa fin.
+- **Commandes** : le résumé donne l'intervalle entre deux lectures de la manette (p50, p95, p99, max),
+  et le journal une ligne `controls read every ... ms` à la fin du stream. Le compteur de délai en jeu
+  part de la lecture : l'attente avant elle (une demi-lecture en moyenne) n'y est pas.
+- Pas changé : la file du son (ses 31 débordements arrivaient tous juste après une coupure du Wi-Fi ; le
+  son à faible latence jette de toute façon le son accumulé).
 
 **Depuis la 1.7.0-bêta.4** (détail en anglais : [design/tests-1.7.md](design/tests-1.7.md)) : ce que les
 essais de la bêta.3 ont tranché le 13/12.
@@ -518,8 +541,9 @@ surtout à **comparer** : même page, mêmes réglages Sunshine, une option chan
 5. Profil Latence minimale, avec et sans Afficher les images tout de suite.
 6. Paquets de son de 5 ms, après avoir lu les lignes `sound gap` des sessions précédentes.
 
-À renvoyer pour chaque session : les fichiers `stats/session-*` et `stats/latency-*`, et le journal
-du lancement (`logs/`).
+À renvoyer pour chaque session : les fichiers `stats/session-*` et `stats/latency-*` (depuis la
+1.7.0-rc.1, le `.txt` de la session contient le journal du stream ; le journal de tout le lancement
+reste dans `logs/`).
 
 ### Mesurer le délai en jeu, sans page de test (1.6.0-beta.3)
 

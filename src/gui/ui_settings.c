@@ -475,14 +475,14 @@ static int special_keys_menu() {
  */
 
 enum {
-  CAT_GENERAL, CAT_VIDEO, CAT_PERFORMANCE, CAT_CONTROLS, CAT_TOUCH, CAT_ADVANCED, CAT_TESTS, CAT_COUNT
+  CAT_GENERAL, CAT_VIDEO, CAT_PERFORMANCE, CAT_CONTROLS, CAT_TOUCH, CAT_ADVANCED, CAT_COUNT
 };
 
-/* Tests (beta): options measured during the 1.1 betas, each set to 1.0's
- * behaviour by default; the 1.1 release keeps the winners and removes the
- * category (docs/design/tests-1.1.md). */
+/* A Tests (beta) category held the options measured during the betas, each
+ * off by default, from 1.1.0-beta.1 to 1.7.0-beta.4: the version candidate
+ * 1.7.0-rc.1 keeps the winners and has no test left (docs/design/tests-1.7.md). */
 static const char *k_categories[CAT_COUNT] = {
-  N_("General"), N_("Video"), N_("Performance"), N_("Controls"), N_("Touch"), N_("Advanced"), N_("Tests (beta)")
+  N_("General"), N_("Video"), N_("Performance"), N_("Controls"), N_("Touch"), N_("Advanced")
 };
 
 typedef enum { ROW_CHOICE, ROW_TOGGLE, ROW_ACTION } row_type;
@@ -497,7 +497,7 @@ enum {
   S_MOTION, S_MOTION_X, S_MOTION_Y, S_KEYBOARD_LAYOUT,
   S_TOUCH_MODE, S_TAP_TIME, S_MOUSE_ACCEL, S_SPECIAL_KEYS, S_SPECIAL_KEYS_SETUP, S_REAR_TOUCH, S_DEADZONE,
   S_REMOTE, S_RFI, S_SOPS, S_PINNING, S_KEEPALIVE, S_MSAA,
-  S_T_IMMEDIATE, S_SPACING, S_TWO_STEP, S_T_ADAPTIVE
+  S_T_IMMEDIATE
 };
 
 typedef struct {
@@ -624,14 +624,6 @@ static const setting_row k_rows[] = {
    N_("Smooths the jagged edges of the menus (4x anti-aliasing). Restart VitaMoon to apply a change.")},
   {S_T_IMMEDIATE, CAT_ADVANCED, ROW_TOGGLE, N_("Show frames at once"),
    N_("No wait for the screen refresh: up to 16 ms sooner, 8 on average. A frame can show cut in two.")},
-  {S_SPACING, CAT_ADVANCED, ROW_TOGGLE, N_("Spaced decoder calls"),
-   N_("At least 10 ms between two decoder calls: the decoder keeps one frame less, about 17 ms less delay.")},
-  {S_TWO_STEP, CAT_ADVANCED, ROW_TOGGLE, N_("Two-step decoder"),
-   N_("Each picture leaves the decoder as soon as it is ready: about 27 ms less delay in the tests.")},
-
-  /* Tests (beta) */
-  {S_T_ADAPTIVE, CAT_TESTS, ROW_TOGGLE, N_("Adaptive Smooth"),
-   N_("Smooth display: while frames arrive late, one is kept in reserve (about 17 ms more), until 10 s of calm.")},
 };
 #define ROW_COUNT ((int)(sizeof(k_rows) / sizeof(k_rows[0])))
 
@@ -688,14 +680,12 @@ static int current_profile(void) {
   return PROFILE_CUSTOM;
 }
 
-/* Spaced decoder calls and the Two-step decoder (Advanced) are not part of
- * what makes a profile: each sets their default, which can then be changed (on
- * for Smooth and Lowest latency, where the tests measured them; off for Paced,
- * not measured). */
+/* Spaced decoder calls and the two-step decoder follow the display
+ * (config_decoder_tuned(): on for Smooth and Lowest latency, where the tests
+ * measured them, off for Paced); they were settings of Advanced until
+ * 1.7.0-beta.4. */
 static void apply_profile(int profile) {
   config.display_mode = k_profile_display[profile];
-  config.decode_spacing = profile != PROFILE_PACED;
-  config.two_step_decoder = profile != PROFILE_PACED;
   config.low_latency_audio = true;
   config.decoder_catchup = true;
   config.decode_yuv = true;
@@ -804,10 +794,9 @@ static bool row_enabled(int id) {
     case S_SKY_DIRECTION: return config.sky_speed != SKY_STILL;
     case S_SPECIAL_KEYS_SETUP: return config.enable_front_touchzones;
     case S_DEADZONE: return config.rear_touch;
-    /* Tests (beta): read when a stream starts; changed during a pause, the
-     * stream is offered a restart when it resumes (ui_connect.c). */
+    /* Read when a stream starts; changed during a pause, the stream is
+     * offered a restart when it resumes (ui_connect.c). */
     case S_T_IMMEDIATE: return config.display_mode == DISPLAY_MODE_LOW_LATENCY;
-    case S_T_ADAPTIVE: return config.display_mode == DISPLAY_MODE_SMOOTH;
     default: return true;
   }
 }
@@ -843,9 +832,6 @@ static bool row_is_on(int id) {
     case S_INPUT_SYNC: return config.input_sync;
     case S_REAR_TOUCH: return config.rear_touch;
     case S_T_IMMEDIATE: return config.test_immediate_flip;
-    case S_SPACING: return config.decode_spacing;
-    case S_TWO_STEP: return config.two_step_decoder;
-    case S_T_ADAPTIVE: return config.test_adaptive_smooth;
     default: return false;
   }
 }
@@ -985,9 +971,6 @@ static bool row_change(int id, int dir) {
     case S_INPUT_SYNC: config.input_sync = !config.input_sync; return true;
     case S_REAR_TOUCH: config.rear_touch = !config.rear_touch; return true;
     case S_T_IMMEDIATE: config.test_immediate_flip = !config.test_immediate_flip; return true;
-    case S_SPACING: config.decode_spacing = !config.decode_spacing; return true;
-    case S_TWO_STEP: config.two_step_decoder = !config.two_step_decoder; return true;
-    case S_T_ADAPTIVE: config.test_adaptive_smooth = !config.test_adaptive_smooth; return true;
     case S_NET_INDICATOR:
       config.net_indicator = (config.net_indicator + NET_INDICATOR_COUNT + step) % NET_INDICATOR_COUNT;
       return true;
@@ -1247,7 +1230,7 @@ static const char *row_help_now(const setting_row *row, char *buf, size_t n, boo
         case PROFILE_SMOOTH:
           return tr("A new frame at each refresh, with all of VitaMoon's optimisations: the smoothest, and the default.");
         case PROFILE_PACED:
-          return tr("Frames at the PC's pace, with a margin: for a link where they arrive unevenly (away). A little more delay.");
+          return tr("Frames at the PC's pace, with a margin: for a link where they arrive unevenly (away). More delay: no decoder speed-ups.");
         case PROFILE_LATENCY:
           return tr("The newest frame at once: about 16 ms less delay than Smooth, but 1 refresh in 6 without a new frame.");
         default:
@@ -1284,18 +1267,6 @@ static const char *row_help_now(const setting_row *row, char *buf, size_t n, boo
         return tr("444 / 222 MHz: no visible gain in the tests (decoding 2.7 ms instead of 3.2), and more battery used.");
       }
       return tr("333 / 111 MHz, the Vita's usual speeds. The maximum speeds brought no visible gain in the tests.");
-    case S_SPACING:
-      if (config.display_mode == DISPLAY_MODE_PACED)
-        return on ? tr("At least 10 ms between two decoder calls. Not measured yet with the Paced display.")
-                  : tr("Off, as the Paced profile sets it: not measured yet with this display.");
-      return on ? tr(row->help)
-                : tr("Frames go to the decoder as they arrive: when two come close together, it keeps one frame more (17 ms).");
-    case S_TWO_STEP:
-      if (config.display_mode == DISPLAY_MODE_PACED)
-        return on ? tr("Each picture leaves the decoder as soon as it is ready. Not measured yet with the Paced display.")
-                  : tr("Off, as the Paced profile sets it: not measured yet with this display.");
-      return on ? tr(row->help)
-                : tr("The usual decoder, which keeps about 2 frames: 27 ms more delay. After turning it off, restart VitaMoon.");
     case S_T_IMMEDIATE:
       if (on) {
         *warn = true;
@@ -1331,9 +1302,6 @@ static int row_recommended(int id) {
     case S_REMOTE: return config.stream.streamingRemotely == 0;
     case S_RFI: return !config.enable_ref_frame_invalidation;
     case S_T_IMMEDIATE: return !config.test_immediate_flip;
-    case S_SPACING: return config.display_mode == DISPLAY_MODE_PACED ? -1 : config.decode_spacing;
-    case S_TWO_STEP: return config.display_mode == DISPLAY_MODE_PACED ? -1 : config.two_step_decoder;
-    case S_T_ADAPTIVE: return !config.test_adaptive_smooth;   /* a test: off until its results are in */
     default: return -1;
   }
 }
@@ -1351,7 +1319,6 @@ static const char *row_blocked_reason(int id) {
     case S_SKY_DIRECTION: return tr("Turn on Moving sky first.");
     case S_DEADZONE: return tr("Turn on Rear touch pad first.");
     case S_T_IMMEDIATE: return tr("Only used by the Low latency display (Performance > Display).");
-    case S_T_ADAPTIVE: return tr("Only used by the Smooth display (Performance > Display).");
     default: return "";
   }
 }
@@ -1397,14 +1364,8 @@ static int help_for(const setting_row *row, char *text, size_t n, bool *warn, co
   } else {
     snprintf(text, n, "%s", row_help_now(row, buf, sizeof(buf), warn));
     int recommended = row_recommended(row->id);
-    if (recommended == 1) {
+    if (recommended == 1)
       *tag = tr("Recommended");
-    } else if (recommended == 0 && row->category == CAT_TESTS) {
-      // A test turned on: the tag says it is best left off (1.7.0-beta.4).
-      static char off_tag[64];
-      snprintf(off_tag, sizeof(off_tag), tr("Recommended: %s"), tr("Off"));
-      *tag = off_tag;
-    }
   }
   static char tag_measured[64];
   static int tag_w = 0;
@@ -1550,7 +1511,7 @@ void ui_settings_save_config() {
 }
 
 _Static_assert((int)SETTINGS_CAT_COUNT == (int)CAT_COUNT && (int)SETTINGS_CAT_VIDEO == (int)CAT_VIDEO &&
-                   (int)SETTINGS_CAT_TESTS == (int)CAT_TESTS,
+                   (int)SETTINGS_CAT_ADVANCED == (int)CAT_ADVANCED,
                "ui_settings.h lists the categories in the page's order");
 
 static int last_category = CAT_GENERAL;   /* reopen where the user left */
@@ -1749,21 +1710,6 @@ void ui_settings_value(int which, char *out, size_t n) {
   }
 }
 
-int ui_settings_tests_on(const char *names[], int max) {
-  static const int k_tests[] = {S_T_ADAPTIVE};
-  bool on[] = {config.test_adaptive_smooth};
-  int count = 0;
-  for (int t = 0; t < (int)(sizeof(k_tests) / sizeof(k_tests[0])); t++) {
-    if (!on[t])
-      continue;
-    for (int i = 0; i < ROW_COUNT && count < max; i++)
-      if (k_rows[i].id == k_tests[t])
-        names[count] = tr(k_rows[i].label);
-    count++;
-  }
-  return count;
-}
-
 int ui_settings_advanced_changed(void) {
   static CONFIGURATION d;   /* menus thread only; large, kept off the stack */
   memset(&d, 0, sizeof(d));
@@ -1775,8 +1721,6 @@ int ui_settings_advanced_changed(void) {
   n += config.http_keepalive != d.http_keepalive;
   n += config.ui_msaa != d.ui_msaa;
   n += config.thread_pinning != d.thread_pinning;
-  n += config.decode_spacing != (config.display_mode != DISPLAY_MODE_PACED);
-  n += config.two_step_decoder != (config.display_mode != DISPLAY_MODE_PACED);
   return n;
 }
 

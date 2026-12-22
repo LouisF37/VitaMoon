@@ -111,6 +111,7 @@ static acc_snap_t acc_take(acc_t *a) {
 static hist_t h_r2p = {.step_us = 500};        /* first packet -> visible: 0-256 ms */
 static hist_t h_interval = {.step_us = 250};   /* between two shown frames: 0-128 ms */
 static hist_t h_decode = {.step_us = 50};      /* hardware decode: 0-25.6 ms */
+static hist_t h_input = {.step_us = 100};      /* between two controller reads: 0-51.2 ms (1.7.0-rc.1) */
 static uint64_t last_visible_us;               /* display thread */
 static uint32_t interval_over;                 /* intervals over 1.5 frame times */
 /* In-game presses (press_meter.h): press -> first packet, press -> visible.
@@ -184,7 +185,6 @@ static struct {
   uint32_t marks;        /* Quick menu > Mark this moment, whole stream */
   uint32_t new_vis;      /* screen refreshes that showed a new frame */
   uint32_t superseded;   /* flips never seen: a later flip landed on the same refresh */
-  uint32_t adapt_on;     /* Tests (beta) > Adaptive Smooth: Smooth refreshes with the reserve frame kept */
   uint32_t late_arr;     /* frames that arrived 35 ms or more later than the previous one (vita.c) */
   uint32_t stall_max_ms; /* longest stall that ended during the second (0: none) */
 } c;
@@ -212,7 +212,6 @@ static char s_press_path[640];
 static char s_trace_base[600];        /* <stats>/session-<date>, for the frame traces */
 static uint32_t sess_presses, sess_samples, sess_clean;
 static uint64_t sess_vblanks, sess_new_vis, sess_superseded;
-static uint32_t sess_adapt_on;     /* Smooth refreshes with the adaptive test's reserve frame kept */
 static uint32_t sess_late_arr;     /* frames 35 ms or more late (vita.c) */
 /* Where the summary written at a pause starts in the .txt (0: none): the next
  * summary, at the next pause or at the end of the stream, replaces it, so that
@@ -334,6 +333,10 @@ void stream_stats_on_frame(int frame_number, int frame_type, int length,
 
 void stream_stats_on_input_read(uint32_t gap_us) {
   acc_add(&c.in_gap_us, gap_us);
+  // The rate at which the controls are really read, for the summary (a gap of
+  // a second or more is a pause, as for the shown frames).
+  if (s_running && gap_us < HIST_GAP_US)
+    hist_add(&h_input, gap_us);
 }
 
 void stream_stats_on_input_sent(uint32_t read_to_send_us) {
@@ -415,13 +418,6 @@ void stream_stats_on_decoder_pull(bool got_picture) {
   cnt_add(&c.pull_try, 1);
   if (got_picture)
     cnt_add(&c.pull_got, 1);
-}
-
-void stream_stats_on_adaptive(bool reserve_kept) {
-  if (reserve_kept) {
-    cnt_add(&c.adapt_on, 1);
-    sess_adapt_on++;   /* display thread only */
-  }
 }
 
 void stream_stats_on_late_arrival(void) {
@@ -533,7 +529,7 @@ static const char *k_legend =
   "  late            flips that missed their vertical blank (smooth display)\n"
   "  budget_avg_us   time kept for drawing before the vertical blank (smooth display)\n"
   "  pull_try, pull_got  decoder catch-up: extra reads tried / that returned a picture\n"
-  "                  (with Tests (beta) > Two-step decoder: its later reads)\n"
+  "                  (with the two-step decoder: its later reads)\n"
   "  aud_target_us   audio cushion wanted by the adaptive buffer (low-latency audio)\n"
   "  wifi_pct        Wi-Fi signal strength reported by the Vita, in percent (-1 = unknown)\n"
   "  pace_delay_us   margin of the paced display (see src/video/pacing.h)\n"
@@ -576,14 +572,10 @@ static const char *k_legend =
   "                  RSSI_DBM), written as read; -999 = not readable\n"
   "  stall_ms        longest wait without a frame that ended during the second, when\n"
   "                  100 ms or more (each one is in the log with the frames lost)\n"
-  "  adapt_on        Tests (beta) > Adaptive Smooth: refreshes of the Smooth display\n"
-  "                  during which the reserve frame was kept (the test on and a\n"
-  "                  frame late less than 10 s ago); 0 with the test off (columns\n"
-  "                  pull_retry and pull_retry_got of the stronger catch-up until\n"
-  "                  1.7.0-beta.3)\n"
   "  late_arr        frames whose first packet came 35 ms or more later than the\n"
   "                  previous frame's, compared with the time between their\n"
-  "                  captures on the PC (counted whatever the display and the test)\n"
+  "                  captures on the PC, whatever the display (before it, until\n"
+  "                  1.7.0-beta.4: adapt_on, the Adaptive Smooth test, removed)\n"
   "  trace           1 while a frame trace runs (see the end of this file)\n"
   "  cpu_<thread>_us time the thread ran during the second; pre_<thread>: times it\n"
   "                  was interrupted or pushed aside. vrecv/vdec: video reception and\n"
@@ -600,7 +592,9 @@ static const char *k_legend =
   "percentiles over the whole session: half of the values are below p50, 95 %\n"
   "below p95, 99 %\n"
   "below p99. Intervals between shown frames over 1.5 frame times are frames\n"
-  "shown late or repeated.\n"
+  "shown late or repeated. After the summary comes the log of the stream, from\n"
+  "its launch (since 1.7.0-rc.1): this .txt alone tells what happened, the .csv\n"
+  "adds the figures of every second.\n"
   "\n"
   "In-game delay meter: on a quiet screen (a game menu), the PC's answer to a\n"
   "button press is the first frame much larger than the ones before it. Each such\n"
@@ -774,12 +768,11 @@ static void open_session_files(void) {
     snprintf(line, sizeof(line),
              "decoder: %d reference frames, delay mode not set (both fixed since 1.6.0-beta.4)\n"
              "immediate_flip=%d (low latency display only), frames waiting for the decoder: 60 (since 1.7)\n"
-             "decode_spacing=%d (at least 10 ms between decoder calls, since 1.7.0-beta.2)\n"
-             "two_step_decoder=%d (asked, since 1.7.0-beta.4; the log says whether the Vita took it)\n"
-             "tests (beta): adaptive_smooth=%d (Smooth display: the reserve frame kept while arrivals are "
-             "irregular; can be switched from the quick menu, the CSV's adapt_on says when) rear_touch=%d\n\n",
-             DECODER_REF_FRAMES, config.test_immediate_flip, config.decode_spacing, config.two_step_decoder,
-             config.test_adaptive_smooth, config.rear_touch);
+             "decode_spacing=%d (at least 10 ms between decoder calls) two_step_decoder=%d (asked; the log\n"
+             "says whether the Vita took it): always on since 1.7.0-rc.1, but off with the Paced display\n"
+             "rear_touch=%d\n\n",
+             DECODER_REF_FRAMES, config.test_immediate_flip, config_decoder_tuned(config.display_mode),
+             config_decoder_tuned(config.display_mode), config.rear_touch);
     write_fd(info, line);
     write_fd(info, k_legend);
     sceIoClose(info);
@@ -805,7 +798,7 @@ static void open_session_files(void) {
                  "pc_int_max_us;pc_int_over;net_jit_avg_us;net_jit_max_us;pkts;pkt_gaps;pkt_late;"
                  "in_sends;in_proc_avg_us;in_proc_max_us;in_wire_avg_us;in_wire_max_us;in_gap_max_us;"
                  "presses;press_n;press_avg_us;"
-                 "new_vis;no_new;superseded;slack_p10_us;slack_p50_us;wifi_dbm;stall_ms;adapt_on;late_arr;trace;");
+                 "new_vis;no_new;superseded;slack_p10_us;slack_p50_us;wifi_dbm;stall_ms;late_arr;trace;");
   char cols[256] = "";
   for (int i = 0; i < TS_COUNT; i++) {
     size_t used = strlen(cols);
@@ -937,7 +930,6 @@ static void emit_second(uint64_t t_us, uint64_t win_us, int vblanks) {
   uint32_t new_vis = cnt_take(&c.new_vis);
   uint32_t superseded = cnt_take(&c.superseded);
   uint32_t no_new = (uint32_t)vblanks > new_vis ? (uint32_t)vblanks - new_vis : 0;
-  uint32_t adapt_on = cnt_take(&c.adapt_on);
   uint32_t late_arr = cnt_take(&c.late_arr);
   uint32_t stall_ms = cnt_take(&c.stall_max_ms);
 
@@ -1102,8 +1094,8 @@ static void emit_second(uint64_t t_us, uint64_t win_us, int vblanks) {
                     in_proc.n, in_proc.avg, in_proc.max, in_wire.avg, in_wire.max, in_gap.max,
                     presses, press_n, press_avg_us);
   if (len > 0 && (size_t)len < sizeof(line))
-    len += snprintf(line + len, sizeof(line) - len, "%u;%u;%u;%u;%u;%d;%u;%u;%u;%d;",
-                    new_vis, no_new, superseded, slack_p10, slack_p50, wifi_dbm, stall_ms, adapt_on,
+    len += snprintf(line + len, sizeof(line) - len, "%u;%u;%u;%u;%u;%d;%u;%u;%d;",
+                    new_vis, no_new, superseded, slack_p10, slack_p50, wifi_dbm, stall_ms,
                     late_arr, frame_trace_active() ? 1 : 0);
   for (int i = 0; i < TS_COUNT && len > 0 && (size_t)len < sizeof(line); i++)
     len += snprintf(line + len, sizeof(line) - len, "%u;", (unsigned)cpu_us[i]);
@@ -1187,13 +1179,14 @@ void stream_stats_session_start(int width, int height, int fps, uint32_t refresh
   memset(slack_sec, 0, sizeof(slack_sec));
   sess_ms = sess_shown = sess_lost = sess_r2p_sum = sess_r2p_n = 0;
   sess_vblanks = sess_new_vis = sess_superseded = 0;
-  sess_adapt_on = sess_late_arr = 0;
+  sess_late_arr = 0;
   s_summary_at = 0;
   sess_presses = sess_samples = sess_clean = 0;
   sess_stalls = sess_stall_ms = sess_stall_lost = sess_stall_max_ms = 0;
   hist_reset(&h_r2p);
   hist_reset(&h_interval);
   hist_reset(&h_decode);
+  hist_reset(&h_input);
   hist_reset(&h_press_first);
   hist_reset(&h_press_shown);
   hist_reset(&h_press_react);
@@ -1297,15 +1290,13 @@ static void write_summary(const char *heading, bool at_pause) {
     write_fd(fd, line);
     hist_format(line, sizeof(line), "hardware decode", &h_decode);
     write_fd(fd, line);
-    snprintf(line, sizeof(line),
-             "  %-32s %u (frames whose first packet came 35 ms or more late)\n"
-             "  %-32s %u.%u s (%u.%u %% of the refreshes)%s\n",
-             "late arrivals", (unsigned)sess_late_arr, "adaptive Smooth: reserve kept",
-             (unsigned)((uint64_t)sess_adapt_on * s_half_refresh_us * 2 / 1000000),
-             (unsigned)((uint64_t)sess_adapt_on * s_half_refresh_us * 2 / 100000 % 10),
-             (unsigned)(sess_vblanks ? (uint64_t)sess_adapt_on * 100 / sess_vblanks : 0),
-             (unsigned)(sess_vblanks ? (uint64_t)sess_adapt_on * 1000 / sess_vblanks % 10 : 0),
-             config.test_adaptive_smooth ? "" : " (test off at the end of the stream)");
+    snprintf(line, sizeof(line), "  %-32s %u (frames whose first packet came 35 ms or more late)\n",
+             "late arrivals", (unsigned)sess_late_arr);
+    write_fd(fd, line);
+    // How often the controls were really read (1.7.0-rc.1): the wait between
+    // a press and its reading, half an interval on average, is not in the
+    // in-game delay meter (which starts at the reading).
+    hist_format(line, sizeof(line), "between two controller reads", &h_input);
     write_fd(fd, line);
     // Frames on screen: refreshes with a new frame, without, flips never seen.
     uint64_t refreshes = sess_vblanks;
@@ -1345,6 +1336,11 @@ static void write_summary(const char *heading, bool at_pause) {
         write_fd(fd, line);
       }
     }
+    // Then the log of the stream, from its launch (1.7.0-rc.1): with the
+    // settings above and this summary, one file says what happened.
+    write_fd(fd, "\nlog of this stream, from its launch (the whole run of VitaMoon is in logs/):\n");
+    if (log_copy_session(fd) == 0)
+      write_fd(fd, "(not available here: see the log of this run in logs/)\n");
     sceIoClose(fd);
   }
 }
@@ -1394,6 +1390,12 @@ void stream_stats_session_end(void) {
       LOGI("stats", "whole stream %u s: %.1f frames shown a second, %u lost, to screen %.1f ms on average",
            (unsigned)(sess_ms / 1000), sess_shown * 1000.0f / (float)sess_ms, (unsigned)sess_lost,
            sess_r2p_n ? (float)(sess_r2p_sum / sess_r2p_n) / 1000.0f : 0.0f);
+      uint32_t in_p50 = hist_percentile(&h_input, 50), in_p95 = hist_percentile(&h_input, 95);
+      if (h_input.n > 0 && in_p50 != UINT32_MAX && in_p95 != UINT32_MAX)
+        LOGI("input", "controls read every %u.%u ms (median), %u.%u ms at the 95th percentile, longest %u ms: "
+             "%u reads in %u s", (unsigned)(in_p50 / 1000), (unsigned)(in_p50 % 1000 / 100),
+             (unsigned)(in_p95 / 1000), (unsigned)(in_p95 % 1000 / 100), (unsigned)(h_input.max / 1000),
+             (unsigned)h_input.n, (unsigned)(sess_ms / 1000));
       LOGI("stats", "whole stream: %.1f new frames on screen a second, %u flips never seen, %u stalls of 100 ms "
            "or more (%u ms in all, longest %u ms, %u frames lost in them)",
            sess_new_vis * 1000.0f / (float)sess_ms, (unsigned)sess_superseded, (unsigned)sess_stalls,

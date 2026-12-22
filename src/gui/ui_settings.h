@@ -3,7 +3,7 @@ int ui_settings_menu();
 /* The categories of the Settings page, in its order. */
 enum {
   SETTINGS_CAT_GENERAL, SETTINGS_CAT_VIDEO, SETTINGS_CAT_PERFORMANCE, SETTINGS_CAT_CONTROLS, SETTINGS_CAT_TOUCH,
-  SETTINGS_CAT_ADVANCED, SETTINGS_CAT_TESTS, SETTINGS_CAT_COUNT
+  SETTINGS_CAT_ADVANCED, SETTINGS_CAT_COUNT   /* Tests (beta) followed until 1.7.0-beta.4 */
 };
 /* The Settings page, open on `category` with the cursor on its first row (the
  * home screen's cards); O goes back to the categories, then out. */
@@ -26,9 +26,6 @@ enum {
 };
 const char *ui_settings_label(int which);
 void ui_settings_value(int which, char *out, size_t n);
-/* How many Tests (beta) options differ from 1.0's behaviour; the names of the
- * first `max` go in names. */
-int ui_settings_tests_on(const char *names[], int max);
 /* How many Advanced options that can be changed now differ from VitaMoon's
  * starting values (config_set_defaults). */
 int ui_settings_advanced_changed(void);

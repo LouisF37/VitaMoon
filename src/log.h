@@ -16,6 +16,7 @@
 
 #include <stdarg.h>
 #include <stdbool.h>
+#include <stdint.h>
 
 typedef enum { LOG_ERROR = 0, LOG_WARN, LOG_INFO, LOG_DEBUG } log_level;
 
@@ -27,6 +28,15 @@ void log_set_detailed(bool on);
 bool log_detailed(void);
 /* Wakes the writer so that everything logged so far reaches the card soon. */
 void log_flush(void);
+
+/* A stream is being launched: remembers where the log stands, so that its
+ * statistics file (stream_stats.c) can end with the log of the stream. */
+void log_session_mark(void);
+/* Writes everything logged so far to the card, then copies the log from the
+ * last log_session_mark() to `out`, an open file. Returns the bytes copied
+ * (0 if the log is not open, or was full). One .txt per stream to send
+ * (1.7.0-rc.1): its settings, summary and log together. */
+uint32_t log_copy_session(int out);
 
 void log_write(log_level level, const char *tag, const char *fmt, ...)
     __attribute__((format(__printf__, 3, 4)));

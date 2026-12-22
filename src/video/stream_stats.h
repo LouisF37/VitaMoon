@@ -39,8 +39,7 @@ void stream_stats_on_pacer_drop(void);
 void stream_stats_on_present(uint32_t render_us, uint32_t swap_us, uint64_t receive_us, uint64_t flip_us,
                              uint64_t visible_us, bool on_vblank);
 void stream_stats_on_decoder_pull(bool got_picture);  /* decoder catch-up attempt */
-void stream_stats_on_adaptive(bool reserve_kept);    /* Tests (beta) > Adaptive Smooth: one Smooth refresh */
-void stream_stats_on_late_arrival(void);             /* a frame arrived 35 ms or more late (adaptive test) */
+void stream_stats_on_late_arrival(void);             /* a frame arrived 35 ms or more late (adaptive_logic.h) */
 /* First-packet time of a frame recently seen by stream_stats_on_frame (0 if unknown). Receive thread only. */
 uint64_t stream_stats_receive_time(int frame_number);
 /* Display thread (LOW_LATENCY / SMOOTH modes) */

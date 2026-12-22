@@ -366,13 +366,8 @@ static uint32_t last_drawn_gen = 0;
 /* Quick menu > Display: Smooth or Low latency, switched by the display thread. */
 static volatile int pending_display_mode = -1;
 
-/* Tests (beta) > Adaptive Smooth (adaptive_logic.h): on or off at once (quick
- * menu). The decode thread notes the late frames, the display thread keeps the
- * reserve frame for ADAPT_CALM_MS after the last one. */
-static volatile bool adaptive_enabled = false;
-static volatile uint32_t adapt_late_n = 0;     /* late frames this stream (decode thread writes) */
-static volatile uint32_t adapt_late_ms = 0;    /* when the last one arrived, ms clock */
-static volatile uint32_t adapt_late_by_us = 0; /* how late it was */
+/* Late frames (adaptive_logic.h), counted for the statistics by the decode
+ * thread. The Adaptive Smooth test of 1.7.0-beta.4 used them; removed in rc.1. */
 static adapt_arrivals adapt_arr;               /* decode thread */
 
 uint32_t frame_count = 0;
@@ -731,15 +726,16 @@ static int decoder_init_info(int width, int height, unsigned int refs) {
 }
 
 /* From INIT_FRAMEBUFFER: library, decoder memory and decoder for `refs`
- * reference frames, up to INIT_AVC_DEC: with Tests (beta) > Two-step decoder
- * through the internal calls, the usual way if they are refused. On failure
+ * reference frames, up to INIT_AVC_DEC: the two-step decoder through the
+ * internal calls (config_decoder_tuned(): every display but Paced), the usual
+ * way if they are refused or with Paced. On failure
  * everything it made is undone (back to INIT_FRAMEBUFFER) and the error code
  * is returned. */
 static int decoder_open(int width, int height, unsigned int refs) {
   int ret = decoder_init_info(width, height, refs);
   if (ret < 0)
     return ret;
-  if (config.two_step_decoder) {
+  if (config_decoder_tuned(display_mode)) {
     if (two_step_open())
       return 0;
     // A refusal past the library freed init with the rest.
@@ -964,15 +960,13 @@ static int vita_setup(int videoFormat, int width, int height, int redrawRate, vo
   net_reset = true;
   last_drawn_slot = -1;
   pending_display_mode = -1;
-  adaptive_enabled = config.test_adaptive_smooth;
-  adapt_late_n = adapt_late_ms = adapt_late_by_us = 0;
   adapt_arrivals_reset(&adapt_arr);
   memset(pts_ring, 0, sizeof(pts_ring));
   memset(host_ring, 0, sizeof(host_ring));
   sps_refs_logged = -2;
   immediate_flip = config.test_immediate_flip && display_mode == DISPLAY_MODE_LOW_LATENCY;
   immediate_failed_logged = false;
-  decode_spacing = config.decode_spacing;
+  decode_spacing = config_decoder_tuned(display_mode);
   last_feed_us = 0;
   spacing_waits = 0;
   spacing_wait_total_us = 0;
@@ -1015,15 +1009,12 @@ static int vita_setup(int videoFormat, int width, int height, int redrawRate, vo
          (unsigned)init->numOfRefFrames, (unsigned)(decoder->frameBuf.size / 1024),
          decode_yuv ? "YUV converted by the GPU" : "RGBA from the decoder",
          mode_names[display_mode >= 0 && display_mode <= 3 ? display_mode : 0], slot_count, refresh_hz);
-    LOGI("video", "show frames at once %s%s, spaced decoder calls %s, two-step decoder %s%s; tests (beta): "
-         "adaptive smooth %s%s; frame queue 60 frames",
+    LOGI("video", "show frames at once %s%s, spaced decoder calls %s, two-step decoder %s%s; frame queue 60 frames",
          immediate_flip ? "on" : "off",
          config.test_immediate_flip && !immediate_flip ? " (asked, but only for the Low latency display)" : "",
          decode_spacing ? "on" : "off",
          two_step ? "on" : "off",
-         config.two_step_decoder && !two_step ? " (asked, but refused: the usual decoder, see above)" : "",
-         adaptive_enabled ? "on" : "off",
-         adaptive_enabled && display_mode != DISPLAY_MODE_SMOOTH ? " (used by the Smooth display only)" : "");
+         config_decoder_tuned(display_mode) && !two_step ? " (refused: the usual decoder, see above)" : "");
     if (!two_step && two_step_used_this_run)
       LOGW("video", "the two-step decoder was used earlier since VitaMoon started: its settings stay in the "
            "decoder until VitaMoon is restarted, so this usual decoder may not behave as usual");
@@ -1113,7 +1104,7 @@ static int slot_pick_paced(uint64_t deadline) {
 /* Display thread: choose the frame to draw. LOW_LATENCY takes the newest and
  * frees the others; SMOOTH takes the oldest and trims a lasting backlog; PACED
  * takes the newest frame that is due (see pace_pick). */
-static int slot_pick_for_display(int *backlog, uint64_t deadline, bool keep_reserve) {
+static int slot_pick_for_display(int *backlog, uint64_t deadline) {
   int pick = -1, ready = 0;
   sceKernelLockMutex(slot_mutex, 1, NULL);
   if (display_mode == DISPLAY_MODE_PACED) {
@@ -1149,9 +1140,7 @@ static int slot_pick_for_display(int *backlog, uint64_t deadline, bool keep_rese
     } else {
       // SMOOTH: 2+ frames waiting at every refresh means latency has grown by a
       // frame for good (e.g. host slightly faster than the screen): drop one.
-      // Tests (beta) > Adaptive Smooth: while arrivals are irregular one frame
-      // may stay (the reserve), only a second one counts.
-      *backlog = ready >= adapt_backlog_from(keep_reserve) ? *backlog + 1 : 0;
+      *backlog = ready >= 2 ? *backlog + 1 : 0;
       if (*backlog > SMOOTH_BACKLOG_LIMIT) {
         int oldest = -1;
         for (int i = 0; i < slot_count; i++) {
@@ -1256,9 +1245,6 @@ static void switch_display_mode(int mode) {
 
 static int display_thread_main(SceSize args, void *argp) {
   int backlog = 0;
-  // Tests (beta) > Adaptive Smooth: the reserve frame's state, for the log.
-  bool reserve_was = false;
-  uint32_t reserve_since_ms = 0, reserve_turns = 0;
   // SMOOTH: time kept before the vertical blank = measured cost + safety margin.
   uint32_t cost_peak_us = 4000;
   uint32_t margin_us = LATCH_MARGIN_START_US;
@@ -1327,28 +1313,7 @@ static int display_thread_main(SceSize args, void *argp) {
     if (!display_running)
       break;
 
-    // Tests (beta) > Adaptive Smooth: is the reserve frame kept now?
-    bool keep_reserve = false;
-    if (display_mode == DISPLAY_MODE_SMOOTH) {
-      uint32_t now_ms = (uint32_t)(LiGetMicroseconds() / 1000);
-      keep_reserve = adapt_keep_reserve(adaptive_enabled, adapt_late_n, adapt_late_ms, now_ms);
-      if (active_video_thread)
-        stream_stats_on_adaptive(keep_reserve);
-      if (keep_reserve != reserve_was) {
-        if (keep_reserve) {
-          reserve_since_ms = now_ms;
-          reserve_turns++;
-          LOGI("video", "adaptive smooth: reserve frame kept (a frame %u ms late; %u time%s this stream)",
-               (unsigned)(adapt_late_by_us / 1000), (unsigned)reserve_turns, reserve_turns == 1 ? "" : "s");
-        } else {
-          LOGI("video", "adaptive smooth: back to the usual Smooth after %u.%u s (%s)",
-               (unsigned)((now_ms - reserve_since_ms) / 1000), (unsigned)((now_ms - reserve_since_ms) % 1000 / 100),
-               adaptive_enabled ? "10 s without a late frame" : "test switched off");
-        }
-        reserve_was = keep_reserve;
-      }
-    }
-    int slot = slot_pick_for_display(&backlog, t_vblank + refresh_period_us, keep_reserve);
+    int slot = slot_pick_for_display(&backlog, t_vblank + refresh_period_us);
     if (slot < 0) {
       if (latched && active_video_thread)
         stream_stats_on_display_idle(); // a refresh with no new frame
@@ -1877,16 +1842,11 @@ static int vita_submit_decode_unit(PDECODE_UNIT decodeUnit) {
                             (int)image_scaling.texture_width, (int)image_scaling.texture_height, t_out,
                             shown_receive_us, (uint32_t)host_ring[(uint32_t)shown_frame % PTS_RING] * 100u);
 
-  // Tests (beta) > Adaptive Smooth: a frame much later than the previous one
-  // (adaptive_logic.h). Counted in every mode, for the statistics.
-  uint32_t late_us = adapt_lateness(&adapt_arr, shown_frame, shown_receive_us,
-                                    pts_ring[(uint32_t)shown_frame % PTS_RING]);
-  if (late_us >= ADAPT_LATE_US) {
-    adapt_late_by_us = late_us;
-    adapt_late_ms = (uint32_t)(LiGetMicroseconds() / 1000);
-    adapt_late_n++;
+  // A frame much later than the previous one (adaptive_logic.h), for the
+  // statistics, in every mode.
+  if (adapt_lateness(&adapt_arr, shown_frame, shown_receive_us, pts_ring[(uint32_t)shown_frame % PTS_RING]) >=
+      ADAPT_LATE_US)
     stream_stats_on_late_arrival();
-  }
 
   // 4. Hand the picture to the display thread (all modes but DIRECT).
   if (display_mode != DISPLAY_MODE_DIRECT) {
@@ -2006,7 +1966,6 @@ static void redraw_for_warning(void) {
 void vitavideo_start() {
   net_reset = true;   /* the pause is not a lost picture */
   adapt_arrivals_reset(&adapt_arr);   /* the pause is not a late frame (decode thread idle while paused) */
-  adaptive_enabled = config.test_adaptive_smooth;   /* changed in Settings during the pause */
   active_video_thread = true;
   // The display thread paces itself; vita2d must not block its swaps.
   vita2d_set_vblank_wait(display_mode == DISPLAY_MODE_DIRECT ? config.enable_vita_vblank_wait : false);
@@ -2029,10 +1988,6 @@ void vitavideo_show_poor_net_indicator() {
 
 void vitavideo_hide_poor_net_indicator() {
   net_poor = false;
-}
-
-void vitavideo_set_adaptive_smooth(bool on) {
-  adaptive_enabled = on;
 }
 
 void vitavideo_request_display_mode(int mode) {

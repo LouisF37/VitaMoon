@@ -15,11 +15,15 @@
 #include "../src/debug.h"
 #include "log.h"
 
-#define WORK_BUFFER_SIZE (SCE_IME_WORK_BUFFER_SIZE)
+#include "i18n.h"
 
-static uint8_t work_buffer[WORK_BUFFER_SIZE];
-// static SceWChar16 input_text_dummy[1];   // unused
-static SceWChar16 output_text[4];      // receives the typed text (never displayed)
+#define WORK_BUFFER_SIZE (SCE_IME_WORK_BUFFER_SIZE)
+#define IME_MAX_TEXT 4
+
+static SceUInt32 work_buffer[WORK_BUFFER_SIZE / sizeof(SceUInt32)];   /* word-aligned, as SDL's */
+// Receives the typed text (never displayed). Only the first IME_MAX_TEXT are
+// read; the rest is the room the IME may use (SDL keeps the same size).
+static SceWChar16 output_text[SCE_IME_MAX_PREEDIT_LENGTH + IME_MAX_TEXT + 1];
 #include "input/keyboard.h"
 #include <stddef.h>
 
@@ -255,8 +259,13 @@ void keyboardsystem_open_keyboard(void) {
             param.supportedLanguages = SCE_IME_LANGUAGE_SPANISH;
             break;
         case KB_LAYOUT_TEXT:
-            // The Vita's own keyboard languages (system settings).
-            param.supportedLanguages = 0;
+            // The language of VitaMoon's menus, not forced: the keyboards of
+            // the Vita's settings stay offered. Up to 1.7.0-beta.4 no language
+            // was given (0), which the Vita refused with 0x80100703, "invalid
+            // parameter" (log of 22 December 2026); SDL gives one too.
+            param.supportedLanguages = config.language == LANG_FR ? SCE_IME_LANGUAGE_FRENCH
+                                     : config.language == LANG_ES ? SCE_IME_LANGUAGE_SPANISH
+                                                                  : SCE_IME_LANGUAGE_ENGLISH;
             break;
         default:
             param.supportedLanguages = SCE_IME_LANGUAGE_ENGLISH;
@@ -268,17 +277,28 @@ void keyboardsystem_open_keyboard(void) {
     param.work              = work_buffer;
     param.handler           = keyboardsystem_ime_event_handler;
     param.initialText       = ime_working_buffer;
-    param.maxTextLength     = 4;
+    param.maxTextLength     = IME_MAX_TEXT;
     param.inputTextBuffer   = output_text;
     param.enterLabel        = SCE_IME_ENTER_LABEL_DEFAULT;
 
     // 4) Open the on-screen keyboard
     int res = sceImeOpen(&param);
+    if (res < 0 && layout == KB_LAYOUT_TEXT) {
+        // Refused: once more with the settings of the fork this keyboard comes
+        // from (AorsiniYT/vita-moonlight-motion), English and forced. Typed text
+        // still goes to the PC as text, whatever the keyboard shown.
+        LOGW("input", "on-screen keyboard refused (0x%08X): trying the English keyboard", (unsigned)res);
+        param.supportedLanguages = SCE_IME_LANGUAGE_ENGLISH;
+        param.languagesForced = SCE_TRUE;
+        res = sceImeOpen(&param);
+    }
     if (res < 0) {
         LOGW("input", "on-screen keyboard did not open (0x%08X)", (unsigned)res);
         _keyboard_overlay_open = false;
         return;
     }
+    LOGI("input", "on-screen keyboard open (languages 0x%x%s)", (unsigned)param.supportedLanguages,
+         param.languagesForced ? ", forced" : "");
     // Only now is it safe to call setText and setCaret
     sceImeSetText(ime_working_buffer, 4);
     sceImeSetCaret(&caret_rev);

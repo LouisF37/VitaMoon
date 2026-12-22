@@ -136,20 +136,16 @@ typedef struct _CONFIGURATION {
   int net_indicator;        // NET_INDICATOR_*: how a poor or lost connection shows during a stream
   // Advanced; the key keeps its 1.6 name so that saved settings carry over.
   bool test_immediate_flip; // Low latency display: a frame goes on screen at once
-  // Advanced since 1.7.0-beta.2 (a test of 1.7.0-beta.1, T9): at least 10 ms
-  // between two decoder calls (video/vita.c). On by default, but off for the
-  // Paced display when the settings file does not have the key yet; the
-  // profiles set it the same way (gui/ui_settings.c).
-  bool decode_spacing;
-  // Advanced since 1.7.0-beta.4 (a test of beta.2 and beta.3, T12): the
-  // decoder set up by Sony's internal calls, fed and emptied apart
-  // (video/vita.c). Same defaults as decode_spacing: on, but off for the Paced
-  // display when the settings file does not have the key yet.
-  bool two_step_decoder;
-  // Tests of the betas (Settings > Tests (beta)), all off by default;
-  // docs/design/tests-1.7.md says what each one measures.
-  bool test_adaptive_smooth; // Smooth display: the reserve frame kept while arrivals are irregular
 } CONFIGURATION, *PCONFIGURATION;
+
+/* Spaced decoder calls (at least 10 ms between two, T9 of 1.7.0-beta.1) and
+ * the two-step decoder (Sony's internal calls, T12 of beta.3): settings of
+ * Advanced from beta.2 to beta.4, always used since 1.7.0-rc.1 (video/vita.c),
+ * except with the Paced display, where they were never measured: off there,
+ * as the Paced profile set them. docs/design/tests-1.7.md has the figures. */
+static inline bool config_decoder_tuned(int display_mode) {
+  return display_mode != DISPLAY_MODE_PACED;
+}
 
 /* Reference frames the decoder is created with, as in 1.0 (Tests (beta) also
  * offered 2 and 1 until 1.6.0-beta.3: removed, see docs/design/tests-1.1.md). */

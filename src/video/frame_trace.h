@@ -25,7 +25,7 @@
 #define FRAME_TRACE_FROM_DECODE 0
 #define FRAME_TRACE_FROM_PULL 1
 #define FRAME_TRACE_FROM_RETRY 2
-#define FRAME_TRACE_FROM_POLL 3   /* Tests (beta) > Two-step decoder: a later read */
+#define FRAME_TRACE_FROM_POLL 3   /* the two-step decoder: a later read */
 
 /* Statistics thread setup, start of a stream: where the traces of this stream
  * go (path without ".csv": ".../session-<date>"), the stream's frame rate and
