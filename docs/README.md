@@ -8,7 +8,7 @@
 | know everything a version changed | [CHANGELOG.md](../CHANGELOG.md) |
 | download a version, a beta included | [Releases](https://github.com/LouisF37/VitaMoon/releases) |
 | see what the tests measured | [design/tests-1.1.md](design/tests-1.1.md), [design/tests-1.7.md](design/tests-1.7.md), [design/tests-2.0.md](design/tests-2.0.md) |
-| understand the code | [design/](design/README.md): architecture, streaming, performance, the other projects it learnt from |
+| understand the code | [design/](design/README.md): architecture, streaming, performance, the hardware, the other projects it learnt from |
 | build it, test it on a PC | [BUILDING.md](BUILDING.md), [TESTING.md](TESTING.md) |
 | publish a version | [RELEASING.md](RELEASING.md) |
 | see how things stood in the first days | [checkpoints/](checkpoints/): 15, 16 and 17 November 2026 |

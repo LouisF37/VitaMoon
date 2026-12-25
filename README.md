@@ -151,6 +151,7 @@ Every option, the rating of the sessions, playing away and what to do when somet
 - [docs/design/streaming.md](docs/design/streaming.md): video, display modes, audio, network.
 - [docs/design/performance.md](docs/design/performance.md): every performance change, its source and
   whether it was measured.
+- [docs/design/hardware.md](docs/design/hardware.md): the Vita's chips and what is left to gain from them.
 - [docs/design/forks.md](docs/design/forks.md): the other Vita Moonlight forks and what was taken.
 
 ## Building

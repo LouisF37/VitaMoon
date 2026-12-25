@@ -50,6 +50,9 @@ suit games that use the touch screen a lot.
 Published on 25 December 2026, with everything of beta.1 and beta.2 in it: the version to try on the Vita. Nothing of
 it has run on one yet.
 
+What a study of the hardware adds to look at in the first session: `budget_avg_us`, the reserve of the Smooth display
+(9.2 ms in 1.7, see [hardware.md](hardware.md#the-reserve-of-the-smooth-display)).
+
 **Corrected**
 
 - **No waiting for a PC left at home.** A PC that does not answer is woken up and waited for, up to a minute and a

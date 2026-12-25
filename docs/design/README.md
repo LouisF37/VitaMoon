@@ -6,6 +6,8 @@
   display modes, the paced display, audio, the network library and its patches.
 - [performance.md](performance.md): every change made for speed or smoothness, where it comes from,
   whether it was measured, by whom, and how to measure it on your own setup.
+- [hardware.md](hardware.md): the chips a picture and a press go through, what is left to gain from each, and the leads
+  that were closed.
 - [forks.md](forks.md): the other Vita Moonlight forks that were studied, and what was taken from each.
 - [tests-1.1.md](tests-1.1.md): the options of the 1.1 betas (*Settings > Tests (beta)*), what each
   one changes and where to read its effect, and the press-to-picture test.
