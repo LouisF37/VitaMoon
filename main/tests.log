@@ -236,6 +236,9 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
   ok    round trip: rear_touch
   ok    round trip: test_immediate_flip
   ok    round trip: net_indicator
+  ok    round trip: large_text
+  ok    round trip: transitions
+  ok    round trip: menu_sounds
   ok    round trip: twinkle_stars
   ok    round trip: sky_speed
   ok    round trip: sky_anticlockwise
@@ -256,6 +259,7 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
   ok    round trip: jp_layout
   ok    round trip: stats_level
   ok    round trip: check_versions
+  ok    round trip: check_betas
   ok    round trip: save_debug_log
   ok    round trip: enable_front_touchzones
   ok    round trip: mouse_acceleration
@@ -337,7 +341,7 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
   ok    Show frames at once off by default
   ok    the default display (Smooth) has spaced decoder calls and the two-step decoder (1.7.0-rc.1)
   ok    connection warning: the pill by default
-[config] 103 checks, 0 failed
+[config] 107 checks, 0 failed
 
 [sps rewrite]
   ok    test SPS built
@@ -620,6 +624,11 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
   ok    games_latest(&g)->id == 12
   ok    g.order[0] == 0 && g.order[1] == 2 && g.order[2] == 1
   ok    games_latest(&g)->id == 12
+  ok    g.shown == 3
+  ok    g.shown == 2 && g.order[0] == 0 && g.order[1] == 1 && g.order[2] == 2
+  ok    games_latest(&g)->id == 11
+  ok    g.shown == 0 && games_latest(&g) == NULL && g.order[0] == 0
+  ok    g.shown == 3 && games_latest(&g)->id == 12
   ok    games_same(&g, &h)
   ok    games_same(&g, &h)
   ok    !games_same(&g, &h)
@@ -631,7 +640,7 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
   ok    !game_options_parse("12\t0\t0", &o)
   ok    !game_options_parse("12\t9\t1", &o)
   ok    !game_options_parse("junk", &o)
-[games] 23 checks, 0 failed
+[games] 28 checks, 0 failed
 
 [sessions]
   ok    session_format(&a, line, sizeof(line)) > 0
@@ -642,6 +651,8 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
   ok    !session_parse(bad1, &b)
   ok    !session_parse(bad2, &b)
   ok    strcmp(name, "a b c") == 0
+  ok    strstr(line, "\t60@8000\t") != NULL && atoi(strstr(line, "60@8000")) == 60
+  ok    strstr(line, "@") == NULL && session_parse(line, &b) && b.asked_fps == 60 && b.asked_kbps == 0
   ok    session_format(&a, small, sizeof(small)) == -1
   ok    strlen(out) == SESSION_MARKS && strspn(out, ".") == SESSION_MARKS
   ok    out[30] == 'c' && strspn(out, ".") == 30
@@ -665,6 +676,13 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
   ok    session_rate(&s) == SESSION_GOOD
   ok    session_rate(&s) == SESSION_BAD && session_advice(&s) == SESSION_SAY_PC
   ok    session_rate(&s) == SESSION_UNRATED && session_advice(&s) == SESSION_SAY_NOTHING_KNOWN
+  ok    session_bitrate_to_try(&s, 20000) == 6000
+  ok    session_bitrate_to_try(&s, 0) == 4000
+  ok    session_bitrate_to_try(&s, 0) == 3000
+  ok    session_bitrate_to_try(&s, 0) == 0
+  ok    session_bitrate_to_try(&s, 8000) == 6000
+  ok    session_bitrate_to_try(&s, 8000) == 0
+  ok    session_bitrate_to_try(&s, 8000) == 0
   ok    sessions_played(l, 4, "2026-12-25 21:00", 30, 0) == 900
   ok    sessions_played(l, 4, "2026-12-25 21:00", 30, 1) == 300
   ok    sessions_played(l, 4, "2026-12-25 21:00", 365, 1) == 400
@@ -672,7 +690,7 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
   ok    sessions_to_drop(l, 4) == 0
   ok    sessions_to_drop(l, 4) == 2
   ok    sessions_to_drop(l, 4) == 0
-[sessions] 38 checks, 0 failed
+[sessions] 47 checks, 0 failed
 
 [connection test]
   ok    r.verdict == CONN_GOOD && r.trip_x10 == 50 && r.spread_x10 == 20 && r.lost == 0
@@ -695,6 +713,117 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
   ok    !conn_parse("2026-12-25 19:46\t0\t50\t20\t0\t64\t9\n", &s)
 [connection test] 18 checks, 0 failed
 
+[report of a session]
+  ok    cleans("address 192.0.2.44, signal 86 %", "address [address 1], signal 86 %")
+  ok    cleans("IP=192.0.2.44 then 198.51.100.7, 192.0.2.44:48010", "IP=[address 1] then [address 2], [address 1]:48010")
+  ok    cleans("public address of the box: 203.0.x.x (STUN)", "public address of the box: [address 1] (STUN)")
+  ok    cleans("rtspenc://192.0.2.44:48010</sessionUrl0>", "rtspenc://[address 1]:48010</sessionUrl0>")
+  ok    cleans("mac 00:00:5E:00:53:0a, 00-00-5e-00-53-0b.", "mac [card 1], [card 2].")
+  ok    cleans("v6 2001:db8::7 and fe80::1:2 and ::1", "v6 [address 1] and [address 2] and [address 3]")
+  ok    cleans("Host desktop-salon.local ONLINE, DESKTOP-SALON, TV-CHAMBRE.local", "Host [PC 1] ONLINE, [PC 1], [device 1]")
+  ok    cleans("BUREAU-2.local, bureau-2, info->name = BUREAU-2.local", "[PC 3], [PC 3], info->name = [PC 3]")
+  ok    cleans("to maison.example.net:47989", "to [PC 2]:47989")
+  ok    cleans(same[i], same[i])
+  ok    cleans(same[i], same[i])
+  ok    cleans(same[i], same[i])
+  ok    cleans(same[i], same[i])
+  ok    cleans(same[i], same[i])
+  ok    cleans(same[i], same[i])
+  ok    cleans(same[i], same[i])
+  ok    cleans(same[i], same[i])
+  ok    cleans(same[i], same[i])
+  ok    cleans(same[i], same[i])
+  ok    true
+  ok    report_has_stream(&s, "", "20261225-194610")
+  ok    report_has_stream(&s, "", "20261225-200501")
+  ok    !report_has_stream(&s, "", "20261225-194459")
+  ok    !report_has_stream(&s, "", "20261225-203000")
+  ok    !report_has_stream(&s, "2026-12-25 20:07", "20261225-200712")
+  ok    report_has_stream(&s, "2026-12-25 20:07", "20261225-200612")
+  ok    !report_has_stream(&s, "", "2026")
+  ok    report_has_stream(&s, "", "20270101-000501")
+  ok    report_read_request("GET /abc234/ HTTP/1.1\r\nHost: x\r\n", "abc234", name, sizeof(name), &head) == REPORT_ASK_MORE
+  ok    report_read_request("GET /abc234 HTTP/1.1\r\n\r\n", "abc234", name, sizeof(name), &head) == REPORT_ASK_PAGE && !head
+  ok    report_read_request("HEAD /abc234/ HTTP/1.1\r\n\r\n", "abc234", name, sizeof(name), &head) == REPORT_ASK_PAGE && head
+  ok    report_read_request("GET /abc234/a.txt?x=1 HTTP/1.1\r\n\r\n", "abc234", name, sizeof(name), &head) == REPORT_ASK_FILE && !strcmp(name, "a.txt")
+  ok    report_read_request("GET / HTTP/1.1\r\n\r\n", "abc234", name, sizeof(name), &head) == REPORT_ASK_OTHER
+  ok    report_read_request("GET /abc235/a.txt HTTP/1.1\r\n\r\n", "abc234", name, sizeof(name), &head) == REPORT_ASK_OTHER
+  ok    report_read_request("GET /abc234xyz HTTP/1.1\r\n\r\n", "abc234", name, sizeof(name), &head) == REPORT_ASK_OTHER
+  ok    report_read_request("POST /abc234 HTTP/1.1\r\n\r\n", "abc234", name, sizeof(name), &head) == REPORT_ASK_BAD
+  ok    report_read_request(big, "abc234", name, sizeof(name), &head) == REPORT_ASK_OTHER
+  ok    mkdtemp(root) != NULL
+  ok    report_start(&s, "", "192.0.2.50") && wait_for(REPORT_WAITING)
+  ok    sscanf(report_address(), "http://192.0.2.50:%d/%15s", &port, token) == 2 && strlen(token) == 6
+  ok    !strncmp(a, "HTTP/1.1 200 OK\r\n", 17) && strstr(a, "Content-Type: text/html") && strstr(a, "Celeste &lt;3") && strstr(a, "</html>") && strstr(a, "/VitaMoon-20261225-1946.txt\" download")
+  ok    strstr(a, "session-20261225-194610.csv") && strstr(a, "session-20261225-200501.txt") && !strstr(a, "210000") && !strstr(a, "last_12")
+  ok    strstr(a, "Content-Length: ") && strtoul(strstr(a, "Content-Length: ") + 16, NULL, 10) == strlen(body)
+  ok    report_get_state() == REPORT_OPENED
+  ok    length > 1000000 && length == n - (size_t)(body - a) && length == report_size()
+  ok    strstr(a, "Content-Disposition: attachment; filename=\"VitaMoon-20261225-1946.txt\"")
+  ok    strstr(body, "===== session-20261225-194610.txt =====\n") && strstr(body, "second stream, [address 1]\n") && strstr(body, "\n1000;60;59;8000\n")
+  ok    !strstr(body, "192.0.2.44") && !strstr(body, "203.0.113.9") && !strstr(body, "SALON") && !strstr(body, "5E:00") && strstr(body, "Host [PC 1] at [address 1], box [address 2], card [card 3]\n")
+  ok    wait_for(REPORT_SENT)
+  ok    strstr(a, "text/csv") && n > 960000
+  ok    strstr(a, "Content-Length: 960000\r\n") && n < 400
+  ok    !strncmp(a, "HTTP/1.1 404", 12)
+  ok    !strncmp(a, "HTTP/1.1 404", 12)
+  ok    !strncmp(a, "HTTP/1.1 404", 12)
+  ok    dial() < 0
+  ok    report_start(&s, "", "192.0.2.50") && wait_for(REPORT_NO_FILES)
+  ok    system(command) == 0
+[report of a session] 57 checks, 0 failed
+
+[update from the app]
+  ok    update_get_state() == UPDATE_OFFERED && !strcmp(asked, "/api/latest")
+  ok    !strcmp(update_offered()->version, "2.1.0") && !strcmp(update_offered()->date, "2026-12-26") && !strcmp(update_offered()->notes, "L'histoire \xC3\xA9""crite.") && update_offered()->size == file_size
+  ok    !strcmp(update_offered()->notes, "The short story.")
+  ok    update_get_state() == UPDATE_LATEST
+  ok    update_get_state() == UPDATE_FAILED && update_why() == UPDATE_ODD_ANSWER
+  ok    update_get_state() == UPDATE_OFFERED && !strcmp(asked, "/api?per_page=8")
+  ok    wait_end() == UPDATE_OFFERED && !strcmp(update_offered()->version, "2.0.1-beta.10")
+  ok    wait_end() == UPDATE_FAILED && update_why() == UPDATE_ODD_ANSWER
+  ok    wait_end() == UPDATE_FAILED && update_why() == UPDATE_ODD_ANSWER
+  ok    wait_end() == UPDATE_FAILED && update_why() == UPDATE_NO_ANSWER
+  ok    wait_end() == UPDATE_READY && update_progress() == 1.0f && in_data("update/VitaMoon-2.1.0.vpk")
+  ok    wait_end() == UPDATE_FAILED && update_why() == UPDATE_CUT && !in_data("update/VitaMoon-2.1.0.vpk") && !in_data("update/VitaMoon-2.1.0.vpk.part")
+  ok    update_get_state() == UPDATE_DOWNLOADING && update_progress() > 0.4f && update_progress() < 0.6f
+  ok    update_get_state() == UPDATE_IDLE && !in_data("update/VitaMoon-2.1.0.vpk.part")
+  ok    wait_end() == UPDATE_FAILED && update_why() == UPDATE_DAMAGED && !in_data("update/VitaMoon-2.1.0.vpk")
+  ok    wait_end() == UPDATE_FAILED && update_why() == UPDATE_DAMAGED
+  ok    wait_end() == UPDATE_FAILED && update_why() == UPDATE_CARD_FULL
+  ok    wait_end() == UPDATE_FAILED && update_why() == UPDATE_DAMAGED
+  ok    wait_end() == UPDATE_FAILED && update_why() == UPDATE_DAMAGED
+  ok    app_is_old()
+  ok    wait_end() == UPDATE_INSTALLED && update_progress() == 1.0f
+  ok    app_is("fresh") && holds("assets/deep/er/new.txt", "fresh") && holds("sce_sys/param.sfo", "\0PSF")
+  ok    in_data("update/VitaMoon-2.1.0.vpk")
+  ok    !update_restart() && restarts == 1
+  ok    !update_settle() && !in_data("update")
+  ok    wait_end() == UPDATE_INSTALLED && app_is("other")
+  ok    wait_end() == UPDATE_FAILED && update_why() == UPDATE_CARD_FULL
+  ok    app_is_old() && !in_data("update/state.txt")
+  ok    stopped after 0 files: finished at the next start
+  ok    !update_settle() && !in_data("update")
+  ok    stopped after 1 files: finished at the next start
+  ok    !update_settle() && !in_data("update")
+  ok    stopped after 2 files: finished at the next start
+  ok    !update_settle() && !in_data("update")
+  ok    stopped after 3 files: finished at the next start
+  ok    !update_settle() && !in_data("update")
+  ok    stopped after 4 files: finished at the next start
+  ok    !update_settle() && !in_data("update")
+  ok    stopped after 5 files: finished at the next start
+  ok    !update_settle() && !in_data("update")
+  ok    system(state) == 0 && update_settle() && !in_data("update")
+  ok    !update_settle()
+  ok    system(state) == 0 && !update_settle() && !in_data("update/state.txt")
+  ok    update_known() == NULL
+  ok    update_known() && !strcmp(update_known(), "2.1.0")
+  ok    !asked[0] && update_known()
+  ok    update_known() == NULL
+  ok    400 damaged packages: 40 read whole (a change in what is not used)
+[update from the app] 48 checks, 0 failed
+
 [versions]
   ok    order("v2.0.0", "2.0.0") == 0
   ok    order("2.0.0-beta.2", "2.0.0-beta.10") == -1
@@ -704,12 +833,30 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
   ok    order("2.10.0", "2.9.9") == 1
   ok    !version_parse("build-main", &v) && !version_parse("2.0", &v) && !version_parse("2.0.0-alpha", &v)
   ok    !version_parse("2.0.0-beta.1x", &v) && !version_parse("", &v) && !version_parse(NULL, &v)
-  ok    version_from_answer("{\"url\":\"x\",\"tag_name\":\"v2.1.0\",\"name\":\"VitaMoon\"}", out, sizeof(out)) && !strcmp(out, "2.1.0")
-  ok    version_from_answer("{\"tag_name\": \"v2.1.0\"}", out, sizeof(out))
-  ok    !version_from_answer("{\"message\":\"Not Found\"}", out, sizeof(out))
-  ok    !version_from_answer("{\"tag_name\":\"sdk-export\"}", out, sizeof(out))
-  ok    !version_from_answer("{\"tag_name\":\"", out, sizeof(out)) && !version_from_answer(NULL, out, sizeof(out))
-[versions] 13 checks, 0 failed
+[versions] 8 checks, 0 failed
+
+[sounds of the menus]
+  ok    move: 40 ms, -31.5 dB at its loudest
+  ok    it starts and ends in silence
+  ok    heard, and never loud
+  ok    no click
+  ok    open: 190 ms, -24.7 dB at its loudest
+  ok    it starts and ends in silence
+  ok    heard, and never loud
+  ok    no click
+  ok    back: 190 ms, -24.3 dB at its loudest
+  ok    it starts and ends in silence
+  ok    heard, and never loud
+  ok    no click
+  ok    warn: 330 ms, -23.8 dB at its loudest
+  ok    it starts and ends in silence
+  ok    heard, and never loud
+  ok    no click
+  ok    done: 460 ms, -24.8 dB at its loudest
+  ok    it starts and ends in silence
+  ok    heard, and never loud
+  ok    no click
+[sounds of the menus] 20 checks, 0 failed
 
 [touch zones]
   ok    one(1, 0) == 1u
@@ -834,6 +981,20 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
   ok    the setting changed during the stream applies to the next loss
 [frames after a loss] 21 checks, 0 failed
 
+[start of a stream]
+  ok    a PC that closes 1.2 s after its answer: the exchange takes 10 ms
+  ok    and the answer is whole
+  ok    its time is in the log
+  ok    a PC that answers late is waited for
+  ok    an answer cut in its very length: the rest is waited for
+  ok    an answer cut in its text too
+  ok    a long answer with a payload: whole, not waited for
+  ok    an answer longer than it says is refused, as before
+  ok    in clear, without a payload: the empty line ends it
+  ok    in clear, cut in two: whole
+  ok    in clear, with a payload: until the PC closes, as before
+[start of a stream] 11 checks, 0 failed
+
 [pairing key]
   ok    made when the folder is empty
   ok    the key on the card is encrypted
@@ -861,8 +1022,8 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
   ok    only the certificate, the key and the identifier were written
 [pairing with a PC] 9 checks, 0 failed
 
-translations: 527 texts shown, 538 in the table, 0 unused, 0 errors
-private details: 247 files, 0 errors
-history: 28 versions, 0 errors
+translations: 598 texts shown, 609 in the table, 0 unused, 0 errors
+private details: 265 files, 0 errors
+history: 29 versions, 0 errors
 [release pages] OK
 all tests passed
