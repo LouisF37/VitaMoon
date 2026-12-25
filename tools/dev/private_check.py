@@ -54,7 +54,10 @@ def findings(text):
 
 
 def main():
-    names = subprocess.run(['git', '-C', ROOT, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], capture_output=True, check=True).stdout
+    files = ['git', '-C', ROOT, 'ls-files', '-z', '--cached']
+    if not os.environ.get('CI'):   # there everything is committed, and the SDK lies next to it
+        files += ['--others', '--exclude-standard']
+    names = subprocess.run(files, capture_output=True, check=True).stdout
     count = errors = 0
     for name in names.decode().split('\0'):
         if not name or name.startswith(SKIPPED) or not os.path.isfile(os.path.join(ROOT, name)):
