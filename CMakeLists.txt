@@ -83,6 +83,8 @@ set(CMAKE_C_FLAGS "-Wl,-q -g ${VITA_OPT_LEVEL} -std=gnu99 -fpermissive -D__vita_
 # segment 0; segment 1 overlaps", first seen while building 1.7.0-beta.1). The
 # SDK's linker script keeps __sce_headroom bytes free there when it is defined.
 set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,--defsym,__sce_headroom=0x2000")
+# The SDK's crtn.o does not say whether it needs an executable stack; the Vita ignores the answer.
+set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,--no-warn-execstack")
 
 
 
@@ -96,6 +98,7 @@ include_directories(
 	third_party/enet/include/
 	third_party/inih/
 	third_party/mdnsniff/
+	third_party/libvita2d/
 )
 
 
@@ -150,6 +153,7 @@ add_executable(${PROJECT_NAME}.elf
 
 	libgamestream/client.c
 	libgamestream/http.c
+	libgamestream/identity.c
 	libgamestream/mkcert.c
 	libgamestream/sps.c
 	libgamestream/url.c
@@ -163,6 +167,10 @@ add_executable(${PROJECT_NAME}.elf
 	src/input/keyboardkeys.c
 	src/input/touchabsolute.c
 	src/check_host.c
+
+	# The SDK's libvita2d, but for this file: ours takes its place at the link
+	# (third_party/patches/README.md).
+	third_party/libvita2d/vita2d.c
 )
 
 
@@ -227,28 +235,28 @@ configure_file(${CMAKE_SOURCE_DIR}/sce_sys/livearea/contents/template.xml.in
 add_custom_target(${PROJECT_NAME}.vpk ALL
 	COMMAND vita-make-fself -a 0x2800000000000001 -at 0x0E -c ${PROJECT_NAME}.velf eboot.bin
 	COMMAND vita-pack-vpk -s param.sfo -b eboot.bin
-			--add ../sce_sys/icon0.png=sce_sys/icon0.png
-			--add ../sce_sys/livearea/contents/bg.png=sce_sys/livearea/contents/bg.png
-			--add ../sce_sys/livearea/contents/startup.png=sce_sys/livearea/contents/startup.png
+			--add ${CMAKE_SOURCE_DIR}/sce_sys/icon0.png=sce_sys/icon0.png
+			--add ${CMAKE_SOURCE_DIR}/sce_sys/livearea/contents/bg.png=sce_sys/livearea/contents/bg.png
+			--add ${CMAKE_SOURCE_DIR}/sce_sys/livearea/contents/startup.png=sce_sys/livearea/contents/startup.png
 			--add ${CMAKE_BINARY_DIR}/livearea/template.xml=sce_sys/livearea/contents/template.xml
-			--add ../assets/nerdfont.ttf=assets/nerdfont.ttf
-			--add ../assets/Inter-Regular.otf=assets/Inter-Regular.otf
-			--add ../assets/Inter-Light.otf=assets/Inter-Light.otf
-			--add ../assets/Poppins-Regular.ttf=assets/Poppins-Regular.ttf
-			--add ../assets/LICENSE.Inter=assets/LICENSE.Inter
-			--add ../assets/LICENSE.Poppins=assets/LICENSE.Poppins
-			--add ../assets/bg_night.png=assets/bg_night.png
-			--add ../assets/bg_dawn.png=assets/bg_dawn.png
-			--add ../assets/bg_aurora.png=assets/bg_aurora.png
-			--add ../assets/bg_twilight.png=assets/bg_twilight.png
-			--add ../assets/bg_eclipse.png=assets/bg_eclipse.png
-			--add ../assets/bg_night_sky.png=assets/bg_night_sky.png
-			--add ../assets/bg_dawn_sky.png=assets/bg_dawn_sky.png
-			--add ../assets/bg_aurora_sky.png=assets/bg_aurora_sky.png
-			--add ../assets/bg_twilight_sky.png=assets/bg_twilight_sky.png
-			--add ../assets/bg_eclipse_sky.png=assets/bg_eclipse_sky.png
-			--add ../assets/logo_mark.png=assets/logo_mark.png
-			--add ../assets/moon.png=assets/moon.png
+			--add ${CMAKE_SOURCE_DIR}/assets/nerdfont.ttf=assets/nerdfont.ttf
+			--add ${CMAKE_SOURCE_DIR}/assets/Inter-Regular.otf=assets/Inter-Regular.otf
+			--add ${CMAKE_SOURCE_DIR}/assets/Inter-Light.otf=assets/Inter-Light.otf
+			--add ${CMAKE_SOURCE_DIR}/assets/Poppins-Regular.ttf=assets/Poppins-Regular.ttf
+			--add ${CMAKE_SOURCE_DIR}/assets/LICENSE.Inter=assets/LICENSE.Inter
+			--add ${CMAKE_SOURCE_DIR}/assets/LICENSE.Poppins=assets/LICENSE.Poppins
+			--add ${CMAKE_SOURCE_DIR}/assets/bg_night.png=assets/bg_night.png
+			--add ${CMAKE_SOURCE_DIR}/assets/bg_dawn.png=assets/bg_dawn.png
+			--add ${CMAKE_SOURCE_DIR}/assets/bg_aurora.png=assets/bg_aurora.png
+			--add ${CMAKE_SOURCE_DIR}/assets/bg_twilight.png=assets/bg_twilight.png
+			--add ${CMAKE_SOURCE_DIR}/assets/bg_eclipse.png=assets/bg_eclipse.png
+			--add ${CMAKE_SOURCE_DIR}/assets/bg_night_sky.png=assets/bg_night_sky.png
+			--add ${CMAKE_SOURCE_DIR}/assets/bg_dawn_sky.png=assets/bg_dawn_sky.png
+			--add ${CMAKE_SOURCE_DIR}/assets/bg_aurora_sky.png=assets/bg_aurora_sky.png
+			--add ${CMAKE_SOURCE_DIR}/assets/bg_twilight_sky.png=assets/bg_twilight_sky.png
+			--add ${CMAKE_SOURCE_DIR}/assets/bg_eclipse_sky.png=assets/bg_eclipse_sky.png
+			--add ${CMAKE_SOURCE_DIR}/assets/logo_mark.png=assets/logo_mark.png
+			--add ${CMAKE_SOURCE_DIR}/assets/moon.png=assets/moon.png
 			${PROJECT_NAME}.vpk
 )
 

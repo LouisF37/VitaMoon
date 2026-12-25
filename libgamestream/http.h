@@ -22,15 +22,14 @@
 #include <stdbool.h>
 #include <stdlib.h>
 
-#define CERTIFICATE_FILE_NAME "client.pem"
-#define KEY_FILE_NAME "key.pem"
-
 typedef struct _HTTP_DATA {
   char *memory;
   size_t size;
 } HTTP_DATA, *PHTTP_DATA;
 
-int http_init(const char* keyDirectory, int logLevel);
+/* Starts the requests to a PC: this Vita's certificate and key for it, as PEM
+ * text (identity.h). Both are copied. */
+int http_init(const char *cert_pem, const char *key_pem, int logLevel);
 void http_set_reuse(bool reuse);
 void http_cleanup();
 PHTTP_DATA http_create_data();

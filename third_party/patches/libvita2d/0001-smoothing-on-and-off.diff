@@ -1,0 +1,215 @@
+diff -uN a/vita2d.c b/vita2d.c
+--- a/vita2d.c
++++ b/vita2d.c
+@@ -10,6 +10,7 @@
+ #include <stdlib.h>
+ #include "vita2d.h"
+ #include "utils.h"
++#include "vita2d_smoothing.h"
+ 
+ #ifdef DEBUG_BUILD
+ #  include <stdio.h>
+@@ -136,6 +137,21 @@
+ 	vita2d_fragment_programs blend_mode_add;
+ } _vita2d_fragmentPrograms;
+ 
++/* VitaMoon: a second set, without multisampling, over the same display buffers
++ * (vita2d_set_smoothing). A fragment program, a render target and a surface
++ * are each made for one multisample mode, so each has its twin. */
++static struct {
++	int ready;		/* the set exists: the library was started with multisampling */
++	int active;		/* the scenes use it */
++	SceGxmRenderTarget *renderTarget;
++	SceGxmColorSurface displaySurface[DISPLAY_BUFFER_COUNT];
++	SceGxmDepthStencilSurface depthSurface;
++	SceGxmFragmentProgram *clearFragmentProgram;
++	vita2d_fragment_programs blend_mode_normal;
++	vita2d_fragment_programs blend_mode_add;
++} plain;
++static int blend_add = 0;
++
+ // Temporary memory pool
+ static void *pool_addr = NULL;
+ static SceUID poolUid;
+@@ -220,6 +236,66 @@
+ 	DEBUG("texture_tint sceGxmShaderPatcherCreateFragmentProgram(): 0x%08X\n", err);
+ }
+ 
++/* VitaMoon: makes the set without multisampling. Whatever fails, the library
++ * goes on as before, smoothing everything. */
++static void _vita2d_make_plain_set(const SceGxmBlendInfo *blend_normal, const SceGxmBlendInfo *blend_additive)
++{
++	unsigned int i;
++
++	memset(&plain, 0, sizeof(plain));
++	if (system_app_mode)
++		return;
++
++	SceGxmRenderTargetParams params;
++	memset(&params, 0, sizeof(params));
++	params.width		= DISPLAY_WIDTH;
++	params.height		= DISPLAY_HEIGHT;
++	params.scenesPerFrame	= 1;
++	params.multisampleMode	= SCE_GXM_MULTISAMPLE_NONE;
++	params.driverMemBlock	= -1; // Invalid UID
++	if (sceGxmCreateRenderTarget(&params, &plain.renderTarget) < 0) {
++		plain.renderTarget = NULL;
++		return;
++	}
++
++	int ok = 1;
++	for (i = 0; i < DISPLAY_BUFFER_COUNT; i++) {
++		ok = ok && sceGxmColorSurfaceInit(
++			&plain.displaySurface[i],
++			DISPLAY_COLOR_FORMAT,
++			SCE_GXM_COLOR_SURFACE_LINEAR,
++			SCE_GXM_COLOR_SURFACE_SCALE_NONE,
++			SCE_GXM_OUTPUT_REGISTER_SIZE_32BIT,
++			DISPLAY_WIDTH,
++			DISPLAY_HEIGHT,
++			DISPLAY_STRIDE_IN_PIXELS,
++			displayBufferData[i]) >= 0;
++	}
++	// The same memory as the multisampled one, which needs more of it.
++	ok = ok && sceGxmDepthStencilSurfaceInit(
++		&plain.depthSurface,
++		SCE_GXM_DEPTH_STENCIL_FORMAT_S8D24,
++		SCE_GXM_DEPTH_STENCIL_SURFACE_TILED,
++		ALIGN(DISPLAY_WIDTH, SCE_GXM_TILE_SIZEX),
++		depthBufferData,
++		stencilBufferData) >= 0;
++	ok = ok && sceGxmShaderPatcherCreateFragmentProgram(
++		shaderPatcher,
++		clearFragmentProgramId,
++		SCE_GXM_OUTPUT_REGISTER_FORMAT_UCHAR4,
++		SCE_GXM_MULTISAMPLE_NONE,
++		NULL,
++		clearVertexProgramGxp,
++		&plain.clearFragmentProgram) >= 0;
++	if (ok) {
++		_vita2d_make_fragment_programs(&plain.blend_mode_normal, blend_normal, SCE_GXM_MULTISAMPLE_NONE);
++		_vita2d_make_fragment_programs(&plain.blend_mode_add, blend_additive, SCE_GXM_MULTISAMPLE_NONE);
++		ok = plain.blend_mode_normal.color && plain.blend_mode_normal.texture && plain.blend_mode_normal.textureTint &&
++			plain.blend_mode_add.color && plain.blend_mode_add.texture && plain.blend_mode_add.textureTint;
++	}
++	plain.ready = ok;
++}
++
+ static int vita2d_init_internal(unsigned int temp_pool_size, SceGxmMultisampleMode msaa)
+ {
+ 	int err;
+@@ -663,6 +739,8 @@
+ 	// Create variations of the fragment program based on blending mode
+ 	_vita2d_make_fragment_programs(&_vita2d_fragmentPrograms.blend_mode_normal, &blend_info, msaa);
+ 	_vita2d_make_fragment_programs(&_vita2d_fragmentPrograms.blend_mode_add, &blend_info_add, msaa);
++	if (msaa != SCE_GXM_MULTISAMPLE_NONE)
++		_vita2d_make_plain_set(&blend_info, &blend_info_add);
+ 
+ 	// Default to "normal" blending mode (non-additive)
+ 	vita2d_set_blend_mode_add(0);
+@@ -746,6 +824,11 @@
+ 
+ 	_vita2d_free_fragment_programs(&_vita2d_fragmentPrograms.blend_mode_normal);
+ 	_vita2d_free_fragment_programs(&_vita2d_fragmentPrograms.blend_mode_add);
++	if (plain.ready) {
++		sceGxmShaderPatcherReleaseFragmentProgram(shaderPatcher, plain.clearFragmentProgram);
++		_vita2d_free_fragment_programs(&plain.blend_mode_normal);
++		_vita2d_free_fragment_programs(&plain.blend_mode_add);
++	}
+ 
+ 	gpu_free(linearIndicesUid);
+ 	gpu_free(clearVerticesUid);
+@@ -784,6 +867,9 @@
+ 
+ 	// destroy the render target
+ 	sceGxmDestroyRenderTarget(renderTarget);
++	if (plain.renderTarget != NULL)
++		sceGxmDestroyRenderTarget(plain.renderTarget);
++	memset(&plain, 0, sizeof(plain));
+ 
+ 	// destroy the _vita2d_context
+ 	sceGxmDestroyContext(_vita2d_context);
+@@ -816,7 +902,7 @@
+ {
+ 	// set clear shaders
+ 	sceGxmSetVertexProgram(_vita2d_context, clearVertexProgram);
+-	sceGxmSetFragmentProgram(_vita2d_context, clearFragmentProgram);
++	sceGxmSetFragmentProgram(_vita2d_context, plain.active ? plain.clearFragmentProgram : clearFragmentProgram);
+ 
+ 	// set the clear color
+ 	void *color_buffer;
+@@ -864,12 +950,12 @@
+ 		sceGxmBeginScene(
+ 		_vita2d_context,
+ 		flags,
+-		renderTarget,
++		plain.active ? plain.renderTarget : renderTarget,
+ 		NULL,
+ 		NULL,
+ 		displayBufferSync[backBufferIndex],
+-		&displaySurface[backBufferIndex],
+-		&depthSurface);
++		plain.active ? &plain.displaySurface[backBufferIndex] : &displaySurface[backBufferIndex],
++		plain.active ? &plain.depthSurface : &depthSurface);
+ 	} else {
+ 		sceGxmBeginScene(
+ 		_vita2d_context,
+@@ -1074,10 +1160,33 @@
+ 
+ void vita2d_set_blend_mode_add(int enable)
+ {
+-	vita2d_fragment_programs *in = enable ? &_vita2d_fragmentPrograms.blend_mode_add
+-	    : &_vita2d_fragmentPrograms.blend_mode_normal;
++	vita2d_fragment_programs *in = plain.active
++	    ? (enable ? &plain.blend_mode_add : &plain.blend_mode_normal)
++	    : (enable ? &_vita2d_fragmentPrograms.blend_mode_add : &_vita2d_fragmentPrograms.blend_mode_normal);
+ 
++	blend_add = enable;
+ 	_vita2d_colorFragmentProgram = in->color;
+ 	_vita2d_textureFragmentProgram = in->texture;
+ 	_vita2d_textureTintFragmentProgram = in->textureTint;
+ }
++
++/* VitaMoon (vita2d_smoothing.h). */
++void vita2d_set_smoothing(int enable)
++{
++	int use_plain = plain.ready && !enable;
++
++	if (drawing || use_plain == plain.active)
++		return;
++	plain.active = use_plain;
++	vita2d_set_blend_mode_add(blend_add);	// the same blending, of the other set
++}
++
++int vita2d_get_smoothing(void)
++{
++	return !plain.active;
++}
++
++int vita2d_smoothing_optional(void)
++{
++	return plain.ready;
++}
+diff -uN a/vita2d_smoothing.h b/vita2d_smoothing.h
+--- a/vita2d_smoothing.h
++++ b/vita2d_smoothing.h
+@@ -0,0 +1,19 @@
++/*
++ * VitaMoon's addition to libvita2d (vita2d.c in this folder; third_party/patches/libvita2d).
++ */
++#ifndef VITA2D_SMOOTHING_H
++#define VITA2D_SMOOTHING_H
++
++/* vita2d_init_advanced_with_msaa() smooths the edges of everything drawn on the
++ * screen, for good. This turns the smoothing off, or on again, for the scenes
++ * drawn from now on. Call it outside a scene, from the thread that draws. */
++void vita2d_set_smoothing(int enable);
++
++/* 1 when the next scene is smoothed. */
++int vita2d_get_smoothing(void);
++
++/* 1 when the smoothing can be turned off: the library was started with it, and
++ * the second set of GPU programs and surfaces could be made. */
++int vita2d_smoothing_optional(void);
++
++#endif

@@ -36,6 +36,8 @@ add_library(libuuid STATIC
     libuuid/src/uuid_time.c
 )
 target_include_directories(libuuid PUBLIC libuuid/src)
+# Copied as it is: its unused variables are not ours to report.
+target_compile_options(libuuid PRIVATE -w)
 
 # moonlight-common-c is kept in this repository (upstream commit e2722dc plus the
 # patches listed in third_party/patches/moonlight-common-c). Its forward error

@@ -19,7 +19,7 @@
 
 #include "http.h"
 #include "xml.h"
-#include "mkcert.h"
+#include "identity.h"
 #include "client.h"
 #include "url.h"
 #include "errors.h"
@@ -42,10 +42,10 @@
 #include <openssl/err.h>
 
 #include "../src/debug.h"
+#include "../src/text.h"
 #include <psp2/kernel/threadmgr.h> // sceKernelDelayThread
 
 #define UNIQUE_FILE_NAME "uniqueid.dat"
-#define P12_FILE_NAME "client.p12"
 
 //
 #define printf vita_debug_log
@@ -61,9 +61,9 @@ static char unique_id[UNIQUEID_CHARS+1];
 // (juanjsebgarcia/vita-moonlight, commit d6e9859).
 #define DEFAULT_DEVICE_NAME "PS%20Vita"
 static char device_name[256] = DEFAULT_DEVICE_NAME;
-static X509 *cert;
-static char cert_hex[8192];
-static EVP_PKEY *privateKey;
+/* Certificate and key of this Vita for the PC opened last (identity.h). */
+static gs_identity identity;
+static char cert_hex[4096];
 
 const char* gs_error;
 int gs_status_code;
@@ -75,16 +75,15 @@ int gs_status_code;
 
 #define SIGNATURE_LEN 256
 
-#define PATH_MAX 1024
+#define PATH_LEN 1024
 
 static int mkdirtree(const char* directory) {
-  char buffer[PATH_MAX];
+  char buffer[PATH_LEN];
   char* p = buffer;
 
   // The passed in string could be a string literal
   // so we must copy it first
-  strncpy(p, directory, PATH_MAX - 1);
-  buffer[PATH_MAX - 1] = '\0';
+  TEXT_SET(buffer, directory);
 
   while (*p != 0) {
     // Find the end of the path element
@@ -107,11 +106,11 @@ static int mkdirtree(const char* directory) {
 }
 
 static int load_unique_id(const char* keyDirectory) {
-  char uniqueFilePath[PATH_MAX];
-  snprintf(uniqueFilePath, PATH_MAX, "%s/%s", keyDirectory, UNIQUE_FILE_NAME);
+  char uniqueFilePath[PATH_LEN];
+  snprintf(uniqueFilePath, PATH_LEN, "%s/%s", keyDirectory, UNIQUE_FILE_NAME);
 
   FILE *fd = fopen(uniqueFilePath, "r");
-  if (fd == NULL || fread(unique_id, UNIQUEID_CHARS, 1, fd) != UNIQUEID_CHARS) {
+  if (fd == NULL || fread(unique_id, 1, UNIQUEID_CHARS, fd) != UNIQUEID_CHARS) {
     snprintf(unique_id,UNIQUEID_CHARS+1,"0123456789ABCDEF");
 
     if (fd)
@@ -128,66 +127,20 @@ static int load_unique_id(const char* keyDirectory) {
   return GS_OK;
 }
 
-static int load_cert(const char* keyDirectory) {
-  char certificateFilePath[PATH_MAX];
-  snprintf(certificateFilePath, PATH_MAX, "%s/%s", keyDirectory, CERTIFICATE_FILE_NAME);
-
-  char keyFilePath[PATH_MAX];
-  snprintf(&keyFilePath[0], PATH_MAX, "%s/%s", keyDirectory, KEY_FILE_NAME);
-
-  FILE *fd = fopen(certificateFilePath, "r");
-  if (fd == NULL) {
-    printf("Generating certificate...");
-    CERT_KEY_PAIR cert = mkcert_generate();
-    printf("done\n");
-
-    char p12FilePath[PATH_MAX];
-    snprintf(p12FilePath, PATH_MAX, "%s/%s", keyDirectory, P12_FILE_NAME);
-
-    mkcert_save(certificateFilePath, p12FilePath, keyFilePath, cert);
-    mkcert_free(cert);
-    fd = fopen(certificateFilePath, "r");
-  }
-
-  if (fd == NULL) {
-    gs_error = "Can't open certificate file";
+static int load_identity(const char* keyDirectory) {
+  // Read again at every gs_init: each PC has its own folder.
+  gs_identity_free(&identity);
+  if (gs_identity_load(keyDirectory, &identity) != GS_OK) {
+    gs_error = "Can't read or make the certificate of this Vita";
     return GS_FAILED;
   }
 
-  // Read again at every gs_init (each PC has its own folder): the previous
-  // certificate went with it, a few KB per PC opened.
-  X509_free(cert);
-  if (!(cert = PEM_read_X509(fd, NULL, NULL, NULL))) {
-    gs_error = "Error loading cert into memory";
-    fclose(fd);
-    return GS_FAILED;
-  }
-
-  rewind(fd);
-
-  int c;
-  int length = 0;
-  // Two hex digits per byte of the PEM file (1.3 KB): a larger, damaged file
-  // stops at the size of cert_hex instead of writing past it.
-  while ((c = fgetc(fd)) != EOF && length + 3 <= (int)sizeof(cert_hex)) {
-    snprintf(cert_hex + length, 3, "%02x", c);
-    length += 2;
-  }
+  // The pairing sends the certificate file in hexadecimal. A larger, damaged
+  // file (it takes 1.1 KB) stops at the size of cert_hex.
+  size_t length = 0;
+  for (const char *c = identity.cert_pem; *c && length + 3 <= sizeof(cert_hex); c++, length += 2)
+    snprintf(cert_hex + length, 3, "%02x", (unsigned char)*c);
   cert_hex[length] = 0;
-
-  fclose(fd);
-
-  fd = fopen(keyFilePath, "r");
-  if (fd == NULL) {
-    gs_error = "Error loading key into memory";
-    return GS_FAILED;
-  }
-
-  EVP_PKEY_free(privateKey);
-  privateKey = NULL;
-  PEM_read_PrivateKey(fd, &privateKey, NULL, NULL);
-  fclose(fd);
-
   return GS_OK;
 }
 
@@ -264,8 +217,7 @@ static int load_serverinfo(PSERVER_DATA server, bool https) {
     goto cleanup;
 
   if (xml_search(data->memory, data->size, "mac", &macText) == GS_OK && macText != NULL) {
-    strncpy(server->mac, macText, sizeof(server->mac) - 1);
-    server->mac[sizeof(server->mac) - 1] = '\0';
+    TEXT_SET(server->mac, macText);
   } else {
     server->mac[0] = '\0';
   }
@@ -279,9 +231,9 @@ static int load_serverinfo(PSERVER_DATA server, bool https) {
   if (!strlen(currentGameText) || !strlen(pairedText) || !strlen(server->serverInfo.serverInfoAppVersion) || !strlen(stateText))
     goto cleanup;
 
-  server->paired = pairedText != NULL && strcmp(pairedText, "1") == 0;
-  server->currentGame = currentGameText == NULL ? 0 : atoi(currentGameText);
-  server->serverInfo.serverCodecModeSupport = serverCodecModeSupportText == NULL ? SCM_H264 : atoi(serverCodecModeSupportText);
+  server->paired = strcmp(pairedText, "1") == 0;
+  server->currentGame = atoi(currentGameText);
+  server->serverInfo.serverCodecModeSupport = atoi(serverCodecModeSupportText);
   server->serverMajorVersion = atoi(server->serverInfo.serverInfoAppVersion);
   server->isNvidiaSoftware = strstr(stateText, "MJOLNIR") != NULL;
 
@@ -365,12 +317,6 @@ static void bytes_to_hex(unsigned char *in, char *out, size_t len) {
     sprintf(out + i * 2, "%02x", in[i]);
   }
   out[len * 2] = 0;
-}
-
-static void hex_to_bytes(const char *in, unsigned char* out, size_t len) {
-  for (int count = 0; count < len; count += 2) {
-    sscanf(&in[count], "%2hhx", &out[count / 2]);
-  }
 }
 
 static int sign_it(const char *msg, size_t mlen, unsigned char **sig, size_t *slen, EVP_PKEY *pkey) {
@@ -494,282 +440,240 @@ int gs_unpair(PSERVER_DATA server) {
  * without end. */
 #define PAIR_WAIT_S 330L
 
-int gs_pair(PSERVER_DATA server, char* pin, bool (*cancel)(void)) {
-  int ret = GS_OK;
-  gs_status_code = 0;
-  char* result = NULL;
-  char url[5120];
-  uuid_t uuid;
-  char uuid_str[UUID_STRLEN];
+/* What the steps of a pairing share. */
+typedef struct {
+  PSERVER_DATA server;
+  PHTTP_DATA data;             /* the PC's last answer */
+  unsigned char aes_key[32];   /* made from the code (SHA-256 fits) */
+  char pc_cert[8192];          /* the PC's certificate, PEM text */
+  char challenge_answer[64];   /* what the PC answered to our challenge */
+  char secret[16];             /* ours, revealed at the end */
+} pairing;
 
+/* One request of the pairing. The PC must answer "paired": 1. */
+static int pair_step(pairing *p, bool https, const char *query, long timeout_s, bool (*cancel)(void)) {
+  char url[5120], uuid_str[UUID_STRLEN];
+  uuid_t uuid;
+  uuid_generate_random(uuid);
+  uuid_unparse(uuid, uuid_str);
+  snprintf(url, sizeof(url), "%s://%s:%u/pair?uniqueid=%s&uuid=%s&devicename=%s&updateState=1&%s", https ? "https" : "http",
+           p->server->serverInfo.address, https ? p->server->httpsPort : p->server->httpPort, unique_id, uuid_str, device_name,
+           query);
+  int ret = cancel ? http_request_cancelable(url, p->data, timeout_s, cancel) : http_request_timeout(url, p->data, timeout_s);
+  if (ret != GS_OK || (ret = xml_status(p->data->memory, p->data->size)) != GS_OK)
+    return ret;
+  char *result = NULL;
+  if ((ret = xml_search(p->data->memory, p->data->size, "paired", &result)) != GS_OK)
+    return ret;
+  if (strcmp(result, "1") != 0) {
+    gs_error = "Pairing failed";
+    ret = GS_FAILED;
+  }
+  free(result);
+  return ret;
+}
+
+/* A field of the last answer, sent in hexadecimal; returns its length in bytes,
+ * or a negative GS_ error. */
+static int pair_field(pairing *p, char *name, char *out, size_t size, const char *too_big) {
+  char *result = NULL;
+  if (xml_search(p->data->memory, p->data->size, name, &result) != GS_OK)
+    return GS_INVALID;
+  int length = (int)(strlen(result) / 2);
+  if (length > (int)size) {
+    gs_error = too_big;
+    length = GS_FAILED;
+  }
+  for (int i = 0; i < length; i++) {
+    char hex_byte[3] = {result[i * 2], result[i * 2 + 1], '\0'};
+    out[i] = (char)strtol(hex_byte, NULL, 16);
+  }
+  free(result);
+  return length;
+}
+
+static int pair_hash_length(const pairing *p) {
+  return p->server->serverMajorVersion >= 7 ? 32 : 20;
+}
+
+static void pair_hash(const pairing *p, const void *data, size_t length, unsigned char out[32]) {
+  if (p->server->serverMajorVersion >= 7)
+    SHA256(data, length, out);
+  else
+    SHA1(data, length, out);
+}
+
+/* The pairing rests on numbers nobody can guess: none is used when there are none. */
+static bool random_bytes(unsigned char *out, int length) {
+  if (RAND_bytes(out, length) == 1)
+    return true;
+  gs_error = "No random numbers";
+  return false;
+}
+
+/* 1. This Vita's certificate for the PC's. The PC answers once the code has
+ * been typed there; the user can give up. Both then make the same key of it. */
+static int pair_certificates(pairing *p, const char *pin, bool (*cancel)(void)) {
+  unsigned char salt_pin[16 + 4];
+  char salt_hex[LEN_AS_HEX_STR(16)];
+  if (!random_bytes(salt_pin, 16))
+    return GS_FAILED;
+  bytes_to_hex(salt_pin, salt_hex, 16);
+  memcpy(salt_pin + 16, pin, 4);
+
+  char query[sizeof(cert_hex) + 128];
+  snprintf(query, sizeof(query), "phrase=getservercert&salt=%s&clientcert=%s", salt_hex, cert_hex);
+  int ret = pair_step(p, false, query, PAIR_WAIT_S, cancel);
+  if (ret != GS_OK)
+    return ret;
+  int length = pair_field(p, "plaincert", p->pc_cert, sizeof(p->pc_cert) - 1, "Server certificate too big");
+  if (length < 0)
+    return length;
+  p->pc_cert[length] = 0;
+  pair_hash(p, salt_pin, sizeof(salt_pin), p->aes_key);
+  return GS_OK;
+}
+
+/* 2. A challenge that only the holder of the key can answer. */
+static int pair_challenge(pairing *p) {
+  unsigned char challenge[16], encrypted[sizeof(challenge)];
+  char hex[SIZEOF_AS_HEX_STR(encrypted)], query[sizeof(hex) + 32];
+  if (!random_bytes(challenge, sizeof(challenge)))
+    return GS_FAILED;
+  encrypt(challenge, sizeof(challenge), p->aes_key, encrypted);
+  bytes_to_hex(encrypted, hex, sizeof(encrypted));
+  snprintf(query, sizeof(query), "clientchallenge=%s", hex);
+  int ret = pair_step(p, false, query, HTTP_REQUEST_TIMEOUT, NULL);
+  if (ret != GS_OK)
+    return ret;
+  char answer[sizeof(p->challenge_answer)] = {0};
+  int length = pair_field(p, "challengeresponse", answer, sizeof(answer), "Server challenge response too big");
+  if (length < 0)
+    return length;
+  if (length < pair_hash_length(p) + 16) {
+    gs_error = "Server challenge response too short";
+    return GS_INVALID;
+  }
+  decrypt((unsigned char *)answer, sizeof(answer), p->aes_key, (unsigned char *)p->challenge_answer);
+  return GS_OK;
+}
+
+/* 3. The answer to the PC's own challenge: a hash of it, of our certificate's
+ * signature and of a secret. The PC answers with its secret, signed. */
+static int pair_answer(pairing *p) {
+  const ASN1_BIT_STRING *signature;
+  X509_get0_signature(&signature, NULL, identity.cert);
+  unsigned char all[16 + SIGNATURE_LEN + sizeof(p->secret)];
+  if (signature->length > SIGNATURE_LEN) {
+    gs_error = "Certificate signature too big";
+    return GS_FAILED;
+  }
+  if (!random_bytes((unsigned char *)p->secret, sizeof(p->secret)))
+    return GS_FAILED;
+  memcpy(all, p->challenge_answer + pair_hash_length(p), 16);
+  memcpy(all + 16, signature->data, signature->length);
+  memcpy(all + 16 + signature->length, p->secret, sizeof(p->secret));
+
+  unsigned char hash[32] = {0}, encrypted[sizeof(hash)];
+  char hex[SIZEOF_AS_HEX_STR(encrypted)], query[sizeof(hex) + 32];
+  pair_hash(p, all, 16 + signature->length + sizeof(p->secret), hash);
+  encrypt(hash, sizeof(hash), p->aes_key, encrypted);
+  bytes_to_hex(encrypted, hex, sizeof(encrypted));
+  snprintf(query, sizeof(query), "serverchallengeresp=%s", hex);
+  int ret = pair_step(p, false, query, HTTP_REQUEST_TIMEOUT, NULL);
+  if (ret != GS_OK)
+    return ret;
+
+  char pc_secret[16 + SIGNATURE_LEN] = {0};
+  int length = pair_field(p, "pairingsecret", pc_secret, sizeof(pc_secret), "Pairing secret too big");
+  if (length < 0)
+    return length;
+  if (length != sizeof(pc_secret)) {
+    gs_error = "Pairing secret of an unexpected size";
+    return GS_INVALID;
+  }
+  if (!verifySignature(pc_secret, 16, pc_secret + 16, SIGNATURE_LEN, p->pc_cert)) {
+    gs_error = "MITM attack detected";
+    return GS_FAILED;
+  }
+  return GS_OK;
+}
+
+/* 4. Our secret, signed: the PC checks it against the answer of step 3. */
+static int pair_reveal(pairing *p) {
+  unsigned char *signature = NULL;
+  size_t length = 0;
+  if (sign_it(p->secret, sizeof(p->secret), &signature, &length, identity.key) != GS_OK || length != SIGNATURE_LEN) {
+    OPENSSL_free(signature);
+    gs_error = "Failed to sign data";
+    return GS_FAILED;
+  }
+  unsigned char signed_secret[sizeof(p->secret) + SIGNATURE_LEN];
+  char hex[SIZEOF_AS_HEX_STR(signed_secret)], query[sizeof(hex) + 32];
+  memcpy(signed_secret, p->secret, sizeof(p->secret));
+  memcpy(signed_secret + sizeof(p->secret), signature, SIGNATURE_LEN);
+  OPENSSL_free(signature);
+  bytes_to_hex(signed_secret, hex, sizeof(signed_secret));
+  snprintf(query, sizeof(query), "clientpairingsecret=%s", hex);
+  return pair_step(p, false, query, HTTP_REQUEST_TIMEOUT, NULL);
+}
+
+/* The PC says "paired" and gives its network address (for Wake-on-LAN) over
+ * HTTPS only, sometimes a moment after the pairing. */
+static void read_status_once_paired(PSERVER_DATA server) {
+  for (int attempt = 0; attempt < 3; ++attempt) {
+    if (load_serverinfo(server, true) == GS_OK && server->mac[0])
+      return;
+    sceKernelDelayThread(200 * 1000);
+  }
+}
+
+int gs_pair(PSERVER_DATA server, char* pin, bool (*cancel)(void)) {
+  gs_status_code = 0;
   if (server->paired) {
     gs_error = "Already paired";
     return GS_WRONG_STATE;
   }
 
-  unsigned char salt_data[16];
-  char salt_hex[SIZEOF_AS_HEX_STR(salt_data)];
-  RAND_bytes(salt_data, sizeof(salt_data));
-  bytes_to_hex(salt_data, salt_hex, sizeof(salt_data));
-
-  uuid_generate_random(uuid);
-  uuid_unparse(uuid, uuid_str);
-  snprintf(url, sizeof(url), "http://%s:%u/pair?uniqueid=%s&uuid=%s&devicename=%s&updateState=1&phrase=getservercert&salt=%s&clientcert=%s", server->serverInfo.address, server->httpPort, unique_id, uuid_str, device_name, salt_hex, cert_hex);
-  PHTTP_DATA data = http_create_data();
-  if (data == NULL)
+  pairing p = {.server = server, .data = http_create_data()};
+  if (p.data == NULL)
     return GS_OUT_OF_MEMORY;
-  // The PC answers once the code has been typed there; the user can give up.
-  else if ((ret = http_request_cancelable(url, data, PAIR_WAIT_S, cancel)) != GS_OK)
-    goto cleanup;
+  int ret = pair_certificates(&p, pin, cancel);
+  if (ret == GS_OK)
+    ret = pair_challenge(&p);
+  if (ret == GS_OK)
+    ret = pair_answer(&p);
+  if (ret == GS_OK)
+    ret = pair_reveal(&p);
+  // 5. A last request over HTTPS: the PC accepts this Vita's certificate.
+  if (ret == GS_OK)
+    ret = pair_step(&p, true, "phrase=pairchallenge", HTTP_REQUEST_TIMEOUT, NULL);
+  http_free_data(p.data);
+  OPENSSL_cleanse(p.aes_key, sizeof(p.aes_key));
+  OPENSSL_cleanse(p.secret, sizeof(p.secret));
 
-  if (((ret = xml_status(data->memory, data->size)) != GS_OK))
-    goto cleanup;
-  else if ((ret = xml_search(data->memory, data->size, "paired", &result)) != GS_OK)
-    goto cleanup;
-
-  if (strcmp(result, "1") != 0) {
-    gs_error = "Pairing failed";
-    ret = GS_FAILED;
-    goto cleanup;
+  if (ret == GS_OK) {
+    server->paired = true;
+    read_status_once_paired(server);
+    return GS_OK;
   }
 
-  free(result);
-  result = NULL;
-  if ((ret = xml_search(data->memory, data->size, "plaincert", &result)) != GS_OK)
-    goto cleanup;
-
-  char plaincert[8192];
-
-  if (strlen(result)/2 > sizeof(plaincert) - 1) {
-    gs_error = "Server certificate too big";
-    ret = GS_FAILED;
-    goto cleanup;
-  }
-
-  for (int count = 0; count < strlen(result); count += 2) {
-    char hex_byte[3] = {result[count], result[count + 1], '\0'};
-    plaincert[count / 2] = (uint8_t)strtol(hex_byte, NULL, 16);
-  }
-  plaincert[strlen(result)/2] = '\0';
-  printf("%d / %d\n", strlen(result)/2, strlen(plaincert));
-
-  unsigned char salt_pin[sizeof(salt_data) + 4];
-  unsigned char aes_key[32]; // Must fit SHA256
-  memcpy(salt_pin, salt_data, sizeof(salt_data));
-  memcpy(salt_pin+sizeof(salt_data), pin, 4);
-
-  int hash_length = server->serverMajorVersion >= 7 ? 32 : 20;
-  if (server->serverMajorVersion >= 7)
-    SHA256(salt_pin, sizeof(salt_pin), aes_key);
-  else
-    SHA1(salt_pin, sizeof(salt_pin), aes_key);
-
-  unsigned char challenge_data[16];
-  unsigned char challenge_enc[sizeof(challenge_data)];
-  char challenge_hex[SIZEOF_AS_HEX_STR(challenge_enc)];
-  RAND_bytes(challenge_data, sizeof(challenge_data));
-  encrypt(challenge_data, sizeof(challenge_data), aes_key, challenge_enc);
-  bytes_to_hex(challenge_enc, challenge_hex, sizeof(challenge_enc));
-
-  uuid_generate_random(uuid);
-  uuid_unparse(uuid, uuid_str);
-  snprintf(url, sizeof(url), "http://%s:%u/pair?uniqueid=%s&uuid=%s&devicename=%s&updateState=1&clientchallenge=%s", server->serverInfo.address, server->httpPort, unique_id, uuid_str, device_name, challenge_hex);
-  if ((ret = http_request(url, data)) != GS_OK)
-    goto cleanup;
-
-  free(result);
-  result = NULL;
-  if (((ret = xml_status(data->memory, data->size)) != GS_OK))
-    goto cleanup;
-  else if ((ret = xml_search(data->memory, data->size, "paired", &result)) != GS_OK)
-    goto cleanup;
-
-  if (strcmp(result, "1") != 0) {
-    gs_error = "Pairing failed";
-    ret = GS_FAILED;
-    goto cleanup;
-  }
-
-  free(result);
-  result = NULL;
-  if (xml_search(data->memory, data->size, "challengeresponse", &result) != GS_OK) {
-    ret = GS_INVALID;
-    goto cleanup;
-  }
-
-  char challenge_response_data_enc[64];
-  char challenge_response_data[sizeof(challenge_response_data_enc)];
-
-  if (strlen(result) / 2 > sizeof(challenge_response_data_enc)) {
-    gs_error = "Server challenge response too big";
-    ret = GS_FAILED;
-    goto cleanup;
-  }
-
-  for (int count = 0; count < strlen(result); count += 2) {
-    char hex_byte[3] = {result[count], result[count + 1], '\0'};
-    challenge_response_data_enc[count / 2] = (uint8_t)strtol(hex_byte, NULL, 16);
-  }
-
-  decrypt(challenge_response_data_enc, sizeof(challenge_response_data_enc), aes_key, challenge_response_data);
-
-  char client_secret_data[16];
-  RAND_bytes(client_secret_data, sizeof(client_secret_data));
-
-  const ASN1_BIT_STRING *asnSignature;
-  X509_get0_signature(&asnSignature, NULL, cert);
-
-  char challenge_response[16 + SIGNATURE_LEN + sizeof(client_secret_data)];
-  char challenge_response_hash[32];
-  char challenge_response_hash_enc[sizeof(challenge_response_hash)];
-  char challenge_response_hex[SIZEOF_AS_HEX_STR(challenge_response_hash_enc)];
-  memcpy(challenge_response, challenge_response_data + hash_length, 16);
-  memcpy(challenge_response + 16, asnSignature->data, asnSignature->length);
-  memcpy(challenge_response + 16 + asnSignature->length, client_secret_data, sizeof(client_secret_data));
-  if (server->serverMajorVersion >= 7)
-    SHA256(challenge_response, 16 + asnSignature->length + sizeof(client_secret_data), challenge_response_hash);
-  else
-    SHA1(challenge_response, 16 + asnSignature->length + sizeof(client_secret_data), challenge_response_hash);
-
-  encrypt(challenge_response_hash, sizeof(challenge_response_hash), aes_key, challenge_response_hash_enc);
-  bytes_to_hex(challenge_response_hash_enc, challenge_response_hex, sizeof(challenge_response_hash_enc));
-
-  uuid_generate_random(uuid);
-  uuid_unparse(uuid, uuid_str);
-  snprintf(url, sizeof(url), "http://%s:%u/pair?uniqueid=%s&uuid=%s&devicename=%s&updateState=1&serverchallengeresp=%s", server->serverInfo.address, server->httpPort, unique_id, uuid_str, device_name, challenge_response_hex);
-  if ((ret = http_request(url, data)) != GS_OK)
-    goto cleanup;
-
-  free(result);
-  result = NULL;
-  if (((ret = xml_status(data->memory, data->size)) != GS_OK))
-    goto cleanup;
-  else if ((ret = xml_search(data->memory, data->size, "paired", &result)) != GS_OK)
-    goto cleanup;
-
-  if (strcmp(result, "1") != 0) {
-    gs_error = "Pairing failed";
-    ret = GS_FAILED;
-    goto cleanup;
-  }
-
-  free(result);
-  result = NULL;
-  if (xml_search(data->memory, data->size, "pairingsecret", &result) != GS_OK) {
-    ret = GS_INVALID;
-    goto cleanup;
-  }
-
-  char pairing_secret[16 + SIGNATURE_LEN];
-
-  if (strlen(result) / 2 > sizeof(pairing_secret)) {
-    gs_error = "Pairing secret too big";
-    ret = GS_FAILED;
-    goto cleanup;
-  }
-
-  for (int count = 0; count < strlen(result); count += 2) {
-    char hex_byte[3] = {result[count], result[count + 1], '\0'};
-    pairing_secret[count / 2] = (uint8_t)strtol(hex_byte, NULL, 16);
-  }
-
-  if (!verifySignature(pairing_secret, 16, pairing_secret+16, SIGNATURE_LEN, plaincert)) {
-    gs_error = "MITM attack detected";
-    ret = GS_FAILED;
-    goto cleanup;
-  }
-
-  unsigned char *signature = NULL;
-  size_t s_len;
-  if (sign_it(client_secret_data, sizeof(client_secret_data), &signature, &s_len, privateKey) != GS_OK) {
-      gs_error = "Failed to sign data";
-      ret = GS_FAILED;
-      goto cleanup;
-  }
-
-  char client_pairing_secret[sizeof(client_secret_data) + SIGNATURE_LEN];
-  char client_pairing_secret_hex[SIZEOF_AS_HEX_STR(client_pairing_secret)];
-  memcpy(client_pairing_secret, client_secret_data, sizeof(client_secret_data));
-  memcpy(client_pairing_secret + sizeof(client_secret_data), signature, SIGNATURE_LEN);
-  bytes_to_hex(client_pairing_secret, client_pairing_secret_hex, sizeof(client_secret_data) + SIGNATURE_LEN);
-
-  uuid_generate_random(uuid);
-  uuid_unparse(uuid, uuid_str);
-  snprintf(url, sizeof(url), "http://%s:%u/pair?uniqueid=%s&uuid=%s&devicename=%s&updateState=1&clientpairingsecret=%s", server->serverInfo.address, server->httpPort, unique_id, uuid_str, device_name, client_pairing_secret_hex);
-  if ((ret = http_request(url, data)) != GS_OK)
-    goto cleanup;
-
-  free(result);
-  result = NULL;
-  if (((ret = xml_status(data->memory, data->size)) != GS_OK))
-    goto cleanup;
-  else if ((ret = xml_search(data->memory, data->size, "paired", &result)) != GS_OK)
-    goto cleanup;
-
-  if (strcmp(result, "1") != 0) {
-    gs_error = "Pairing failed";
-    ret = GS_FAILED;
-    goto cleanup;
-  }
-
-  uuid_generate_random(uuid);
-  uuid_unparse(uuid, uuid_str);
-  snprintf(url, sizeof(url), "https://%s:%u/pair?uniqueid=%s&uuid=%s&devicename=%s&updateState=1&phrase=pairchallenge", server->serverInfo.address, server->httpsPort, unique_id, uuid_str, device_name);
-  if ((ret = http_request(url, data)) != GS_OK)
-    goto cleanup;
-
-  free(result);
-  result = NULL;
-  if (((ret = xml_status(data->memory, data->size)) != GS_OK))
-    goto cleanup;
-  else if ((ret = xml_search(data->memory, data->size, "paired", &result)) != GS_OK)
-    goto cleanup;
-
-  if (strcmp(result, "1") != 0) {
-    gs_error = "Pairing failed";
-    ret = GS_FAILED;
-    goto cleanup;
-  }
-
-  server->paired = true;
-  // Attempt to re-query /serverinfo via HTTPS so the server reports PairStatus=1 and
-  // provides the MAC address in the serverinfo payload. Some servers (like Sunshine)
-  // only return PairStatus=1 over HTTPS once the pairing is fully acknowledged.
-  for (int attempt = 0; attempt < 3; ++attempt) {
-    int r = load_serverinfo(server, true);
-    if (r == GS_OK && server->mac[0]) {
-      printf("[gs_pair] Got server MAC after pairing: %s\n", server->mac);
-      break;
-    }
-    // short delay between retries
-    sceKernelDelayThread(200 * 1000); // 200ms
-  }
-
-  cleanup:
-  if (ret != GS_OK) {
-    /* Sunshine has no /unpair (it answers 404): the reason of the failure would
-     * be replaced by curl's "HTTP response code said error". */
-    const char *reason = gs_error;
-    int status = gs_status_code;
-    gs_unpair(server);
-    gs_error = reason;
-    gs_status_code = status;
-  }
-
-  if (result != NULL)
-    free(result);
-
-  http_free_data(data);
+  /* Sunshine has no /unpair (it answers 404): the reason of the failure would
+   * be replaced by curl's "HTTP response code said error". */
+  const char *reason = gs_error;
+  int status = gs_status_code;
+  gs_unpair(server);
+  gs_error = reason;
+  gs_status_code = status;
 
   // If we failed when attempting to pair with a game running, that's likely the issue.
   // Sunshine supports pairing with an active session, but GFE does not. Not when
   // the user gave up or the PC said why it refused.
   bool pc_said_why = gs_status_code != 0 && gs_status_code != 200;
-  if (ret != GS_OK && ret != GS_CANCELLED && !pc_said_why && server->currentGame != 0) {
+  if (ret != GS_CANCELLED && !pc_said_why && server->currentGame != 0) {
     gs_error = "The computer is currently in a game. You must close the game before pairing.";
     ret = GS_WRONG_STATE;
   }
-
   return ret;
 }
 
@@ -950,10 +854,10 @@ int gs_init(PSERVER_DATA server, char *address, unsigned short httpPort, const c
   if (load_unique_id(keyDirectory) != GS_OK)
     return GS_FAILED;
 
-  if (load_cert(keyDirectory))
+  if (load_identity(keyDirectory) != GS_OK)
     return GS_FAILED;
 
-  http_init(keyDirectory, log_level);
+  http_init(identity.cert_pem, identity.key_pem, log_level);
 
   // The strings of the PC opened before (read by libgamestream, so its own)
   free((char *)server->serverInfo.serverInfoAppVersion);
@@ -977,7 +881,6 @@ int gs_get_server_mac(PSERVER_DATA server, char *mac, unsigned int size) {
   }
   if (!server->mac[0])
     return GS_INVALID;
-  strncpy(mac, server->mac, size - 1);
-  mac[size - 1] = '\0';
+  text_copy(mac, size, server->mac);
   return GS_OK;
 }

@@ -18,15 +18,9 @@
 
 #pragma once
 
-#include <openssl/x509v3.h>
-#include <openssl/pkcs12.h>
+#include <stdbool.h>
+#include <openssl/evp.h>
+#include <openssl/x509.h>
 
-typedef struct _CERT_KEY_PAIR {
-    X509 *x509;
-    EVP_PKEY *pkey;
-    PKCS12 *p12;
-} CERT_KEY_PAIR, *PCERT_KEY_PAIR;
-
-CERT_KEY_PAIR mkcert_generate();
-void mkcert_free(CERT_KEY_PAIR);
-void mkcert_save(const char* certFile, const char* p12File, const char* keyPairFile, CERT_KEY_PAIR certKeyPair);
+/* A new RSA key and its self-signed certificate; the caller frees both. */
+bool mkcert_generate(X509 **cert, EVP_PKEY **key);

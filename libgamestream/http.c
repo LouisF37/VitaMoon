@@ -66,7 +66,16 @@ void http_set_reuse(bool reuse) {
   reuse_connections = reuse;
 }
 
-int http_init(const char* keyDirectory, int logLevel) {
+/* From memory rather than from files: the key is not in clear on the memory
+ * card, and nothing is read from it at each request. */
+static void set_pem(CURLoption option, const char *pem) {
+  struct curl_blob blob = {.data = (void *)pem, .len = strlen(pem), .flags = CURL_BLOB_COPY};
+  CURLcode ret = curl_easy_setopt(curl, option, &blob);
+  if (ret != CURLE_OK)
+    LOGE("http", "certificate or key refused: %s", curl_easy_strerror(ret));
+}
+
+int http_init(const char *cert_pem, const char *key_pem, int logLevel) {
   pthread_mutex_lock(&curl_lock);
   /* called once per connection to a PC: release the handle of the previous one */
   if (curl)
@@ -78,18 +87,12 @@ int http_init(const char* keyDirectory, int logLevel) {
     return GS_FAILED;
   }
 
-  char certificateFilePath[4096];
-  snprintf(certificateFilePath, sizeof(certificateFilePath), "%s/%s", keyDirectory, CERTIFICATE_FILE_NAME);
-
-  char keyFilePath[4096];
-  snprintf(keyFilePath, sizeof(keyFilePath), "%s/%s", keyDirectory, KEY_FILE_NAME);
-
   curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
   curl_easy_setopt(curl, CURLOPT_SSLENGINE_DEFAULT, 1L);
   curl_easy_setopt(curl, CURLOPT_SSLCERTTYPE,"PEM");
-  curl_easy_setopt(curl, CURLOPT_SSLCERT, certificateFilePath);
+  set_pem(CURLOPT_SSLCERT_BLOB, cert_pem);
   curl_easy_setopt(curl, CURLOPT_SSLKEYTYPE, "PEM");
-  curl_easy_setopt(curl, CURLOPT_SSLKEY, keyFilePath);
+  set_pem(CURLOPT_SSLKEY_BLOB, key_pem);
   curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
   curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, _write_curl);
   curl_easy_setopt(curl, CURLOPT_FAILONERROR, 1L);
