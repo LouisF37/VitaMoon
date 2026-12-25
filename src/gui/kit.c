@@ -312,6 +312,8 @@ float kit_text(float x, float base, int size, unsigned int color, const char *te
     fprintf(stderr, "TOO MANY LINES (over %d): %s\n", max_lines, text);
 #endif
   int n = theme_wrap(size, text, max_w, lines, max_lines);
+  if (line < theme_text_px(size) + 4)
+    line = theme_text_px(size) + 4;
   for (int i = 0; i < n; i++)
     theme_text_fit(x, base + i * line, color, size, lines[i], max_w);
   return base + n * line;
@@ -404,7 +406,8 @@ void kit_row(int zone_id, float x, float y, float w, float h, const kit_row_look
     right -= 20;
   }
   unsigned int label_color = k->disabled ? TH_TEXT_OFF : k->danger ? TH_ERR : TH_TEXT;
-  float base = k->sub ? cy - 4 : cy + TS_BODY * 0.36f;
+  bool tall = theme_text_px(TS_SMALL) > TS_SMALL;   /* one pixel more each way between the two lines */
+  float base = k->sub ? cy - (tall ? 5 : 4) : cy + TS_BODY * 0.36f;
   /* the label has priority: the value takes what is left, a few words at least */
   int label_w = theme_text_width(TS_BODY, k->label ? k->label : "");
   if (k->value && k->value[0]) {
@@ -422,7 +425,7 @@ void kit_row(int zone_id, float x, float y, float w, float h, const kit_row_look
   if (k->tag && left + label_w + 10 + theme_text_width(TS_SMALL, k->tag) + 18 <= right + 1)
     kit_tag(left + label_w + 10, base - 6, k->tag, TH_OK);
   if (k->sub)
-    theme_text_fit(left, cy + 17, k->disabled ? TH_TEXT_OFF : TH_TEXT3, TS_SMALL, k->sub, (int)(right - left));
+    theme_text_fit(left, cy + (tall ? 18 : 17), k->disabled ? TH_TEXT_OFF : TH_TEXT3, TS_SMALL, k->sub, (int)(right - left));
   if (zone_id >= 0)
     kit_zone(zone_id, x, y, w, h);
   if (k->on)

@@ -52,6 +52,7 @@ static CONFIGURATION sample(void) {
   c.save_debug_log = true;
   c.enable_front_touchzones = true;
   c.mouse_acceleration = 175;
+  c.large_text = false;
   c.twinkle_stars = false;
   c.sky_speed = 3;
   c.sky_anticlockwise = true;
@@ -101,7 +102,7 @@ int main(void) {
 
 #define SAME(field) CHECK(a.field == b.field, "round trip: " #field)
   SAME(rear_touch); SAME(test_immediate_flip); SAME(net_indicator);
-  SAME(twinkle_stars); SAME(sky_speed); SAME(sky_anticlockwise); SAME(tap_time_ms);
+  SAME(large_text); SAME(twinkle_stars); SAME(sky_speed); SAME(sky_anticlockwise); SAME(tap_time_ms);
   SAME(stream.width); SAME(stream.height); SAME(stream.fps); SAME(stream.bitrate);
   SAME(auto_bitrate); SAME(away); SAME(away_bitrate); SAME(away_auto_bitrate);
   SAME(stream.packetSize); SAME(sops); SAME(localaudio);
@@ -266,7 +267,7 @@ int main(void) {
   memset(&d, 0, sizeof(d));
   config_set_defaults(&d);
   CHECK(d.theme == CONFIG_THEME_DEFAULT && CONFIG_THEME_DEFAULT == 4, "default theme: Eclipse (theme 4)");
-  CHECK(d.sky_speed == SKY_MEDIUM && d.twinkle_stars && !d.sky_anticlockwise,
+  CHECK(d.sky_speed == SKY_MEDIUM && d.large_text && d.twinkle_stars && !d.sky_anticlockwise,
         "default sky: moving (Medium), twinkling, clockwise");
   CHECK(d.stream.width == 960 && d.stream.height == 544 && d.stream.fps == 60 && d.sops && d.thread_pinning,
         "config_set_defaults sets the stream and the rest as config_parse did");

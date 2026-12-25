@@ -81,6 +81,7 @@ unsigned int theme_alpha(unsigned int color, unsigned int alpha);
 #define TH_NAME_X        (TH_MARGIN + 34)
 
 /* ---- type scale: use only these sizes ---- */
+/* The first two are two pixels larger with Settings > Look > Text size: Large. */
 #define TS_MICRO   12
 #define TS_SMALL   14
 #define TS_HINT    16
@@ -122,6 +123,8 @@ void theme_text_fit(float x, float y, unsigned int color, int size, const char *
 /* Right-aligned at `right`, cut with an ellipsis if wider than max_w. */
 void theme_text_fit_right(float right, float y, unsigned int color, int size, const char *text, int max_w);
 int theme_text_width(int size, const char *text);
+/* The size in pixels a TS_* is really drawn at, for what is placed around it. */
+int theme_text_px(int size);
 /* Text of the size-`face_size` font drawn at another size (scaled, for a
  * movement: never rendered again at that size). */
 void theme_text_scaled(float x, float y, unsigned int color, int face_size, float size, const char *text);

@@ -908,6 +908,9 @@ int main(int argc, char **argv) {
   if (theme)
     config.theme = atoi(theme);
 
+  const char *text = getenv("PREVIEW_TEXT");   /* "normal": the small text as it was before 2.0's Large */
+  config.large_text = !text || strcmp(text, "normal") != 0;
+
   const char *s = argv[1];
   if (!strcmp(s, "splash")) {   /* it brings the menus up itself */
     scenario_splash();

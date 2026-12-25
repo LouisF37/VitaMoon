@@ -49,7 +49,7 @@ enum {
   S_CONNECTION, S_LANGUAGE, S_STATS, S_WARNING, S_RECONNECT,
   S_DISPLAY, S_RESOLUTION, S_FPS, S_BITRATE, S_ON_LOSS, S_FILL,
   S_CONTROLLER, S_TOUCH, S_REAR, S_CORNERS, S_MOTION, S_KEYBOARD,
-  S_THEME, S_TWINKLE, S_SKY, S_SKY_WAY, S_CIRCLE,
+  S_THEME, S_TEXT, S_TWINKLE, S_SKY, S_SKY_WAY, S_CIRCLE,
   S_AUDIO, S_PC_SOUND, S_REORDER, S_PACKET, S_AT_ONCE, S_REPAIR, S_SPEED, S_PC_SCREEN, S_SHOULDER, S_MAPPING, S_PS,
   S_SPRINT, S_TAP, S_ACCEL, S_EDGES, S_AWAKE, S_LOG, S_VERSIONS
 };
@@ -98,6 +98,8 @@ static const setting k_settings[] = {
    N_("Text suits everything you write. The other layouts are for the games that read the keys themselves.")},
 
   {S_THEME, TAB_LOOK, ROW_LIST, N_("Theme"), N_("The colours and the sky of the menus. The game is not changed.")},
+  {S_TEXT, TAB_LOOK, ROW_LIST, N_("Text size"),
+   N_("The size of the small text, in the menus and over the game. The titles do not change.")},
   {S_TWINKLE, TAB_LOOK, ROW_SWITCH, N_("Twinkling stars"), N_("The stars of the menus shine in turn.")},
   {S_SKY, TAB_LOOK, ROW_LIST, N_("Moving sky"), N_("The stars turn around the moon, in the menus only.")},
   {S_SKY_WAY, TAB_LOOK, ROW_LIST, N_("Direction of the sky"), N_("Which way the stars turn.")},
@@ -150,7 +152,7 @@ static const struct {
 } k_displays[3] = {
   {DISPLAY_MODE_SMOOTH, N_("Smooth"), N_("The most regular \xC2\xB7 41 ms on the Vita")},
   {DISPLAY_MODE_LOW_LATENCY, N_("Lowest latency"), N_("The most direct \xC2\xB7 28 ms, less smooth")},
-  {DISPLAY_MODE_PACED, N_("Paced"), N_("For an irregular connection, when away")},
+  {DISPLAY_MODE_PACED, N_("Paced"), N_("For an irregular connection")},
 };
 
 const char *settings_display_name(int mode) {
@@ -174,8 +176,8 @@ static const struct {
   int w, h;
   const char *desc;
 } k_sizes[] = {
-  {960, 544, N_("The Vita's own: the sharpest, the lightest")},
-  {960, 540, N_("The same, for a 16:9 screen on the PC")},
+  {960, 544, N_("The Vita's own: the sharpest")},
+  {960, 540, N_("The same, for a 16:9 PC screen")},
   {1024, 576, N_("Reduced by the Vita")},
   {1152, 648, N_("Reduced by the Vita")},
   {1280, 540, N_("For a 21:9 screen on the PC")},
@@ -332,7 +334,7 @@ static void values_of(int id, values *v) {
   v->current = -1;
   switch (id) {
     case S_CONNECTION:
-      add(v, 0, tr("At home"), tr("The Vita and the PC are on the same box"), false, config.away);
+      add(v, 0, tr("At home"), tr("On the same network as the PC"), false, config.away);
       add(v, 1, tr("Away"), tr("Over the Internet, with a lower bitrate"), false, config.away);
       break;
     case S_LANGUAGE:
@@ -342,7 +344,7 @@ static void values_of(int id, values *v) {
     case S_STATS:
       add(v, STATS_NONE, tr("Off"), tr("Nothing over the game"), false, config.stats_level);
       add(v, STATS_LIGHT, tr("Light"), tr("Pictures a second, delay, bitrate"), false, config.stats_level);
-      add(v, STATS_FULL, tr("Full"), tr("Also the network, the decoder, the losses"), false, config.stats_level);
+      add(v, STATS_FULL, tr("Full"), tr("Also the network and the losses"), false, config.stats_level);
       break;
     case S_WARNING:
       add(v, NET_INDICATOR_PILL, tr("Message"), tr("A few words at the top of the screen"), true, config.net_indicator);
@@ -423,6 +425,10 @@ static void values_of(int id, values *v) {
         add(v, k_themes[i].theme, tr(theme_name(k_themes[i].theme)), tr(k_themes[i].desc), false, config.theme);
       break;
     }
+    case S_TEXT:
+      add(v, 1, tr("Large"), tr("Easier to read on the Vita's screen"), true, config.large_text);
+      add(v, 0, tr("Normal"), tr("As small as in the versions before"), false, config.large_text);
+      break;
     case S_SKY: {
       static const char *const k_names[SKY_SPEED_COUNT] = {N_("Still"), N_("Very slow"), N_("Slow"), N_("Medium"), N_("Fast")};
       for (int i = 0; i < SKY_SPEED_COUNT; i++) {
@@ -543,6 +549,7 @@ static void set_value(int id, int value) {
       config.theme = value;
       theme_select(value);
       break;
+    case S_TEXT: config.large_text = value != 0; break;
     case S_SKY:
       config.sky_speed = value;
       theme_select(config.theme);   /* still: the picture with its stars; moving: without */

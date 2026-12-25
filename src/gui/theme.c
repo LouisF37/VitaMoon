@@ -268,7 +268,13 @@ bool theme_prewarm(SceUInt64 budget_us, float *part) {
   return finished;
 }
 
+int theme_text_px(int size) {
+  /* 14 and 16: sizes that have their font already (TS_SMALL, TS_HINT) */
+  return config.large_text && size <= TS_SMALL ? size + 2 : size;
+}
+
 static th_face *face_for(int size) {
+  size = theme_text_px(size);
   th_face *best = &faces[0];
   for (int i = 1; i < FACE_COUNT; i++) {
     if (abs(faces[i].size - size) < abs(best->size - size))
@@ -324,7 +330,7 @@ static uint64_t text_mark(int size, const char *text) {
   uint64_t h = 14695981039346656037ull;   /* FNV-1a */
   for (const unsigned char *p = (const unsigned char *)text; *p; p++)
     h = (h ^ *p) * 1099511628211ull;
-  h = (h ^ (uint64_t)size) * 1099511628211ull;
+  h = (h ^ (uint64_t)theme_text_px(size)) * 1099511628211ull;
   return h ? h : 1;
 }
 

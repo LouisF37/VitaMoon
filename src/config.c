@@ -182,6 +182,8 @@ static int ini_handle(void *out, const char *section, const char *name,
       config->controller_type = INT(value);
     } else if (strcmp(name, "swap_shoulder_buttons") == 0) {
       config->swap_shoulder_buttons = BOOL(value);
+    } else if (strcmp(name, "large_text") == 0) {
+      config->large_text = BOOL(value);
     } else if (strcmp(name, "twinkle_stars") == 0) {
       config->twinkle_stars = BOOL(value);
     } else if (strcmp(name, "sky_speed") == 0) {
@@ -331,6 +333,7 @@ void config_save(const char* filename, PCONFIGURATION config) {
   write_config_int(fd, "theme", config->theme);
   write_config_int(fd, "touchscreen_mode", config->touchscreen_mode);
   write_config_bool(fd, "swap_shoulder_buttons", config->swap_shoulder_buttons); // top level
+  write_config_bool(fd, "large_text", config->large_text);
   write_config_bool(fd, "twinkle_stars", config->twinkle_stars);
   write_config_int(fd, "sky_speed", config->sky_speed);
   write_config_bool(fd, "sky_anticlockwise", config->sky_anticlockwise);
@@ -490,6 +493,7 @@ void config_set_defaults(PCONFIGURATION config) {
   // A trackpad tap may last 250 ms, as in Moonlight for Android
   // (RelativeTouchContext.TAP_TIME_THRESHOLD); it was 100 ms.
   config->tap_time_ms = TAP_TIME_DEFAULT;
+  config->large_text = true;
   config->twinkle_stars = true;
   // The stars turn around the moon in the menus, one turn in 8 minutes.
   config->sky_speed = SKY_MEDIUM;

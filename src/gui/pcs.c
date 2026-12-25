@@ -436,7 +436,7 @@ static void options(void) {
         enter();
         return;
       case OPT_CONNECTION: {
-        const kit_choice choices[] = {{tr("At home"), tr("The Vita and the PC are on the same box"), false},
+        const kit_choice choices[] = {{tr("At home"), tr("On the same network as the PC"), false},
                                       {tr("Away"), tr("Over the Internet, with a lower bitrate"), false}};
         int chosen = kit_pick(tr("Connection"), tr("Where you play from"), choices, 2, config.away);
         if (chosen >= 0)

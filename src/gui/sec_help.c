@@ -32,14 +32,14 @@ typedef struct {
 
 static const topic k_topics[] = {
   {N_("Add a PC"), {
-    {N_("Sunshine on the PC"), N_("Free: app.lizardbyte.dev/Sunshine. Install it and leave it running.")},
-    {N_("PC, then Add a PC"), N_("VitaMoon finds it on your network. You can also type its address.")},
+    {N_("Sunshine on the PC"), N_("Free, left running: app.lizardbyte.dev/Sunshine")},
+    {N_("PC, then Add a PC"), N_("VitaMoon finds it by itself, or type its address.")},
     {N_("The code"), N_("Type it in Sunshine's page on the PC, PIN tab. Once is enough.")},
-    {N_("The test"), N_("VitaMoon measures the connection and chooses the settings.")}}},
+    {N_("The test"), N_("VitaMoon measures it and chooses the settings.")}}},
   {N_("Add games"), {
-    {N_("Sunshine's page"), N_("On the PC: https://localhost:47990, Applications, Add New.")},
-    {N_("The game"), N_("Its name, then steam://rungameid/ and its number in Detached Commands.")},
-    {N_("Its cover"), N_("Find Cover, then Save. The number is in the address of its Steam page.")},
+    {N_("Sunshine's page"), N_("https://localhost:47990 on the PC, Applications, Add New.")},
+    {N_("The game"), N_("Its name. Detached Commands: steam://rungameid/number")},
+    {N_("Its cover"), N_("Find Cover, Save. The number: in its Steam page's address.")},
     {N_("On the Vita"), N_("The game shows up in Games by itself, within a minute.")}}},
   {N_("During the game"), {
     {N_("In-game menu"), N_("L + R + SELECT, or three fingers on the screen")},
@@ -47,12 +47,12 @@ static const topic k_topics[] = {
     {N_("Keyboard"), N_("START + left, or from the in-game menu")},
     {N_("Quit the game"), N_("In-game menu, then Quit the game")}}},
   {N_("Play away"), {
-    {N_("At home first"), N_("Play once at home: VitaMoon keeps the Internet address of your PC.")},
-    {N_("The box"), N_("Open to the PC: TCP 47984, 47989, 48010 and UDP 47998 to 48000.")},
-    {N_("Away"), N_("Settings, General, Connection: Away. VitaMoon offers it when needed.")},
+    {N_("At home first"), N_("Play once at home: VitaMoon keeps the address of your PC.")},
+    {N_("Open on the box"), N_("TCP 47984, 47989, 48010 and UDP 47998 to 48000.")},
+    {N_("Away"), N_("Settings, Connection: Away. VitaMoon offers it if needed.")},
     {N_("A PC that stays on"), N_("It cannot be woken up from the Internet.")}}},
   {N_("Stutter and delay"), {
-    {N_("The Wi-Fi"), N_("The Vita only knows 2.4 GHz: play close to the box, on a quiet channel.")},
+    {N_("The Wi-Fi"), N_("In 2.4 GHz: play close to the box, on a quiet channel.")},
     {N_("The PC"), N_("Connect it to the box with a cable if you can.")},
     {N_("The Vita"), NULL},   /* depends on its settings: vita_text() */
     {N_("Sessions"), N_("They say what went wrong. A lower bitrate often helps.")}}},
