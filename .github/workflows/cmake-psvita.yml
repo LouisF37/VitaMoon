@@ -137,7 +137,8 @@ jobs:
           set -eo pipefail
           TAG="$(python3 tools/dev/history.py --tag)"
           FILES=()
-          AT="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha 2> /dev/null || true)"
+          # (gh api writes GitHub's "Not Found" on its output: it cannot tell that a tag is missing)
+          AT="$(git ls-remote origin "refs/tags/$TAG" | cut -f1)"
           if [ -n "$AT" ] && [ "$AT" != "$GITHUB_SHA" ]; then
             echo "$TAG is already published"
           else
