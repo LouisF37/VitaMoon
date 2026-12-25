@@ -1,6 +1,7 @@
 # How the code works
 
-- [architecture.md](architecture.md): source layout, threads and CPU cores, data on the memory card.
+- [architecture.md](architecture.md): source layout, threads and CPU cores, the interface and its rules, data on
+  the memory card.
 - [streaming.md](streaming.md): from the network to the screen and the speakers: video decoding, the
   display modes, the paced display, audio, the network library and its patches.
 - [performance.md](performance.md): every change made for speed or smoothness, where it comes from,
@@ -18,4 +19,4 @@
 - [tests-2.0.md](tests-2.0.md): what to look at in the betas of 2.0.
 
 Elsewhere: [the history of every version](../HISTORY.md), [building](../BUILDING.md), [testing](../TESTING.md), [releasing](../RELEASING.md), the
-[checkpoint reports](../checkpoints/) and the French user guide ([GUIDE-FR.md](../GUIDE-FR.md)).
+[checkpoint reports](../checkpoints/) and the guides ([GUIDE.md](../GUIDE.md), [GUIDE-FR.md](../GUIDE-FR.md)).

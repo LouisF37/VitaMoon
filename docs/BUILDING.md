@@ -24,8 +24,8 @@ cmake --build build -j
 The result is `build/vitamoon.vpk` (and `build/vitamoon.elf` with debug symbols, for crash dumps).
 
 - `-DVITA_OPT_LEVEL=-O0` builds without optimisation, for debugging (default `-O2`).
-- The home screen shows the version and the build (`branch-commit`), so a tester can tell which
-  build is installed.
+- The menu shows the version at the bottom left, and the first lines of the log the build (`branch-commit`), so
+  a tester can tell which build is installed.
 - A copy of the SDK that CI uses is on the page [sdk-export](https://github.com/LouisF37/VitaMoon/releases/tag/sdk-export):
   unpack it, set `VITASDK` to its folder, and the build gives the same app, without warnings.
 - Submodules: ENet and inih. moonlight-common-c, mdnsniff and one file of libvita2d are copies in the repository with their patches

@@ -30,55 +30,50 @@ with the smooth display, instead of 97 in version 1.0.0
 | **To play** | [1.7.0-rc.1](../../releases/tag/v1.7.0-rc.1), the version candidate of 1.7: its betas were played for weeks, and a picture crosses the Vita twice as fast as in [1.5.0](../../releases/tag/v1.5.0), the last final version |
 | **To try what is coming** | the newest page of [Releases](../../releases): the betas of 2.0 |
 | **To follow the project** | [the journey](docs/HISTORY.md), every version since the first, what it brought and what its tests showed · [en français](docs/HISTORIQUE.md) |
-| **To find a document** | [docs/](docs/README.md): guide, history, tests, design, building |
+| **To use it** | [the guide](docs/GUIDE.md) · [en français](docs/GUIDE-FR.md) |
+| **To find a document** | [docs/](docs/README.md): guides, history, tests, design, building |
 
 ## Screenshots
 
 <div align="center">
-  <img src="docs/screenshots/home.png" alt="Home: side menu, the last game one press away, recent games and favourites" width="48%"/>
-  <img src="docs/screenshots/library_1.png" alt="Library: games with cover art, when each was last played" width="48%"/>
-  <img src="docs/screenshots/settings_profile_smooth.png" alt="Settings: performance profiles" width="48%"/>
-  <img src="docs/screenshots/pairing_code.png" alt="Pairing: code to type in Sunshine" width="48%"/>
-  <img src="docs/screenshots/quickmenu.png" alt="In-game quick menu over the game" width="48%"/>
-  <img src="docs/screenshots/connecting.png" alt="Starting a stream: the waiting moon fills at each step" width="48%"/>
-  <img src="docs/screenshots/themes.png" alt="The five colour themes: Night, Dawn, Aurora, Twilight, Eclipse" width="96%"/>
+  <img src="docs/screenshots/games.png" alt="Games: the last game one press away, then all the games, favourites first" width="48%"/>
+  <img src="docs/screenshots/sessions.png" alt="Sessions: how good the connection was, where it was cut, and what to try" width="48%"/>
+  <img src="docs/screenshots/pc.png" alt="PC: the state of each PC, its address, its last connection test" width="48%"/>
+  <img src="docs/screenshots/settings.png" alt="Settings: each value explained, the recommended one marked" width="48%"/>
+  <img src="docs/screenshots/connection-test.png" alt="Adding a PC in three steps: find, pair, test the connection" width="48%"/>
+  <img src="docs/screenshots/start.png" alt="Starting a game: four steps, and the moon that fills with them" width="48%"/>
+  <img src="docs/screenshots/in-game-menu.png" alt="The in-game menu over the game" width="48%"/>
+  <img src="docs/screenshots/game-options.png" alt="The options of a game: favourite, its own display and bitrate" width="48%"/>
+  <img src="docs/screenshots/themes.png" alt="The five colour themes: Eclipse, Night, Dawn, Aurora, Twilight" width="97%"/>
 </div>
 
-<sub>Rendered on a PC by `tools/ui-preview` with sample data (names, addresses and figures are not real
-measurements).</sub>
+<sub>Version 2.0.0-beta.2, rendered on a PC by `tools/ui-preview` with sample data: the names, addresses and
+figures are not real measurements, and the covers are drawn for the occasion.</sub>
 
 ## Features
 
-- **Three display modes**, chosen through profiles: *Smooth* (one frame per screen refresh, drawn just
-  in time), *Paced* (frames at the cadence the PC captured them, absorbing Wi-Fi jitter) and
-  *Lowest latency* (newest frame at once).
-- **Built for the Vita's Wi-Fi**: waits briefly for late or reordered packets instead of freezing the
-  picture, decodes video and audio off the network thread, spreads the work over the three CPU cores,
-  and warns when Wi-Fi power saving or Bluetooth is on.
-- **Low-latency audio** with an adaptive buffer that grows only as much as the link needs.
-- **Fast colour decoding**: the GPU converts the decoder's YUV output (about 2 ms less per frame,
-  measured by juanjsebgarcia).
-- **Statistics**: a one-line overlay during play (frame rate, receive-to-screen time, bitrate), and per
-  session a CSV (one line per second) plus a summary with percentiles, to compare settings on your own
-  setup.
-- **Interface**: a home screen with a side menu and a preview of each page that the right arrow
-  enters (the game played last one press away, recent games and favourites, the library's covers, the
-  PCs, one card per settings category, help); computers with their state, a game library with cover
-  art (favourites first, then the games last played, with when), two-pane settings with help for every
-  option, a Help page (stream shortcuts, touch, adding games to Sunshine, Wi-Fi), pairing with a code to
-  type in Sunshine, English, French and Spanish, five colour themes over a lunar sky (Eclipse by
-  default; Night, Dawn, Aurora, Twilight) whose stars twinkle and turn around the moon, titles in
-  Poppins and text in Inter, a moon that fills at each step while a stream starts or reconnects.
-- **In-game quick menu** (L + R + SELECT): the display, statistics, keyboard, restart of the connection,
-  pause or quit the game, and the measuring tools, with the battery, its time left, the clock and the
-  stream's length, without leaving the game.
-- **Controls**: Xbox or PlayStation layout, rear touch, front touch as DS4 touchpad, mouse or tablet,
-  motion controls, on-screen keyboard, button mapping files, PS button forwarding.
-- Wake-on-LAN, a pairing key encrypted on the memory card, restart of the stream from the pause menu when a setting needs it, quit-and-start
-  when another game runs on the PC, typing as text whatever the PC's keyboard layout.
-- **Log** on every run, with the main events and a health line per minute of play, written without
-  slowing the stream.
-- Automatic reconnection after a Wi-Fi drop or a sleep of the Vita, back into the same game.
+- **Three displays**: *Smooth*, one picture for each refresh of the screen, drawn just in time; *Lowest
+  latency*, the newest picture at once; *Paced*, the PC's own rhythm for an irregular connection. Chosen for all
+  the games, or for one of them.
+- **Built for the Vita's Wi-Fi**: waits a moment for late packets instead of freezing the picture, decodes
+  away from the network, spreads the work over the three cores, asks again for what is lost, and says when the
+  Vita's own settings get in the way.
+- **Sound with little delay**, in small blocks, with a reserve that grows only as much as the link needs.
+- **A guided first launch**: find the PC, pair with it, test the connection.
+- **At home and away**: two addresses and two bitrates for each PC, and VitaMoon notices when to change. The PC
+  is woken up when a game is started.
+- **A game that survives the Wi-Fi**: the stream comes back by itself after a drop or a sleep of the Vita, into
+  the same game.
+- **Sessions**: each time played has its rating, its cuts and one piece of advice.
+- **An in-game menu**, with the buttons or three fingers: display, statistics, keyboard, restart of the
+  connection, pause, quit.
+- **Controls**: Xbox or PlayStation controller, rear pad for L2 R2 L3 R3, front screen as a PlayStation touch
+  pad, mouse or pen tablet, shortcuts in the corners, motion sensors, keyboard that types text whatever the PC's
+  layout, button files.
+- **One interface**: five sections, the same buttons everywhere, everything also by touch, in English, French
+  and Spanish, with five colour themes under a sky that turns.
+- **What to look at when something is wrong**: statistics for each stream (one line a second and a summary with
+  percentiles), a log of each run, and tools that measure the delay from a press to its picture.
 
 ## Requirements
 
@@ -103,49 +98,43 @@ bubble can then be deleted.
 ## First-time setup
 
 1. Start Sunshine on the PC.
-2. On the Vita, choose **Search the network** (or **Enter an address**) and select the PC.
+2. On the Vita, VitaMoon looks for the PCs of the network: choose yours, or type its address.
 3. The Vita shows a 4-digit code and the address of Sunshine's web page
    (`https://<PC address>:47990`, **PIN** tab): type the code there. The Vita is listed in Sunshine
    under its own nickname.
-4. Pick a game in the library and press ✕.
+4. VitaMoon tests the connection and says whether it is good enough. Choose a game and press ✕.
+
+Sunshine only publishes *Desktop* and *Steam Big Picture* at first: [add your
+games](docs/GUIDE.md#adding-your-games-to-sunshine) to it, by hand or all at once.
 
 ## Controls
 
-| Input | Action |
-|-------|--------|
-| **START + L + R** | Pause the stream and go back to the menus (✕ on the game resumes it) |
-| **START + Left** | On-screen keyboard |
-| **L + R + SELECT** | In-game quick menu: back to the game, display, statistics, keyboard, restart the connection, measuring tools, pause, quit the game (the game keeps running; it gets no button while the menu is open) |
-| **PS** (twice) | Back to the LiveArea; a single press is sent to the PC as the guide button (option) |
-| Front touch | Mouse, DS4 touchpad or tablet (*Settings > Touch*), corner zones as extra buttons |
-| Rear touch | Four zones acting as the extra shoulder and stick buttons (*Settings > Controls*, *Touch*) |
+| In the menus | |
+|---|---|
+| Arrows | move |
+| ✕ · ○ · △ | open · go back · options of what is selected |
+| L, R | change tab |
+| Touch | select, then open |
 
-## Settings in short
+| In a game | |
+|---|---|
+| **L + R + SELECT**, or three fingers on the screen | in-game menu |
+| **START + L + R** | pause: back to the menus, the game stays open on the PC |
+| **START + Left** | keyboard |
+| **PS** | sent to the PC; two quick presses: the Vita's home screen |
+| Rear pad | L2 and R2 at the top, L3 and R3 below |
+| Front screen | mouse, PlayStation touch pad or pen tablet; corners as extra buttons |
 
-*Settings > Performance > Profile* sets the options that change the stream the most:
-
-| Profile | Display | Low-latency audio, decoder catch-up, fast colour decoding, core spreading | Wait for late packets |
-|---|---|---|---|
-| Smooth (default) | one frame per refresh, just in time | on | 20 ms |
-| Paced | at the PC's capture cadence, plus a small margin | on | 20 ms |
-| Lowest latency | newest frame at once | on | 20 ms |
-
-Smooth and Lowest latency also use spaced decoder calls (at least 10 ms between two frames fed to the
-decoder: one picture less kept inside it, 17 to 20 ms less on the Vita side in the tests of
-1.7.0-beta.1) and the two-step decoder (each picture out as soon as it is ready: 41 ms on the Vita side
-instead of 68 in Smooth); Paced does without them, as it was never measured with them. *Keep going after a
-loss* (off) shows a damaged picture for a moment instead of stopping when the Wi-Fi loses one.
-
-The French user and test guide, with every option and the test plan, is in
-[docs/GUIDE-FR.md](docs/GUIDE-FR.md).
+Every option, the rating of the sessions, playing away and what to do when something is wrong:
+**[docs/GUIDE.md](docs/GUIDE.md)**, en français : **[docs/GUIDE-FR.md](docs/GUIDE-FR.md)**.
 
 ## Getting help
 
 - Each stream writes `ux0:data/vitamoon/stats/session-<date>.csv` and `.txt` (the last 100 streams are
-  kept): the files to attach to a bug report, with the build shown at the bottom left of the home screen.
+  kept): the files to attach to a bug report. The `.txt` ends with the log of the stream.
 - Every run writes its log, `ux0:data/vitamoon/logs/vitamoon-<date>.log` (the last 100 runs are
-  kept): attach the one of the run with the problem. *Settings > General > Detailed log* adds every
-  detail line.
+  kept): attach the one of the run with the problem. *Settings > Advanced > Detailed log* adds every
+  detail line. Both hold the Internet address of your box when you play away: hide it first.
 - A crash leaves `ux0:data/psp2core-*.psp2dmp`; `tools/dev/crash-dump.sh` decodes it with the symbols of the
   version (`.elf.xz`, on its page).
 - Bugs and ideas: [Issues](../../issues).

@@ -17,6 +17,7 @@ Chaque version répond à ce que la précédente a montré : c'est le fil à sui
 <!-- table -->
 | Version | Date | En un mot |
 |---|---|---|
+| [2.0.0-beta.2](#200-beta2--une-appli-dun-seul-tenant) | 25 décembre 2026 | Une appli d'un seul tenant |
 | [2.0.0-beta.1](#200-beta1--le-moteur-de-la-20) | 25 décembre 2026 | Le moteur de la 2.0 |
 | [1.7.0-rc.1](#170-rc1--la-version-candidate-de-la-17) | 22 décembre 2026 | La version candidate de la 1.7 |
 | [1.7.0-beta.4](#170-beta4--le-décodeur-en-deux-temps-activé-doffice) | 13 décembre 2026 | Le décodeur en deux temps, activé d'office |
@@ -67,11 +68,19 @@ Le réseau, le PC et le jeu s'y ajoutent.
 <!-- versions -->
 ### 2.0 "Pleine Lune" : une appli d'un seul tenant
 
+#### 2.0.0-beta.2 : Une appli d'un seul tenant
+
+25 décembre 2026 · [télécharger](https://github.com/LouisF37/VitaMoon/releases/tag/v2.0.0-beta.2) · [notes complètes](../CHANGELOG.md#200-beta2-pleine-lune-2026-12-25) · [changements du code](https://github.com/LouisF37/VitaMoon/compare/v2.0.0-beta.1...v2.0.0-beta.2)
+
+Toute l'interface refaite : un seul écran et cinq sections (Jeux, PC, Sessions, Réglages, Aide), les mêmes boutons partout, tout aussi au doigt, un premier lancement guidé avec un test de la connexion, un lancement en quatre étapes que l'on peut annuler, des réglages pour un seul jeu, une note pour chaque session, et la moitié des réglages retirés ou rangés dans Avancé.
+
 #### 2.0.0-beta.1 : Le moteur de la 2.0
 
 25 décembre 2026 · [télécharger](https://github.com/LouisF37/VitaMoon/releases/tag/v2.0.0-beta.1) · [notes complètes](../CHANGELOG.md#200-beta1-pleine-lune-2026-12-25) · [changements du code](https://github.com/LouisF37/VitaMoon/compare/v1.7.0-rc.1...v2.0.0-beta.1)
 
 Des images plus légères, une image complète perdue redemandée plus tôt, une option pour continuer malgré les pertes, la connexion relancée depuis le menu rapide, la clé d'appairage chiffrée, et un grand ménage dans le code. Les menus suivent dans la beta.2.
+
+**Ce qu'elle a montré :** Vérifiée sur PC seulement. Les menus ont suivi le jour même : les deux sont à essayer ensemble sur la Vita, en regardant d'abord en jeu ce que la beta.1 a changé.
 
 ### 1.7 "Premier Quartier" : le décodeur
 

@@ -2,7 +2,8 @@
 
 | You want to | Read |
 |---|---|
-| use VitaMoon | [GUIDE-FR.md](GUIDE-FR.md) (in French), or the [README](../README.md) |
+| use VitaMoon | [GUIDE.md](GUIDE.md) · en français : [GUIDE-FR.md](GUIDE-FR.md) |
+| measure, compare, report a problem | [TESTING.md](TESTING.md#on-a-vita) · en français : [MESURER.md](MESURER.md) |
 | follow the project, version after version | [HISTORY.md](HISTORY.md) · en français : [HISTORIQUE.md](HISTORIQUE.md) |
 | know everything a version changed | [CHANGELOG.md](../CHANGELOG.md) |
 | download a version, a beta included | [Releases](https://github.com/LouisF37/VitaMoon/releases) |

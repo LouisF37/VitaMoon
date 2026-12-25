@@ -23,15 +23,20 @@ by CI on every push.
 | `test_route.c` | the Home and Away connections (`src/route.c`): IPv4 addresses, private ranges, names; the home and Internet addresses of a PC changed one without the other, cleaned as typed (spaces, `:port`); the box's public address taken as the Internet address only when that one is empty or an IP (never a name typed by hand, never a private address); the state shown for each case at home and away, and which wins (at home before no Internet address; an answer at home before one over the Internet); a PC saved by 1.5 with its public IP in both addresses, back home |
 | `test_sps.c` | the SPS rewrite sets the low-latency hints, stays within the room the renderer keeps, passes anything it cannot parse through unchanged |
 | `test_misc.c` | URL encoding of the pairing name, percentiles of the session summary, the decisions of the automatic reconnection, PC names checked before they are used as folder names, which statistics files are deleted (the last 100 streams are kept with their in-game presses file, nothing else in the folder is touched) |
-| `test_quickmenu.c` | the in-game quick menu: what opens it, moves in it, acts and closes it (the measuring tools on their own page, the restart of the connection; the statistics and the display switch leave it open), when the game gets its buttons back |
+| `test_quickmenu.c` | the in-game menu: what opens it (L + R + SELECT, three fingers put down together and held), moves in it, acts and closes it, with the buttons and with a finger (each row found where it is drawn), the measuring tools on their own page, when the game gets its buttons and the screen back |
 | `test_loss.c` | what follows a lost frame, on moonlight-common-c's own file: the wait for a key frame, asked for once then every 500 ms, the frames let through with *Keep going after a loss*, and the cases where they are not |
 | `test_identity.c` | the pairing key: made, encrypted, read again, a key in clear of 1.x taken over, another Vita's replaced, an interrupted write finished |
 | `test_pair.c` | the whole pairing against the PC's side of it: right code, wrong code, given up, then paired |
 | `test_log.c` | the log's ring (order, wrap-around, whole lines refused when full), its token buckets (burst, refill, report of the lines left out), the folding of repeated lines, and its files (`log_files.h`): one per run named after its start, the oldest deleted beyond 100 runs, nothing else in the folder touched |
 | `test_ui.c` | which texts the title font can draw (Latin and its accents yes; Greek, Cyrillic, Japanese and malformed UTF-8 fall back to Inter), the picture of the waiting moon for each step and over the minute of reconnection, the interval between two pictures, every character of the translations among those rendered at start-up (`src/gui/prewarm.h`) |
 | `test_splash.c` | the start-up screen's timeline (`src/gui/splash_logic.h`): the moon never goes back nor skips its phases after a long step, the mark comes only once everything is loaded, the move ends exactly on the top bar's mark and name (`theme.h`), and the name never covers the mark on the way, for names narrower and wider than "VitaMoon" |
-| `test_library.c` | the library (`src/gui/library_logic.h`): "last played" (today, yesterday, days ago, dates across a new year and a clock set back) and the order (favourites, last played, the PC's order); the twinkle (`twinkle.h`): bounded, smooth from frame to frame, each star at its own moment; the moving sky (`orbit.h`, `stars.h`): four speeds, both directions, no jump on a change or after a stream, never over the moon, as much light as the still picture at every moment, no star popping in or out at the fastest speed; the trackpad's tap (`src/input/tap.h`): click, swipe, the tap time |
-| `test_home.c` | the home screen (`src/gui/home_logic.h`): the cursor between the side menu (six entries) and the previews' panels (right enters, left from the first column and O come back, X opens or acts, every panel's moves, the Settings cards with one over two columns, empty and changed panels), the file each PC's library leaves (written and read back, tabs and line breaks in names, Windows line ends, cut or foreign files, more lines than shown, a buffer too small), the PC the dashboard shows, the row under the large card (recent games, favourites, the rest) |
+| `test_library.c` | moments and order (`src/gui/library_logic.h`): "last played" (today, yesterday, days ago, dates across a new year and a clock set back), favourites first then the last played; the twinkle (`twinkle.h`): bounded, smooth from frame to frame, each star at its own moment; the moving sky (`orbit.h`, `stars.h`): four speeds, both directions, no jump on a change or after a stream, never over the moon, as much light as the still picture at every moment, no star popping in or out at the fastest speed; the touch pad's tap (`src/input/tap.h`): click, swipe, the tap time |
+| `test_games.c` | the games the Vita remembers (`src/gui/games_logic.h`): the file of a PC written and read back (tabs and line breaks in names, Windows line ends, cut or foreign files, the file of 1.x), the order shown, the settings kept for one game |
+| `test_sessions.c` | the sessions played (`src/sessions_logic.h`): a line written and read back, the cuts along the session, two streams of the same game joined when less than 3 minutes apart, the rating, the sentence that goes with it, the time played over 30 days |
+| `test_conn_test.c` | the connection test (`src/conn_test_logic.h`): what thirty round trips say at home and away, lost ones, no answer, the bitrate proposed |
+| `test_version.c` | which version is the later one (`src/version_logic.h`), betas and version candidates included |
+| `test_touch_zones.c` | a finger keeps the zone it went down on until it is lifted (`src/input/touch_zones.h`) |
+| `test_cover.c` | covers (`src/gui/cover_shape.c`): rounded corners with a smooth edge, and a picture of one colour told from a real cover |
 | `test_mdns.c` | the network search's mDNS reader (`third_party/mdnsniff`): a Sunshine answer is understood (name, address, port); a name pointing to itself, two names pointing to each other, every cut of an answer, a record longer than its packet and 20000 random or damaged packets neither hang nor crash it |
 
 The run also checks the translations (`tools/i18n/check.py`), the history of the versions
@@ -52,23 +57,24 @@ memory errors and leaks as well.
 The preview cannot download covers, so its games show their coloured tiles. `PREVIEW_COVERS=1` gives
 five of them a downloaded cover instead, abstract pictures (two light, two dark, one bright) made in
 `preview_main.c` and rounded by the same `cover_round_corners()` as the Vita's loader: `run.sh` renders
-the home and library screens so in French (`covers/`), to check the selection frame on light and dark
+the Games and Sessions sections so in French (`covers/`), to check the selection frame on light and dark
 covers.
 
 The fake vita2d draws at once, while the Vita's GPU reads textures only after a frame is submitted.
 It therefore checks two rules of the console and stops with a message when one is broken: no wait
 for the GPU while a frame is open, and no texture freed before the GPU has finished every frame that
-drew it. The theme change in the `settings_change` scenario covers the case that froze beta.5.
+drew it. The theme change in the `settings_all` scenario covers the case that froze 1.0.0-beta.5.
 It also counts what each frame takes from vita2d's vertex pool (1 MiB), with the sizes of vita2d's
 own drawing calls: vita2d does not check that pool. More than half of it is reported, all of it
-stops the preview; `PREVIEW_POOL_REPORT=1` prints the peak (9% on 16 November, the settings screen).
+stops the preview; `PREVIEW_POOL_REPORT=1` prints the peak (11% in 2.0, the settings).
 
-The `settings_help` scenario writes no picture: it goes through every value of every setting, at home
-then away, and reports any help line longer than the two lines Settings shows (`HELP TOO LONG`, in
-`report.txt`). `net_warning` shows the connection warning over a stand-in for the game: in words
-(with the statistics line), the sign in the corner, and the *Line* style.
+`games_states` shows the Games section in the state given by `PREVIEW_STATE` (`off`, `none`, `none_off`,
+`version`, `away`, `away_only`, `at_home`, `no_pc`), and `settings_all` goes through every value of every
+setting: nothing is written, but a text that does not fit is reported. `net_warning` shows the connection
+warning over a stand-in for the game: in words (with the statistics line), the sign in the corner, and the
+*Line* style.
 
-The `splash` scenario plays the start-up screen (`src/gui/splash.c`) up to the home screen. Threads
+The `splash` scenario plays the start-up screen (`src/gui/splash.c`) up to the first screen. Threads
 run to their end as soon as they start here, so the steps of `main.c` take no time; each character
 the start-up renders costs 0.5 ms of the virtual clock instead, about a Vita's pace. With
 `PREVIEW_FRAMES=<folder>` every frame is written, numbered, to make a video of it:
@@ -77,18 +83,16 @@ the start-up renders costs 0.5 ms of the virtual clock instead, about a Vita's p
 PREVIEW_FRAMES=/tmp/frames /tmp/screens/preview splash fr /tmp/screens/fr
 ```
 
-The `sky` scenario shows 12 s of the moving sky on the home screen (Slow, clockwise;
+The `sky` scenario shows 12 s of the moving sky (Slow, clockwise;
 `PREVIEW_SKY_SPEED=1..4`, `PREVIEW_SKY_ANTICLOCKWISE=1`). `PREVIEW_TIME_SCALE=<n>` makes time run
 n times faster, to see the stars' path in a short video (twinkling is then turned off).
 
 ### Journeys
 
-The screens alone do not show whether a press does what it should: Play in the library started
-nothing until beta.8, and every screen looked right. `run.sh` therefore also replays **journeys**
-(`journeys.c`), from opening a PC (or, for the `j_home_*` ones, from the home screen) to the end of
-a game, through the real menus, the real
-`src/connection.c` and the real libgamestream (`client.c`, `xml.c`; only its pairing exchange is
-replaced). Under them:
+The screens alone do not show whether a press does what it should: Play started nothing until 1.0.0-beta.8,
+and every screen looked right. `run.sh` therefore also replays **journeys** (`journeys.c`), from the first
+screen to the end of a game, through the real menus, the real `src/connection.c` and the real libgamestream
+(`client.c`, `xml.c`; only its pairing exchange is replaced). Under them:
 
 - `fake_http.c` answers libgamestream's requests as Sunshine 2026.914 does (its `src/nvhttp.cpp`):
   `serverinfo` over HTTP, and over HTTPS only for a paired client; `applist`; `launch` refused while
@@ -99,21 +103,19 @@ replaced). Under them:
 - `preview_sys.c` keeps a virtual clock (frames and sleeps both move it) and stops a menu that
   sleeps 15 minutes without drawing anything: a hang.
 
-A journey gives the answers to the screens as they come (library, classic menu, settings,
-dialogs), what other threads do meanwhile (quick menu, stream lost, stream ended by the PC, game
-closed on the PC) and what the Vita must ask the PC, in order. Any other request, screen or dialog
-fails it, as does a stream left open. 38 journeys: play; pause, resume, quit; quick menu quit;
-stream lost and resumed, cancelled, given up, lost three times quickly, lost while the game was
-closed; switch game, accepted or declined; resume a running game; quit it from the library;
-classic menu launch, resume and disconnect; settings during a pause with and without the restart;
-stream start failing, PC refusing, then working; back and reopen; PC ending the stream, with and
-without the game; PC ending it or the Wi-Fi dropping during a pause; game closed on the PC while in
-the library; pairing again, cancelled, or refused because a request is still pending; PC not
-answering at home (no Internet address known: the plain message; one known: the Away connection
-offered, declined, or taken and tried at once at the Internet address);
-Away: opened at the Internet address only and played with the Away bitrate, a DynDNS name looked up
-first, no answer over the Internet. The PC is opened at an address the log shows (`open
-192.168.1.24:47989`) and a stream's bitrate is logged (`bitrate 8000`), checked where a journey
+A journey gives the buttons for each screen as it comes (sections, sheets, start, messages), what other
+threads do meanwhile (in-game menu, stream lost, stream ended by the PC, game closed on the PC, PC waking up)
+and what the Vita must ask the PC, in order. Any other request, screen or message fails it, as does a stream
+left open. 39 journeys: the first launch, from the search of the PC to a game; play; pause, resume, quit;
+quit and restart from the in-game menu; a start cancelled; stream lost and resumed, cancelled, given up, lost
+three times quickly, lost while the game was closed; another game, accepted or declined, also from a paused
+one; a game already open on the PC resumed or quit; settings changed during a pause, with and without the
+restart; a bitrate chosen for one game; stream start failing, PC refusing, then working; PC ending the stream,
+with and without the game; PC ending it or the Wi-Fi dropping during a pause; game closed on the PC while in the
+menus; pairing again, cancelled, or refused because a request is still pending; PC not answering, asleep then
+woken, asleep for good; the Away connection offered and taken, played with its bitrate, a DynDNS name looked up
+first, no Internet address known; quitting VitaMoon with a game paused. The PC is opened at an address the log
+shows (`open 192.168.1.24:47989`) and a stream's bitrate is logged (`bitrate 8000`), checked where a journey
 expects it. Failures are written in `report.txt`; `PREVIEW_JOURNEY_LOG=1` prints every log:
 
 ```sh

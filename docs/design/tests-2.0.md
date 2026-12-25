@@ -21,3 +21,26 @@ The settings of the engine that the tests of 1.7 settled have not changed ([test
 
 What is not known: whether the Vita's decoder accepts a frame whose reference is missing. If it answers with
 an error, VitaMoon asks for a full picture and waits for it, as without the option, and the option will go.
+
+## 2.0.0-beta.2: the interface
+
+It holds what beta.1 changed as well: one install is enough to try both. Checked on a PC: every screen in three
+languages and five themes, 39 journeys, memory checks. On the Vita, in this order:
+
+| What | How | Where to read it |
+|---|---|---|
+| The start | open VitaMoon after the update | the PC is still paired, the settings and the favourites are there, the last sessions are in *Sessions*; log lines `start-up: ...` |
+| The menus are smooth | move through the five sections, open and close the sheets | by eye; tell which screen drags |
+| By touch only | go from *Games* to a setting and back without a button | by eye: a touch that does nothing, or the wrong thing |
+| The start of a game | start one with the PC on, then one with the PC asleep | the four steps; how long the wake-up takes (log `signal sent N more times`) |
+| Cancelling | ○ during the second and the third step | back to *Games* at once, and the next start works |
+| Three fingers | during a game, three fingers on the screen, then again while the game uses the touch screen | the menu opens when wanted, and never by itself |
+| A finger keeps its zone | hold L2 on the rear pad and let the finger slide | the button holds until it is lifted |
+| The rating | after each session, before opening *Sessions*, say what it was worth | the rating should agree; if not, the date of the session and what was felt |
+| The connection test | options of the PC, at home then away | its verdict against the next session; `connection.txt` in the PC's folder |
+| Away | with the Vita on another network (a phone's) | *Games* offers *Play away*, and *Play at home* on the return |
+| The notice of a new version | nothing to do | log line `last version published`, or `GitHub not asked`, with the reason |
+
+What is not known: how long a page takes to draw on the console (the longest one uses 11 % of the memory for
+shapes on a PC), whether the Vita's own list of certificates still accepts GitHub's, and whether three fingers
+suit games that use the touch screen a lot.

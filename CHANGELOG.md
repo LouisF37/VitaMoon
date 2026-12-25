@@ -9,13 +9,87 @@ moon ([docs/RELEASING.md](docs/RELEASING.md)). Notes are kept as they were writt
 those of their time.
 
 <!-- versions -->
-- **2.0** "Pleine Lune": [2.0.0-beta.1](#200-beta1-pleine-lune-2026-12-25)
+- **2.0** "Pleine Lune": [2.0.0-beta.2](#200-beta2-pleine-lune-2026-12-25), [2.0.0-beta.1](#200-beta1-pleine-lune-2026-12-25)
 - **1.7** "Premier Quartier": [1.7.0-rc.1](#170-rc1-premier-quartier-2026-12-22), [1.7.0-beta.4](#170-beta4-premier-quartier-2026-12-13), [1.7.0-beta.3](#170-beta3-premier-quartier-2026-12-13), [1.7.0-beta.2](#170-beta2-premier-quartier-2026-12-12), [1.7.0-beta.1](#170-beta1-premier-quartier-2026-12-11)
 - **1.6** "Premier Croissant": [1.6.0-beta.4](#160-beta4-premier-croissant-2026-12-06), [1.6.0-beta.3](#160-beta3-premier-croissant-2026-11-28), [1.6.0-beta.2](#160-beta2-premier-croissant-2026-11-22), [1.6.0-beta.1](#160-beta1-premier-croissant-2026-11-22)
 - **1.5** "Premier Croissant": [1.5.0](#150-premier-croissant-2026-11-22)
 - **1.1** "Premier Croissant": [1.1.0-beta.4](#110-beta4-premier-croissant-2026-11-19), [1.1.0-beta.3](#110-beta3-premier-croissant-2026-11-18), [1.1.0-beta.2](#110-beta2-premier-croissant-2026-11-17), [1.1.0-beta.1](#110-beta1-premier-croissant-2026-11-17)
 - **1.0** "Nouvelle Lune": [1.0.0](#100-nouvelle-lune-2026-11-17), [1.0.0-beta.11](#100-beta11-nouvelle-lune-2026-11-16), [1.0.0-beta.10](#100-beta10-nouvelle-lune-2026-11-16), [1.0.0-beta.9](#100-beta9-nouvelle-lune-2026-11-16), [1.0.0-beta.8](#100-beta8-nouvelle-lune-2026-11-16), [1.0.0-beta.7](#100-beta7-nouvelle-lune-2026-11-16), [1.0.0-beta.6](#100-beta6-nouvelle-lune-2026-11-16), [1.0.0-beta.5](#100-beta5-nouvelle-lune-2026-11-16), [1.0.0-beta.4](#100-beta4-nouvelle-lune-2026-11-16), [1.0.0-beta.3](#100-beta3-nouvelle-lune-2026-11-16), [1.0.0-beta.2](#100-beta2-nouvelle-lune-2026-11-16), [1.0.0-beta.1](#100-beta1-nouvelle-lune-2026-11-15)
 <!-- /versions -->
+
+## 2.0.0-beta.2 "Pleine Lune" (2026-12-25)
+
+The second of the two betas of 2.0: the menus, made again as one whole from mock-ups agreed on first. What
+beta.1 changed under them is untouched, and the Smooth display works as before. Checked on a PC, screen by
+screen in three languages and through 39 journeys from the first launch to the end of a game; nothing has run
+on a Vita yet.
+
+### One structure
+
+- **One screen, five sections**: *Games*, *PC*, *Sessions*, *Settings*, *Help*, in a menu on the left that is
+  always there. The home screen, the library, the list of computers and the classic menu, which showed the same
+  things in four ways, are gone.
+- **The same buttons everywhere**: the arrows only move, ✕ opens, ○ goes back, △ gives the options of what is
+  selected, L and R change tab. □ no longer quits a game.
+- **Everything by touch too**: a first touch selects, a second one opens; the menu, the tabs, the buttons and
+  the hints at the bottom act at once; lists scroll with the finger.
+- **One look**: one grid, one white frame around what is selected, one side sheet for choices, one message for
+  questions and errors. The colour of the theme means the main action or the value in use, nothing else. No more
+  black shadow under the covers. A cover that comes back empty from the PC shows the name of the game instead.
+  The large moon of the sky moved to the corner, clear of the texts.
+
+### The way to a game
+
+- **A guided first launch**: find the PC, pair with it, test the connection. The address can carry a port.
+- **The connection test**: thirty round trips in about two seconds, how regular they are, the Wi-Fi signal, and
+  what it means; a lower bitrate is offered when the connection is short. Also in the options of a PC, for the
+  home and the Internet address.
+- **The games are there before the PC answers**, as they were last seen, and stay when it is off.
+- **A start in four steps**, each one shown, which ○ cancels at any time. If the PC is asleep, VitaMoon wakes it
+  up and waits for it, a minute and a quarter at most.
+- **Errors that say what to do**, with a button for it: try again, *I am away*, *I am at home*, pair again.
+- **Settings for one game**: its display and its bitrate, in its options (△).
+
+### During a game
+
+- **The in-game menu** is made like the others, works by touch, and also opens with **three fingers** put on the
+  screen together. What serves to play comes first, the measuring tools apart, then the pause and the exit.
+- **Statistics on screen**: off, light (pictures a second, delay, bitrate) or full (the network, the decoder, the
+  losses as well).
+- **A finger keeps the zone it was put down on** until it is lifted, on the rear pad and in the corners: a finger
+  that slides no longer changes button (an idea of VitaRPS5, by Mauricio).
+
+### Sessions
+
+- **Every time played, with a rating**: *Good*, *Average* or *Poor*, the cuts along a line, the figures, and one
+  sentence on what to try. The rating counts what is seen: stops of 0.3 seconds or more, how long they lasted, how
+  many of the pictures expected were shown. The last sessions of 1.x are taken over, without their cuts.
+
+### Settings
+
+Five tabs, each value chosen in a list that says what it does, with *Recommended* on the one the tests chose.
+Half of the 1.7 settings are gone or put away:
+
+| Where | What |
+|---|---|
+| **In Advanced now** | low-latency sound, sound on the PC too, wait for late packets, size of the packets, pictures at once, quick repair, full speed, adapt the PC's screen, swap L1 R1 and L2 R2, button file, PS button to the PC, double tap to sprint, tap to click, pointer acceleration, edges of the rear pad, keep the Vita awake, detailed log |
+| **Gone, always at the value the tests chose** | decoder catch-up, fast colour decoding, spread the work over the cores, controls in step with the Vita, match the screen's rate, keep the link to the PC open, smooth edges, optimise for the Internet |
+| **Replaced** | the performance profile, by the display alone; the figures in the library, by the Sessions; the delay of the double tap, now chosen with it |
+| **Gone, it did nothing** | the two sensitivities of the motion sensors: no code had read them since the first version. The games set their own |
+| **New** | statistics light or full; new versions (*Advanced*): VitaMoon says when a new final version is out. GitHub is asked for its number once a day, nothing is sent |
+
+A settings file of 1.x is read as it is; what no longer exists is ignored.
+
+### Under the bonnet
+
+- 12 files of old screens replaced by a kit of parts and one file for each section; the rules are written in
+  [docs/design/architecture.md](docs/design/architecture.md#the-interface).
+- 527 texts in English, French and Spanish, written again for the most part, checked for their length on every
+  screen.
+- Five new tests on a PC (games, sessions, connection test, version numbers, touch zones), the one of the in-game
+  menu extended to fingers. 39 journeys replayed through the real menus, also with memory checks.
+- **Guides written again** for 2.0, in [English](docs/GUIDE.md) and [French](docs/GUIDE-FR.md), and one to
+  [measure and report](docs/MESURER.md) in French.
 
 ## 2.0.0-beta.1 "Pleine Lune" (2026-12-25)
 

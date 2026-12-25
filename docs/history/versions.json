@@ -454,6 +454,23 @@
    "fr": "Des images plus légères, une image complète perdue redemandée plus tôt, une option pour continuer malgré les pertes, la connexion relancée depuis le menu rapide, la clé d'appairage chiffrée, et un grand ménage dans le code. Les menus suivent dans la beta.2."
   },
   "learned": {
+   "en": "Checked on a PC only. The menus followed the same day: both are to be tried on the Vita together, the game first with what beta.1 changed.",
+   "fr": "Vérifiée sur PC seulement. Les menus ont suivi le jour même : les deux sont à essayer ensemble sur la Vita, en regardant d'abord en jeu ce que la beta.1 a changé."
+  },
+  "name": "Pleine Lune"
+ },
+ {
+  "version": "2.0.0-beta.2",
+  "date": "2026-12-25",
+  "title": {
+   "en": "One app from end to end",
+   "fr": "Une appli d'un seul tenant"
+  },
+  "brought": {
+   "en": "The whole interface made again: one screen with five sections (Games, PC, Sessions, Settings, Help), the same buttons everywhere, everything also by touch, a guided first launch with a connection test, a start in four steps that can be cancelled, settings for one game, a rating for each session, and half of the settings gone or moved to Advanced.",
+   "fr": "Toute l'interface refaite : un seul écran et cinq sections (Jeux, PC, Sessions, Réglages, Aide), les mêmes boutons partout, tout aussi au doigt, un premier lancement guidé avec un test de la connexion, un lancement en quatre étapes que l'on peut annuler, des réglages pour un seul jeu, une note pour chaque session, et la moitié des réglages retirés ou rangés dans Avancé."
+  },
+  "learned": {
    "en": "",
    "fr": ""
   },

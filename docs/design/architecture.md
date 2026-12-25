@@ -22,10 +22,13 @@ Embedded.
 | `src/video/net_indicator_logic.h`, `src/gui/netwarn.c` | connection warning over the stream: what to show (tested on a PC), and its drawing |
 | `src/video/frame_trace.c`, `frame_trace_logic.h` | frame trace from the quick menu: every step of each frame for 5 minutes (records and lines tested on a PC) |
 | `src/audio/vita.c` | Opus decoding and audio output, classic and low-latency (adaptive buffer) |
-| `src/input/` | controls: buttons, sticks, front and rear touch, motion, keyboard, shortcuts, mapping files |
+| `src/input/` | controls: buttons, sticks, front and rear touch, motion, keyboard, shortcuts, mapping files; `touch_zones.h`: a finger keeps the zone it went down on until it is lifted (tested on a PC) |
 | `src/power/vita.c` | clock boost while connecting and streaming, Wi-Fi and Bluetooth settings read from the registry |
 | `src/thread_policy.c` | priorities and CPU cores of the streaming threads |
-| `src/gui/` | interface: theme, home (`ui_home.c`; cursor, panels and the PCs' files in `home_logic.h`, tested on a PC, and `home_data.c`), help (`ui_help.c`), Computers page (`ui.c`), library, settings, pairing, dialogs, cover art download |
+| `src/gui/` | the interface, [below](#the-interface) |
+| `src/sessions.c`, `sessions_logic.h` | the sessions played: what is kept of each, how two streams of the same game are joined, the rating and the sentence that goes with it (tested on a PC) |
+| `src/conn_test.c`, `conn_test_logic.h` | the connection test: thirty short connections to the PC, and what they say (tested on a PC) |
+| `src/new_version.c`, `version_logic.h` | the number of the last final version, asked to GitHub once a day (the comparison is tested on a PC) |
 | `src/i18n.c` | English, French and Spanish texts (checked by `tools/i18n/check.py`) |
 | `src/device.c`, `src/check_host.c` | known PCs and their state (online, offline, address changed; away: online, unreachable, no Internet address, heard at home) |
 | `src/route.c`, `src/net_address.c` | the Home and Away connections: which address of a PC each uses, the two addresses kept apart (`route.c`, tested on a PC); names looked up with the Vita's resolver and the box's public address asked to a STUN server (`net_address.c`) |
@@ -36,9 +39,8 @@ Embedded.
 
 ## Threads and cores
 
-The Vita gives applications three CPU cores. With *Spread work over the cores* on (default), the
-streaming threads are placed as below (dubleyu/vita-moonlight-relay's split); off, the system places
-them. Priorities: smaller is more urgent; 64 is the highest for applications, 160 the default.
+The Vita gives applications three CPU cores. The streaming threads are placed as below
+(dubleyu/vita-moonlight-relay's split; a setting until 2.0.0-beta.1). Priorities: smaller is more urgent; 64 is the highest for applications, 160 the default.
 
 | Thread | Created by | Priority | Core | Role |
 |---|---|---|---|---|
@@ -56,7 +58,10 @@ them. Priorities: smaller is more urgent; 64 is the highest for applications, 16
 | `boxart` (pthread) | gui/boxart.c | 176 | any | cover art download, paused while streaming |
 | `log_writer` | log.c | 191 | any | writes the log ring to the memory card, once a second or sooner |
 | `startup` | gui/splash.c | default | any | at start-up only: the steps of `main.c` (network, controls, PCs) while the menu thread renders the fonts |
-| `decoder_probe` | gui/ui_settings.c | 191 | any | from the start-up: which stream sizes the decoder accepts; Settings and the start of a stream wait for its end |
+| `games` (pthread) | gui/games.c | default | any | reads the games of the PC in use from it, on its own copy of the list; stopped before the menu thread talks to a PC |
+| `conn_test` (pthread) | conn_test.c | default | any | the connection test, about two seconds |
+| `new_version` (pthread) | new_version.c | 180 | any | asks GitHub for the last version, 5 s after the start-up, once a day |
+| `decoder_probe` | gui/settings.c | 191 | any | from the start-up: which stream sizes the decoder accepts; Settings and the start of a stream wait for its end |
 
 moonlight-common-c calls `LiVitaThreadStarted()` (patch 0003) from each thread it starts, which sets
 the priority and core by thread name (`src/thread_policy.c`). Threads that call into
@@ -72,12 +77,12 @@ game) while the menus end it too: `connection_connection_terminated()` is serial
 that `LiStopConnection()` runs once.
 
 Resuming checks whether a setting that only applies at stream start was changed during the pause
-(resolution, bitrate, display mode, audio mode, colour decoding, reorder wait, cores...) and offers to
+(resolution, bitrate, display mode, audio mode, reorder wait...) and offers to
 restart the stream; the game keeps running on the PC.
 
 A stream that ends while it runs with an error that means a lost link (time-outs, socket errors:
 `reconnect_after_error()` in `src/reconnect.h`) is marked lost by `connection.c`. The menu thread, which
-waits in `ui_launch_app()` while the stream runs, then shows "Connection lost", waits for the Wi-Fi
+waits in `play_game()` (`src/gui/play.c`) while the stream runs, then shows "Connection lost", waits for the Wi-Fi
 (`sceNetCtlInetGetState`) and starts the stream of the same game again every 3 s for a minute; the PC
 resumes the game it kept running. An end by the PC or the user (`ML_ERROR_GRACEFUL_TERMINATION`), or a
 problem on the PC that a new stream would meet again (capture, DRM, picture conversion), is not
@@ -86,14 +91,14 @@ stop the reconnection, and so does a game closed on the PC meanwhile (read with 
 after a refused try).
 
 What runs on the PC (`server.currentGame`) decides between *Play* and *Resume*, and between a
-`launch` and a `resume` request. It is read again from the PC (`gs_update_status()`) each time the
-library opens, and recorded by `gs_start_app()` only once the PC has accepted the request: Sunshine
+`launch` and a `resume` request. It is read from the PC with its games, each
+time the Games section looks at it, once more just before a start, and recorded by `gs_start_app()` only once the PC has accepted the request: Sunshine
 refuses inside a normal answer (status 400 or 503 in the XML), which libgamestream used to take for an
-acceptance. A session that is only *ready* (a PC just opened) is marked *paired* by `ui_launch_app()`
+acceptance. A session that is only *ready* (a PC just opened) is marked *paired* by `play.c`
 itself. These paths are replayed on a PC by the preview's journeys (`docs/TESTING.md`).
 
-Threads that are not the stream's: the home screen's PC detection (`src/check_host.c`, `hostscan`) and
-the network search (`src/gui/ui_device.c`, `mdns`) both read mDNS answers with
+Threads that are not the stream's: the PC detection (`src/check_host.c`, `hostscan`) and
+the network search (`src/gui/add_pc.c`, `search`) both read mDNS answers with
 `third_party/mdnsniff`, so one runs at a time; each is stopped by a flag it checks at every step,
 waited for and deleted. The detection reads the list of PCs under `devices_lock()`, which every change
 of the list takes as well. It asks the network for the PCs (mDNS) before listening for each one: the
@@ -104,10 +109,10 @@ minutes, in a short thread of its own (a slow name server must not hold the scan
 same lock; the menus' thread gives it to the PCs and saves them. The PS button is locked and unlocked only by the input thread.
 
 The in-game quick menu (`src/gui/quickmenu.c`) lives inside the stream: the input thread calls
-`quickmenu_handle_input()` with each sample before anything is sent to the PC, which opens the menu on
-L + R + SELECT, moves in it and carries out the action (statistics, keyboard, `connection_minimize()`
+`quickmenu_handle_input()` with each sample before anything is sent to the PC, with what the fingers do on
+the screen, which opens the menu on L + R + SELECT or on three fingers held together, moves in it and carries out the action (statistics, keyboard, `connection_minimize()`
 for the pause; the quit is a request that the menu thread carries out once the stream is paused).
-While the menu is open, and until every button is released after it closed, the game receives nothing;
+While the menu is open, and until every button and finger is lifted after it closed, the game receives nothing;
 what it held is released once. The display thread draws the menu over each frame in `draw_and_flip()`,
 from a copy of the state published by the input thread; Sunshine sends at least half the stream's frame
 rate even on a still picture, so the menu is redrawn often enough. The decisions are in
@@ -139,24 +144,57 @@ of `main.c`, which draw nothing, run on the `startup` thread while the menu thre
 renders their characters a slice per frame (`theme_prewarm()`), so the two loads overlap and the moon
 keeps moving. The moon waxes with the loading and becomes the mark (the last picture of
 `assets/moon.png`, the same drawing as `logo_mark.png`) once both are done; the mark and the name then
-move to where `theme_topbar()` draws them, the rest of the top bar fading in, and the home screen's
-first opening fades in under it (`splash_take_intro()`). vita2d calls stay on the menu thread.
+move to where `theme_topbar()` draws them, the rest of the top bar fading in, and the first
+screen fades in under it (`splash_take_intro()`). vita2d calls stay on the menu thread.
 Poppins has Latin only: a title with a character it lacks is drawn with an Inter Light instance of the
 same size, made the first time one is needed (`face_font()`, with the table
 `src/gui/title_font_cover.h` and `text_cover.h`).
 
-The waiting moon (`flash_moon()` in `src/gui/guilib.c`, pictures in `assets/moon.png`, choice of
-picture in `moon.h`): a new moon when a PC is contacted or the PC is asked for the game, then one
-picture per stage of `LiStartConnection`, drawn by `connection_set_stage_hook()` on the menu thread
-before each stage's clock starts, at most one per 50 ms. The moon is full as the video stream starts,
-and the menus draw nothing after that stage, since from there the video thread may draw. The log
-gives the number of pictures and the time they took (`waiting moon: N pictures drawn in M ms`). The
-picture is freed once the full moon is drawn and before each reconnection try, so no texture of the
-moon is kept during a game. The names the quick menu draws over the game are prepared on the menu
-thread by `quickmenu_set_context()` (`theme_prepare_text()`), so the display thread never rasterises
-glyphs or makes a fallback font during play. A
-reconnection draws its own screen between tries, the moon filling over the minute of tries; no
-picture is drawn during a try.
+The waiting moon (`guilib_draw_moon()`, pictures in `assets/moon.png`, choice of picture in `moon.h`) fills
+with the four steps of a start (`play.c`): PC found, game started, stream prepared, first picture. The stages
+of `LiStartConnection` move the third step forward: they are drawn by `connection_set_stage_hook()` on the menu
+thread before each stage's clock starts, at most one picture per 50 ms. The menus draw nothing after the last
+stage, since from there the video thread may draw. The picture is freed before the game, so no texture of the
+moon is kept during it. The names the quick menu draws over the game are prepared on the menu thread by
+`quickmenu_set_context()` (`theme_prepare_text()`), so the display thread never rasterises glyphs or makes a
+fallback font during play. A reconnection draws its own screen between tries, the moon filling over the minute
+of tries; no picture is drawn during a try.
+
+## The interface
+
+Since 2.0 there is one screen: a menu on the left, always there, and the section chosen in it on the right.
+Everything is made of the same parts, so that a change of one of them is a change everywhere.
+
+| File (`src/gui/`) | Role |
+|---|---|
+| `theme.c` | colours, fonts, shapes, the sky, the top bar |
+| `kit.c` | the parts of every screen: the grid (`K_*`), the white frame around what is selected, rows and lists, buttons, the side sheet, the message, the hints at the bottom; and the input, buttons and fingers |
+| `say.c` | the same thing said the same way everywhere: a moment, a length, a bitrate, a rating |
+| `shell.c` | the menu, the change of section, Quit. A section is a `section` of functions: `enter`, `tick`, `draw`, `act`, `hints` |
+| `sec_games.c`, `games.c`, `games_logic.h` | **Games**: the large card and the grid; the PC in use, its games kept on the card and brought up to date in the background, the favourites, the options of each game, the covers in memory (32 at most) |
+| `pcs.c`, `add_pc.c` | **PC**: how each PC answers, its options; finding, pairing, testing |
+| `sec_sessions.c` | **Sessions** |
+| `settings.c` | **Settings**: one table of rows in five tabs, the values of each, the two pages with a drawing (corners, edges of the rear pad); the sizes the decoder accepts |
+| `sec_help.c` | **Help**: six topics |
+| `play.c` | from a game chosen to the end of its stream: the four steps, the wake-up, the pause, the reconnection, the errors and what to do about each |
+| `quickmenu.c`, `quickmenu_logic.h` | the in-game menu |
+| `netwarn.c`, `boxart.c`, `cover_shape.c`, `splash.c`, `guilib.c` | connection warning, covers from the PC, their corners and the empty ones, start-up screen, frames and buttons |
+
+The rules every screen follows, which `kit.c` holds rather than each screen:
+
+- the arrows only move, ✕ opens, ○ goes back, △ gives the options of what is selected, L and R change tab,
+  □ is used on one screen only (test again) and never on a game;
+- what is selected has one white frame. The theme's colour means the main action or the value in use,
+  nothing else; red is what closes or removes;
+- whatever can be selected is also a zone to touch (`kit_zone()`, declared as it is drawn), the hints included:
+  a touch selects, a second one opens; a menu entry, a tab or a button acts at once; a sliding finger scrolls;
+- a choice opens a sheet on the right, with a sentence for each value and *Recommended* on the one the tests
+  chose; a question or an error is a message in the middle, which says what to do;
+- the large moon of the sky stays clear of the texts.
+
+A page is drawn by a function; a sheet and a message are loops of their own, which draw the page dimmed behind
+them. Everything runs on the menu thread. `games_update_stop()` comes before any request of that thread to a
+PC: the HTTP client is shared.
 
 ## Data on the memory card
 
@@ -170,12 +208,17 @@ Moonlight, which keeps `ux0:data/moonlight`.
 | Path | Content |
 |---|---|
 | `vitamoon.conf` | settings (`src/config.c`); unknown keys are ignored, out-of-range values reset |
-| `<PC name>/` | per PC: client certificate and key, unique ID, `device.ini` (addresses, MAC, paired) |
+| `<PC name>/` | per PC: client certificate and encrypted key, unique ID, `device.ini` (addresses, MAC, paired) |
+| `<PC name>/games.txt` | its games as last read from it, shown before it answers (2.0; `home.txt` of 1.x is read once) |
+| `<PC name>/connection.txt` | its last connection test |
+| `sessions.txt` | the last 200 sessions, one line each: when, how long, the figures, the cuts along the session (`src/sessions_logic.h`) |
+| `game_options.txt` | the display and the bitrate chosen for one game only |
+| `new_version.txt` | the day GitHub was last asked, and its answer |
 | `stats/session-<date>.csv`, `.txt` | per stream: one line per second, settings and percentiles; the last 100 streams kept (`src/video/stats_prune.h`) |
 | `stats/session-<date>-presses.csv` | per stream with a press measured by the in-game delay meter: one line per press (`src/video/press_meter.c`) |
-| `stats/last_<app>.txt` | figures of the last session of each game, for the library (when it was last played, its order, its figures) |
-| `favorites.txt` | the library's favourites, one app id per line |
-| `boxart/<PC>/<app>.cover` | cover art, resized for the library (192 x 256 RGBA; its corners are made transparent when it is loaded, `src/gui/cover_shape.c`) |
+| `stats/last_<app>.txt` | written by 1.x: figures of the last session of each game, read once to fill the Sessions list |
+| `favorites.txt` | the favourite games, one app id per line |
+| `boxart/<PC>/<app>.cover` | cover art, resized (192 x 256 RGBA; its corners are made transparent when it is loaded, `src/gui/cover_shape.c`) |
 | `logs/vitamoon-<date>.log` | the log of each run, named after its start; the last 100 kept (`src/log.c`, `src/log_files.h`) |
 
 ## Log
@@ -193,7 +236,7 @@ time (to match the PC's Sunshine log), level (E error, W warning, I information,
   reconnections, pause and quick menu, errors, moonlight-common-c's own messages, and one *health* line
   per minute of play (frames, losses, bitrate, ping, PC, decode and display times, sound gaps, Wi-Fi).
   By design a start-up and a ten-minute game come to about a hundred lines (not yet measured on a Vita).
-- **Detailed log** (*Settings > General > Detailed log*): every debug line of the code and of the
+- **Detailed log** (*Settings > Advanced > Detailed log*): every debug line of the code and of the
   HTTP requests (their query, which holds the stream key, is never written).
 
 Callers format the line under a lightweight lock and copy it into a 64 KiB ring (`log_core.c`); the

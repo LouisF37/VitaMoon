@@ -6,17 +6,19 @@ that led to. *En français : [HISTORIQUE.md](HISTORIQUE.md).*
 VitaMoon is made by Louis, who decides, plays and measures on his PS Vita, and by Claude, who writes the
 code. Each version answers what the one before it showed: that is the thread to follow here.
 
+- **To use the app**: [the guide](GUIDE.md).
 - **In detail**: [CHANGELOG.md](../CHANGELOG.md) has the full notes of each version.
 - **To download**: the [Releases page](https://github.com/LouisF37/VitaMoon/releases) has one page per
   version, betas included.
 - **The figures behind the choices**: [tests of 1.1 to 1.6](design/tests-1.1.md), [tests of
-  1.7](design/tests-1.7.md).
+  1.7](design/tests-1.7.md), [tests of 2.0](design/tests-2.0.md).
 
 ## At a glance
 
 <!-- table -->
 | Version | Date | In a word |
 |---|---|---|
+| [2.0.0-beta.2](#200-beta2-one-app-from-end-to-end) | 25 December 2026 | One app from end to end |
 | [2.0.0-beta.1](#200-beta1-the-engine-of-20) | 25 December 2026 | The engine of 2.0 |
 | [1.7.0-rc.1](#170-rc1-the-version-candidate-of-17) | 22 December 2026 | The version candidate of 1.7 |
 | [1.7.0-beta.4](#170-beta4-the-two-step-decoder-on-by-default) | 13 December 2026 | The two-step decoder, on by default |
@@ -67,11 +69,19 @@ network, the PC and the game come on top.
 <!-- versions -->
 ### 2.0 "Pleine Lune": one app from end to end
 
+#### 2.0.0-beta.2: One app from end to end
+
+25 December 2026 · [download](https://github.com/LouisF37/VitaMoon/releases/tag/v2.0.0-beta.2) · [full notes](../CHANGELOG.md#200-beta2-pleine-lune-2026-12-25) · [code changes](https://github.com/LouisF37/VitaMoon/compare/v2.0.0-beta.1...v2.0.0-beta.2)
+
+The whole interface made again: one screen with five sections (Games, PC, Sessions, Settings, Help), the same buttons everywhere, everything also by touch, a guided first launch with a connection test, a start in four steps that can be cancelled, settings for one game, a rating for each session, and half of the settings gone or moved to Advanced.
+
 #### 2.0.0-beta.1: The engine of 2.0
 
 25 December 2026 · [download](https://github.com/LouisF37/VitaMoon/releases/tag/v2.0.0-beta.1) · [full notes](../CHANGELOG.md#200-beta1-pleine-lune-2026-12-25) · [code changes](https://github.com/LouisF37/VitaMoon/compare/v1.7.0-rc.1...v2.0.0-beta.1)
 
 Lighter frames, a lost full picture asked for again sooner, an option to keep going after a loss, the connection restarted from the quick menu, the pairing key encrypted, and a clean-up of the code. The menus follow in beta.2.
+
+**What it showed:** Checked on a PC only. The menus followed the same day: both are to be tried on the Vita together, the game first with what beta.1 changed.
 
 ### 1.7 "Premier Quartier": the decoder
 
