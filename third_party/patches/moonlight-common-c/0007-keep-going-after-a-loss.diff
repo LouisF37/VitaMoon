@@ -1,0 +1,207 @@
+diff --git a/src/Limelight.h b/src/Limelight.h
+--- a/src/Limelight.h
++++ b/src/Limelight.h
+@@ -926,6 +926,11 @@
+ // the decoder (moonlight-common-c keeps 15; 0 or less keeps that). Optional
+ // for clients.
+ int LiVitaDecodeQueueSize(void) __attribute__((weak));
++
++// Asked at each lost frame when the host cannot invalidate reference frames:
++// true to go on showing the frames that follow, damaged, until a key frame
++// repairs the picture; false to stop the picture until then (upstream).
++bool LiVitaContinueOnLoss(void) __attribute__((weak));
+ #endif
+ 
+ // How long to hold the next frame's packets while the current frame is still
+diff --git a/src/VideoDepacketizer.c b/src/VideoDepacketizer.c
+--- a/src/VideoDepacketizer.c
++++ b/src/VideoDepacketizer.c
+@@ -52,6 +52,15 @@
+ static atomic_bool idrFrameProcessed;
+ static PLT_MUTEX stateLock;
+ 
++// Going on after a loss (LiVitaContinueOnLoss): the frames that follow a lost
++// one still go to the decoder, damaged, while the key frame that repairs the
++// picture is on its way.
++static bool keyFrameOwed;
++// When a key frame was last asked for, on the clock of the received packets
++// (0: none on its way). Asked for again when frames keep coming without it.
++static uint64_t keyFrameAskedUs;
++#define KEY_FRAME_RETRY_US 500000
++
+ #define DR_CLEANUP -1000
+ 
+ #define CONSECUTIVE_DROP_LIMIT 120
+@@ -121,6 +130,44 @@
+     consecutiveFrameDrops = 0;
+     atomic_store_explicit(&idrFrameProcessed, false, memory_order_relaxed);
+     strictIdrFrameWait = !isReferenceFrameInvalidationEnabled();
++    keyFrameAskedUs = 0;
++    keyFrameOwed = false;
++}
++
++// Asks for a key frame, and notes when.
++static void askForKeyFrame(uint64_t nowUs) {
++    keyFrameAskedUs = nowUs;
++    LiRequestIdrFrame();
++}
++
++// Frames arrive whole but the key frame asked for has not come: ask again. The
++// request itself is not lost (the control stream is reliable), its answer can be.
++// A request made elsewhere (the decoder's, the start of the stream) counts from
++// the first whole frame seen while waiting.
++static void askAgainIfLate(uint64_t nowUs) {
++    if (keyFrameAskedUs == 0) {
++        keyFrameAskedUs = nowUs;
++    }
++    else if (nowUs - keyFrameAskedUs >= KEY_FRAME_RETRY_US) {
++        Limelog("No key frame %u ms after asking for it: asking again\n",
++                (unsigned int)((nowUs - keyFrameAskedUs) / 1000));
++        askForKeyFrame(nowUs);
++    }
++}
++
++// Whether the frames after a lost one may still be shown. Without reference
++// frame invalidation, every loss stops the picture until a key frame: a client
++// can prefer a damaged picture. Never when the decoder has nothing to go on
++// from (no key frame yet, or the lost frame was one).
++static bool mayContinueOnLoss(void) {
++#if defined(__vita__)
++    return strictIdrFrameWait && !waitingForIdrFrame &&
++           atomic_load_explicit(&idrFrameProcessed, memory_order_acquire) &&
++           !(nalChainHead && frameType == FRAME_TYPE_IDR) &&
++           LiVitaContinueOnLoss != NULL && LiVitaContinueOnLoss();
++#else
++    return false;
++#endif
+ }
+ 
+ // Free the NAL chain
+@@ -147,6 +194,15 @@
+     // We're dropping frame state now
+     dropStatePending = false;
+ 
++    if (mayContinueOnLoss()) {
++        if (!keyFrameOwed) {
++            Limelog("Going on without the lost frame, a key frame will follow\n");
++        }
++        keyFrameOwed = true;
++        cleanupFrameState();
++        return;
++    }
++
+     if (strictIdrFrameWait || !atomic_load_explicit(&idrFrameProcessed, memory_order_acquire) ||
+             waitingForIdrFrame || (nalChainHead && frameType == FRAME_TYPE_IDR)) {
+         // We'll need an IDR frame now if we're in non-RFI mode, if we've never
+@@ -843,12 +899,12 @@
+ 
+ // Drop an invalid frame and use the same recovery strategy as packet loss.
+ // Reset frame state and trigger recovery for an invalid packet or incomplete frame.
+-static void discardCorruptFrame(uint32_t frameIndex) {
++static void discardCorruptFrame(uint32_t frameIndex, uint64_t nowUs) {
+     decodingFrame = false;
+     nextFrameNumber = frameIndex + 1;
+     dropFrameState();
+-    if (waitingForIdrFrame) {
+-        LiRequestIdrFrame();
++    if (waitingForIdrFrame || keyFrameOwed) {
++        askForKeyFrame(nowUs);
+     }
+     else {
+         connectionDetectedFrameLoss(startFrameNumber, frameIndex);
+@@ -900,7 +956,7 @@
+     if (isBefore24(streamPacketIndex, U24(lastPacketInStream + 1)) ||
+             (!(flags & FLAG_SOF) && streamPacketIndex != U24(lastPacketInStream + 1))) {
+         Limelog("Depacketizer detected corrupt frame: %u\n", frameIndex);
+-        discardCorruptFrame(frameIndex);
++        discardCorruptFrame(frameIndex, receiveTimeUs);
+         return;
+     }
+ 
+@@ -914,7 +970,7 @@
+     if (!isValidVideoFramePacket(firstPacket, decodingFrame,
+                                  frameIndex, nextFrameNumber)) {
+         Limelog("Depacketizer detected invalid frame start: %u\n", frameIndex);
+-        discardCorruptFrame(frameIndex);
++        discardCorruptFrame(frameIndex, receiveTimeUs);
+         return;
+     }
+ 
+@@ -1172,16 +1228,7 @@
+                 }
+ 
+                 // Skip to the next frame and tell the host we lost this one
+-                decodingFrame = false;
+-                nextFrameNumber = frameIndex + 1;
+-                dropFrameState();
+-                if (waitingForIdrFrame) {
+-                    LiRequestIdrFrame();
+-                }
+-                else {
+-                    connectionDetectedFrameLoss(startFrameNumber, frameIndex);
+-                }
+-
++                discardCorruptFrame(frameIndex, receiveTimeUs);
+                 return;
+             }
+         }
+@@ -1216,7 +1263,10 @@
+                 // detection of the recovery of the network. Requesting an IDR frame while
+                 // the network is unstable will just contribute to congestion collapse.
+                 if (waitingForNextSuccessfulFrame) {
+-                    LiRequestIdrFrame();
++                    askForKeyFrame(firstPacketReceiveTimeUs);
++                }
++                else {
++                    askAgainIfLate(firstPacketReceiveTimeUs);
+                 }
+             }
+             else {
+@@ -1231,6 +1281,23 @@
+             return;
+         }
+ 
++        if (keyFrameOwed) {
++            if (frameType == FRAME_TYPE_IDR) {
++                keyFrameOwed = false;
++            }
++            else if (waitingForNextSuccessfulFrame) {
++                // The network is back: now ask, and show this frame meanwhile.
++                askForKeyFrame(firstPacketReceiveTimeUs);
++            }
++            else {
++                askAgainIfLate(firstPacketReceiveTimeUs);
++            }
++            waitingForNextSuccessfulFrame = false;
++        }
++        if (frameType == FRAME_TYPE_IDR) {
++            keyFrameAskedUs = 0;
++        }
++
+         LC_ASSERT(!waitingForNextSuccessfulFrame);
+ 
+         // Carry out any pending state drops. We can't just do this
+@@ -1250,7 +1317,7 @@
+ 
+ corruptFrame:
+     Limelog("Depacketizer rejected oversized or unallocatable frame: %u\n", frameIndex);
+-    discardCorruptFrame(frameIndex);
++    discardCorruptFrame(frameIndex, receiveTimeUs);
+ }
+ 
+ // Process an RTP Payload
+@@ -1277,6 +1344,14 @@
+     // Drop state and determine if we need an IDR frame or if RFI is okay
+     dropFrameState();
+ 
++    if (keyFrameOwed && !waitingForIdrFrame) {
++        // Going on: the next whole frame is shown, and asks for the key frame.
++        nextFrameNumber = frameNumber + 1;
++        waitingForNextSuccessfulFrame = true;
++        PltUnlockMutex(&stateLock);
++        return;
++    }
++
+     // If dropFrameState() determined that RFI was usable, issue it now
+     if (!waitingForIdrFrame) {
+         LC_ASSERT(waitingForRefInvalFrame);

@@ -926,6 +926,11 @@ void LiVitaInputSent(uint64_t queuedUs, uint64_t sentUs) __attribute__((weak));
 // the decoder (moonlight-common-c keeps 15; 0 or less keeps that). Optional
 // for clients.
 int LiVitaDecodeQueueSize(void) __attribute__((weak));
+
+// Asked at each lost frame when the host cannot invalidate reference frames:
+// true to go on showing the frames that follow, damaged, until a key frame
+// repairs the picture; false to stop the picture until then (upstream).
+bool LiVitaContinueOnLoss(void) __attribute__((weak));
 #endif
 
 // How long to hold the next frame's packets while the current frame is still

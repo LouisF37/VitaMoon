@@ -1,0 +1,1176 @@
+diff --git a/src/AudioStream.c b/src/AudioStream.c
+--- a/src/AudioStream.c
++++ b/src/AudioStream.c
+@@ -175,11 +175,11 @@
+ 
+     lastSeq = rtp->sequenceNumber;
+ 
++    int dataLength = packet->header.size - sizeof(*rtp);
+     if (AudioEncryptionEnabled) {
+         // We must have room for the AES padding which may be written to the buffer
+         unsigned char decryptedOpusData[ROUND_TO_PKCS7_PADDED_LEN(MAX_PACKET_SIZE)];
+         unsigned char iv[16] = { 0 };
+-        int dataLength = packet->header.size - sizeof(*rtp);
+ 
+         LC_ASSERT(dataLength <= MAX_PACKET_SIZE);
+ 
+@@ -200,6 +200,11 @@
+             return;
+         }
+ 
++        if (dataLength == 0) {
++            LC_ASSERT_VT(false);
++            return;
++        }
++
+ #ifdef LC_DEBUG
+         if (opusHeaderByte == INVALID_OPUS_HEADER) {
+             opusHeaderByte = decryptedOpusData[0];
+@@ -218,6 +223,11 @@
+         AudioCallbacks.decodeAndPlaySample((char*)decryptedOpusData, dataLength);
+     }
+     else {
++        if (dataLength == 0) {
++            LC_ASSERT_VT(false);
++            return;
++        }
++
+ #ifdef LC_DEBUG
+         if (opusHeaderByte == INVALID_OPUS_HEADER) {
+             opusHeaderByte = ((uint8_t*)(rtp + 1))[0];
+@@ -267,7 +277,8 @@
+             }
+         }
+ 
+-        packet->header.size = recvUdpSocket(rtpSocket, &packet->data[0], MAX_PACKET_SIZE, useSelect);
++        packet->header.size = recvUdpSocket(rtpSocket, &packet->data[0], MAX_PACKET_SIZE,
++                                            useSelect, NULL, NULL);
+         if (packet->header.size < 0) {
+             Limelog("Audio Receive: recvUdpSocket() failed: %d\n", (int)LastSocketError());
+             ListenerCallbacks.connectionTerminated(LastSocketFail());
+@@ -449,7 +460,6 @@
+     err = PltCreateThread("AudioRecv", AudioReceiveThreadProc, NULL, &receiveThread);
+     if (err != 0) {
+         AudioCallbacks.stop();
+-        closeSocket(rtpSocket);
+         AudioCallbacks.cleanup();
+         return err;
+     }
+@@ -460,7 +470,6 @@
+             AudioCallbacks.stop();
+             PltInterruptThread(&receiveThread);
+             PltJoinThread(&receiveThread);
+-            closeSocket(rtpSocket);
+             AudioCallbacks.cleanup();
+             return err;
+         }
+diff --git a/src/ControlStream.c b/src/ControlStream.c
+--- a/src/ControlStream.c
++++ b/src/ControlStream.c
+@@ -390,14 +390,17 @@
+         PQUEUED_REFERENCE_FRAME_CONTROL qfit;
+         qfit = malloc(sizeof(*qfit));
+         if (qfit != NULL) {
++            int err;
++
+             *qfit = (QUEUED_REFERENCE_FRAME_CONTROL){
+                 .startFrame = startFrame,
+                 .endFrame = endFrame,
+                 .invalidate = true,
+             };
+-            if (LbqOfferQueueItem(&referenceFrameControlQueue, qfit, &qfit->entry) == LBQ_BOUND_EXCEEDED) {
+-                // Too many invalidation tuples, so we need an IDR frame now
+-                Limelog("RFI range list reached maximum size limit\n");
++
++            err = LbqOfferQueueItem(&referenceFrameControlQueue, qfit, &qfit->entry);
++            if (err != LBQ_SUCCESS) {
++                Limelog("Failed to queue RFI range: %d\n", err);
+                 free(qfit);
+                 LiRequestIdrFrame();
+             }
+@@ -437,14 +440,18 @@
+         PQUEUED_REFERENCE_FRAME_CONTROL qfit;
+         qfit = malloc(sizeof(*qfit));
+         if (qfit != NULL) {
++            int err;
++
+             *qfit = (QUEUED_REFERENCE_FRAME_CONTROL){
+                 .startFrame = frameIndex,
+                 .invalidate = false,
+             };
+-            if (LbqOfferQueueItem(&referenceFrameControlQueue, qfit, &qfit->entry) == LBQ_BOUND_EXCEEDED) {
++
++            err = LbqOfferQueueItem(&referenceFrameControlQueue, qfit, &qfit->entry);
++            if (err != LBQ_SUCCESS) {
+                 // This shouldn't happen and indicates that something has gone wrong with the queue
+                 LC_ASSERT(false);
+-                Limelog("Couldn't queue LTR ACK because the list has reached maximum size limit\n");
++                Limelog("Couldn't queue LTR ACK: %d\n", err);
+                 free(qfit);
+                 LiRequestIdrFrame();
+             }
+@@ -462,7 +469,7 @@
+     PQUEUED_FRAME_FEC_STATUS queuedFecStatus = malloc(sizeof(*queuedFecStatus));
+     if (queuedFecStatus != NULL) {
+         queuedFecStatus->fecStatus = *fecStatus;
+-        if (LbqOfferQueueItem(&frameFecStatusQueue, queuedFecStatus, &queuedFecStatus->entry) == LBQ_BOUND_EXCEEDED) {
++        if (LbqOfferQueueItem(&frameFecStatusQueue, queuedFecStatus, &queuedFecStatus->entry) != LBQ_SUCCESS) {
+             free(queuedFecStatus);
+         }
+     }
+@@ -887,9 +894,38 @@
+ // pending receives first. It works around what appears to be a bug in ENet
+ // where pending disconnects can cause loss of unprocessed received data.
+ static int ignoreDisconnectIntercept(ENetHost* host, ENetEvent* event) {
+-    if (host->receivedDataLength == sizeof(ENetProtocolHeader) + sizeof(ENetProtocolDisconnect)) {
++    if (host->receivedDataLength >= sizeof(ENetProtocolCommandHeader)) {
+         ENetProtocolHeader* protoHeader = (ENetProtocolHeader*)host->receivedData;
+-        ENetProtocolDisconnect* disconnect = (ENetProtocolDisconnect*)(protoHeader + 1);
++        enet_uint16 peerID = ENET_NET_TO_HOST_16(protoHeader->peerID);
++        size_t headerSize = (peerID & ENET_PROTOCOL_HEADER_FLAG_SENT_TIME) ?
++                            sizeof(ENetProtocolHeader) :
++                            sizeof(ENetProtocolHeader) - sizeof(protoHeader->sentTime);
++        ENetProtocolDisconnect* disconnect;
++
++        // ENet appends the checksum after the optional sentTime field.
++        if (host->checksum != NULL) {
++            headerSize += sizeof(enet_uint32);
++        }
++
++        // A disconnect datagram contains exactly one disconnect command.
++        if (host->receivedDataLength != headerSize + sizeof(ENetProtocolDisconnect)) {
++            return 0;
++        }
++
++        disconnect = (ENetProtocolDisconnect*)(host->receivedData + headerSize);
++        enet_uint8 sessionID = (peerID & ENET_PROTOCOL_HEADER_SESSION_MASK) >> ENET_PROTOCOL_HEADER_SESSION_SHIFT;
++
++        peerID &= ~(ENET_PROTOCOL_HEADER_FLAG_MASK | ENET_PROTOCOL_HEADER_SESSION_MASK);
++
++        // This runs before ENet validates the packet at all, so only act on disconnects
++        // that are addressed to our peer and come from the address we're talking to.
++        // Anything else is left for ENet's own processing.
++        if (peer == NULL ||
++            peerID != peer->incomingPeerID ||
++            sessionID != peer->incomingSessionID ||
++            !enet_address_equal(&host->receivedPeerAddress, &peer->address)) {
++            return 0;
++        }
+ 
+         if ((disconnect->header.command & ENET_PROTOCOL_COMMAND_MASK) == ENET_PROTOCOL_COMMAND_DISCONNECT) {
+             Limelog("ENet disconnect event pending\n");
+@@ -903,7 +939,6 @@
+ 
+     return 0;
+ }
+-
+ static void asyncCallbackThreadFunc(void* context) {
+     PQUEUED_ASYNC_CALLBACK queuedCb, nextCb;
+ 
+diff --git a/src/InputStream.c b/src/InputStream.c
+--- a/src/InputStream.c
++++ b/src/InputStream.c
+@@ -121,6 +121,7 @@
+     // Start with the virtual mouse centered
+     absCurrentPosX = absCurrentPosY = 0.5f;
+ 
++    memset(currentQueuedControllerPacket, 0, sizeof(currentQueuedControllerPacket));
+     memset(currentGamepadSensorState, 0, sizeof(currentGamepadSensorState));
+     memset(&currentRelativeMouseState, 0, sizeof(currentRelativeMouseState));
+     memset(&currentAbsoluteMouseState, 0, sizeof(currentAbsoluteMouseState));
+@@ -157,6 +158,7 @@
+         entry = nextEntry;
+     }
+ 
++    memset(currentQueuedControllerPacket, 0, sizeof(currentQueuedControllerPacket));
+     PltDeleteMutex(&batchedInputMutex);
+ }
+ 
+@@ -378,57 +380,57 @@
+ 
+             PltLockMutex(&batchedInputMutex);
+ 
++            int deltaX = currentRelativeMouseState.deltaX;
++            int deltaY = currentRelativeMouseState.deltaY;
++            currentRelativeMouseState.deltaX = 0;
++            currentRelativeMouseState.deltaY = 0;
++
++            // The state change is no longer pending
++            currentRelativeMouseState.dirty = false;
++
++            PltUnlockMutex(&batchedInputMutex);
++
+             // Send as many packets as it takes to get the entire delta through
+-            while (currentRelativeMouseState.deltaX != 0 || currentRelativeMouseState.deltaY != 0) {
++            while (deltaX != 0 || deltaY != 0) {
+                 bool more = false;
+ 
+-                if (currentRelativeMouseState.deltaX < INT16_MIN) {
++                if (deltaX < INT16_MIN) {
+                     holder->packet.mouseMoveRel.deltaX = BE16(INT16_MIN);
+-                    currentRelativeMouseState.deltaX -= INT16_MIN;
++                    deltaX -= INT16_MIN;
+                     more = true;
+                 }
+-                else if (currentRelativeMouseState.deltaX > INT16_MAX) {
++                else if (deltaX > INT16_MAX) {
+                     holder->packet.mouseMoveRel.deltaX = BE16(INT16_MAX);
+-                    currentRelativeMouseState.deltaX -= INT16_MAX;
++                    deltaX -= INT16_MAX;
+                     more = true;
+                 }
+                 else {
+-                    holder->packet.mouseMoveRel.deltaX = BE16(currentRelativeMouseState.deltaX);
+-                    currentRelativeMouseState.deltaX = 0;
++                    holder->packet.mouseMoveRel.deltaX = BE16(deltaX);
++                    deltaX = 0;
+                 }
+ 
+-                if (currentRelativeMouseState.deltaY < INT16_MIN) {
++                if (deltaY < INT16_MIN) {
+                     holder->packet.mouseMoveRel.deltaY = BE16(INT16_MIN);
+-                    currentRelativeMouseState.deltaY -= INT16_MIN;
++                    deltaY -= INT16_MIN;
+                     more = true;
+                 }
+-                else if (currentRelativeMouseState.deltaY > INT16_MAX) {
++                else if (deltaY > INT16_MAX) {
+                     holder->packet.mouseMoveRel.deltaY = BE16(INT16_MAX);
+-                    currentRelativeMouseState.deltaY -= INT16_MAX;
++                    deltaY -= INT16_MAX;
+                     more = true;
+                 }
+                 else {
+-                    holder->packet.mouseMoveRel.deltaY = BE16(currentRelativeMouseState.deltaY);
+-                    currentRelativeMouseState.deltaY = 0;
++                    holder->packet.mouseMoveRel.deltaY = BE16(deltaY);
++                    deltaY = 0;
+                 }
+ 
+-                // Don't hold the batching lock while we're doing network I/O
+-                PltUnlockMutex(&batchedInputMutex);
+-
+                 // Encrypt and send the split packet
+                 if (!sendInputPacket(holder, more)) {
+                     freePacketHolder(holder);
+                     return;
+                 }
+-
+-                PltLockMutex(&batchedInputMutex);
+             }
+ 
+-            // The state change is no longer pending
+-            currentRelativeMouseState.dirty = false;
+-
+-            PltUnlockMutex(&batchedInputMutex);
+-
+             lastMousePacketTime = now;
+ 
+             // We sent everything we needed in the loop above, so we can just free the
+@@ -1166,6 +1168,13 @@
+         if (err != LBQ_SUCCESS) {
+             LC_ASSERT(err == LBQ_BOUND_EXCEEDED);
+             Limelog("Input queue reached maximum size limit\n");
++
++            PltLockMutex(&batchedInputMutex);
++            if (currentQueuedControllerPacket[controllerNumber] == holder) {
++                currentQueuedControllerPacket[controllerNumber] = NULL;
++            }
++            PltUnlockMutex(&batchedInputMutex);
++
+             freePacketHolder(holder);
+         }
+     }
+diff --git a/src/Platform.c b/src/Platform.c
+--- a/src/Platform.c
++++ b/src/Platform.c
+@@ -368,7 +368,9 @@
+ #if defined(LC_WINDOWS)
+     ResetEvent(*event);
+ #else
++    PltLockMutex(&event->mutex);
+     event->signalled = false;
++    PltUnlockMutex(&event->mutex);
+ #endif
+ }
+ 
+diff --git a/src/PlatformSockets.c b/src/PlatformSockets.c
+--- a/src/PlatformSockets.c
++++ b/src/PlatformSockets.c
+@@ -179,7 +179,8 @@
+     return true;
+ }
+ 
+-int recvUdpSocket(SOCKET s, char* buffer, int size, bool useSelect) {
++int recvUdpSocket(SOCKET s, char* buffer, int size, bool useSelect,
++                  struct sockaddr_storage* remoteAddr, SOCKADDR_LEN* addrLen) {
+     int err;
+ 
+     do {
+@@ -196,13 +197,13 @@
+             }
+ 
+             // This won't block since the socket is readable
+-            err = (int)recvfrom(s, buffer, size, 0, NULL, NULL);
++            err = (int)recvfrom(s, buffer, size, 0, (struct sockaddr*)remoteAddr, addrLen);
+         }
+         else {
+             // The caller has already configured a timeout on this
+             // socket via SO_RCVTIMEO, so we can avoid a syscall
+             // for each packet.
+-            err = (int)recvfrom(s, buffer, size, 0, NULL, NULL);
++            err = (int)recvfrom(s, buffer, size, 0, (struct sockaddr*)remoteAddr, addrLen);
+             if (err < 0 &&
+                     (LastSocketError() == EWOULDBLOCK ||
+                      LastSocketError() == EINTR ||
+diff --git a/src/PlatformSockets.h b/src/PlatformSockets.h
+--- a/src/PlatformSockets.h
++++ b/src/PlatformSockets.h
+@@ -128,7 +128,8 @@
+ SOCKET bindUdpSocket(int addressFamily, struct sockaddr_storage* localAddr, SOCKADDR_LEN addrLen, int bufferSize, int socketQosType);
+ int enableNoDelay(SOCKET s);
+ int setSocketNonBlocking(SOCKET s, bool enabled);
+-int recvUdpSocket(SOCKET s, char* buffer, int size, bool useSelect);
++int recvUdpSocket(SOCKET s, char* buffer, int size, bool useSelect,
++                  struct sockaddr_storage* remoteAddr, SOCKADDR_LEN* addrLen);
+ void shutdownTcpSocket(SOCKET s);
+ int setNonFatalRecvTimeoutMs(SOCKET s, int timeoutMs);
+ void closeSocket(SOCKET s);
+diff --git a/src/RtpAudioQueue.c b/src/RtpAudioQueue.c
+--- a/src/RtpAudioQueue.c
++++ b/src/RtpAudioQueue.c
+@@ -204,7 +204,7 @@
+     validateFecBlockState(queue);
+ 
+     if (packet->packetType == RTP_PAYLOAD_TYPE_AUDIO) {
+-        if (length < sizeof(RTP_PACKET)) {
++        if (length <= sizeof(RTP_PACKET)) {
+             queue->stats.packetCountInvalid++;
+             Limelog("RTP audio data packet too small: %u\n", length);
+             LC_ASSERT_VT(false);
+@@ -242,7 +242,7 @@
+     else if (packet->packetType == RTP_PAYLOAD_TYPE_FEC) {
+         PAUDIO_FEC_HEADER fecHeader = (PAUDIO_FEC_HEADER)(packet + 1);
+ 
+-        if (length < sizeof(RTP_PACKET) + sizeof(AUDIO_FEC_HEADER)) {
++        if (length <= sizeof(RTP_PACKET) + sizeof(AUDIO_FEC_HEADER)) {
+             queue->stats.packetCountFecInvalid++;
+             Limelog("RTP audio FEC packet too small: %u\n", length);
+             LC_ASSERT_VT(false);
+diff --git a/src/RtpVideoQueue.c b/src/RtpVideoQueue.c
+--- a/src/RtpVideoQueue.c
++++ b/src/RtpVideoQueue.c
+@@ -299,6 +299,12 @@
+     int receiveSize = StreamConfig.packetSize + MAX_RTP_HEADER_SIZE;
+     int packetBufferSize = receiveSize + sizeof(RTPV_QUEUE_ENTRY);
+ 
++    // Every shard in an FEC block is the same size on the wire, except for the
++    // final data packet of the frame which may be shorter. The host is allowed
++    // to send smaller packets than we requested, so recovered packets must use
++    // the size we actually observed rather than our requested packet size.
++    int recoveredPacketLength = 0;
++
+ #ifdef FEC_VALIDATION_MODE
+     // Choose a packet to drop
+     unsigned int dropIndex = rand() % queue->bufferDataPackets;
+@@ -310,6 +316,10 @@
+     while (entry != NULL) {
+         unsigned int index = U16(entry->packet->sequenceNumber - queue->bufferLowestSequenceNumber);
+ 
++        if (entry->length > recoveredPacketLength) {
++            recoveredPacketLength = entry->length;
++        }
++
+ #ifdef FEC_VALIDATION_MODE
+         if (index == dropIndex) {
+             // If this was the drop choice, remember the original contents
+@@ -395,7 +405,7 @@
+                     // Check the packet contents if this was our known drop
+                     PNV_VIDEO_PACKET droppedNvPacket = (PNV_VIDEO_PACKET)(((char*)droppedRtpPacket) + dataOffset);
+                     int droppedDataLength = droppedRtpPacketLength - dataOffset - sizeof(*nvPacket);
+-                    int recoveredDataLength = StreamConfig.packetSize - sizeof(*nvPacket);
++                    int recoveredDataLength = recoveredPacketLength - dataOffset - sizeof(*nvPacket);
+                     int j;
+                     int recoveryErrors = 0;
+ 
+@@ -465,7 +475,7 @@
+                 // it may be a legitimate part of the H.264 bytestream.
+ 
+                 LC_ASSERT(isBefore16(rtpPacket->sequenceNumber, queue->bufferFirstParitySequenceNumber));
+-                queuePacket(queue, queueEntry, rtpPacket, StreamConfig.packetSize + dataOffset, false, true);
++                queuePacket(queue, queueEntry, rtpPacket, recoveredPacketLength, false, true);
+             } else if (packets[i] != NULL) {
+                 free(packets[i]);
+             }
+@@ -712,6 +722,17 @@
+         return RTPF_RET_REJECTED;
+     }
+ 
++    uint32_t bufferDataPackets = (nvPacket->fecInfo & 0xFFC00000) >> 22;
++    uint32_t fecPercentage = (nvPacket->fecInfo & 0xFF0) >> 4;
++    uint32_t bufferParityPackets = (bufferDataPackets * fecPercentage + 99) / 100;
++    if (bufferParityPackets > 0 && bufferDataPackets + bufferParityPackets > DATA_SHARDS_MAX) {
++        queue->stats.packetCountFecInvalid++;
++        Limelog("Rejecting video packet with invalid FEC shard count: %u + %u > %u\n",
++                bufferDataPackets, bufferParityPackets, DATA_SHARDS_MAX);
++        LC_ASSERT_VT(false);
++        return RTPF_RET_REJECTED;
++    }
++
+     // Reinitialize the queue if it's empty after a frame delivery or
+     // if we can't finish a frame before receiving the next one.
+     if (queue->pendingFecBlockList.count == 0 || queue->currentFrameNumber != nvPacket->frameIndex ||
+@@ -831,9 +852,9 @@
+         queue->missingPackets = 0;
+         queue->useFastQueuePath = true;
+         queue->reportedLostFrame = false;
+-        queue->bufferDataPackets = (nvPacket->fecInfo & 0xFFC00000) >> 22;
+-        queue->fecPercentage = (nvPacket->fecInfo & 0xFF0) >> 4;
+-        queue->bufferParityPackets = (queue->bufferDataPackets * queue->fecPercentage + 99) / 100;
++        queue->bufferDataPackets = bufferDataPackets;
++        queue->fecPercentage = fecPercentage;
++        queue->bufferParityPackets = bufferParityPackets;
+         queue->bufferFirstParitySequenceNumber = U16(queue->bufferLowestSequenceNumber + queue->bufferDataPackets);
+         queue->bufferHighestSequenceNumber = U16(queue->bufferFirstParitySequenceNumber + queue->bufferParityPackets - 1);
+         queue->multiFecCurrentBlockNumber = fecCurrentBlockNumber;
+@@ -860,7 +881,7 @@
+     LC_ASSERT_VT(fecCurrentBlockNumber == queue->multiFecCurrentBlockNumber);
+     LC_ASSERT_VT(((nvPacket->multiFecBlocks >> 6) & 0x3) == queue->multiFecLastBlockNumber);
+ 
+-    LC_ASSERT_VT((nvPacket->flags & FLAG_EOF) || length - dataOffset == StreamConfig.packetSize);
++    LC_ASSERT_VT(length - dataOffset <= StreamConfig.packetSize);
+     if (!queuePacket(queue, packetEntry, packet, length, !isBefore16(packet->sequenceNumber, queue->bufferFirstParitySequenceNumber), false)) {
+         return RTPF_RET_REJECTED;
+     }
+diff --git a/src/RtspConnection.c b/src/RtspConnection.c
+--- a/src/RtspConnection.c
++++ b/src/RtspConnection.c
+@@ -953,6 +953,7 @@
+     controlStreamId = APP_VERSION_AT_LEAST(7, 1, 431) ? "streamid=control/13/0" : "streamid=control/1/0";
+     AudioEncryptionEnabled = false;
+     encryptedRtspEnabled = serverInfo->rtspSessionUrl && strstr(serverInfo->rtspSessionUrl, "rtspenc://");
++    encryptionSequenceNumber = 0;
+     encryptionCtx = PltCreateCryptoContext();
+     decryptionCtx = PltCreateCryptoContext();
+ 
+diff --git a/src/RtspParser.c b/src/RtspParser.c
+--- a/src/RtspParser.c
++++ b/src/RtspParser.c
+@@ -292,9 +292,22 @@
+ 
+     // Traverse the list and insert the new option at the end
+     while (current != NULL) {
++        // Check for self-insertion
++        if (current == opt) {
++            LC_ASSERT(current != opt);
++            return;
++        }
++
+         // Check for duplicate option; if so, replace the option currently there
+         if (!strcmp(current->option, opt->option)) {
++            if (current->flags & FLAG_ALLOCATED_OPTION_FIELDS) {
++                free(current->option);
++                free(current->content);
++            }
++            current->option = opt->option;
+             current->content = opt->content;
++            current->flags = opt->flags;
++            free(opt);
+             return;
+         }
+         if (current->next == NULL) {
+diff --git a/src/SimpleStun.c b/src/SimpleStun.c
+--- a/src/SimpleStun.c
++++ b/src/SimpleStun.c
+@@ -33,6 +33,83 @@
+ 
+ #pragma pack(pop)
+ 
++static bool validateStunResponse(int bytesRead, PSTUN_MESSAGE request, PSTUN_MESSAGE response,
++                                 struct addrinfo* stunAddrs, struct sockaddr_storage* remoteAddr)
++{
++    bool remoteAddrMatch;
++    struct addrinfo *current;
++
++    if (bytesRead <= 0) {
++        // No response or an error
++        return false;
++    }
++
++    // Check that the respone came from one of the addresses we tried
++    remoteAddrMatch = false;
++    for (current = stunAddrs; current != NULL && !remoteAddrMatch; current = current->ai_next) {
++        if (current->ai_family != remoteAddr->ss_family) {
++            continue;
++        }
++
++        if (current->ai_family == AF_INET) {
++            struct sockaddr_in* sin1 = (struct sockaddr_in*)current->ai_addr;
++            struct sockaddr_in* sin2 = (struct sockaddr_in*)remoteAddr;
++
++            remoteAddrMatch = (sin1->sin_port == sin2->sin_port &&
++                               memcmp(&sin1->sin_addr, &sin2->sin_addr, sizeof(sin1->sin_addr)) == 0);
++        }
++#ifdef AF_INET6
++        else if (current->ai_family == AF_INET6) {
++            struct sockaddr_in6* sin1 = (struct sockaddr_in6*)current->ai_addr;
++            struct sockaddr_in6* sin2 = (struct sockaddr_in6*)remoteAddr;
++
++            // We don't check scope for link-local addresses, but a STUN server will never be link-local
++            remoteAddrMatch = (sin1->sin6_port == sin2->sin6_port &&
++                               memcmp(&sin1->sin6_addr, &sin2->sin6_addr, sizeof(sin1->sin6_addr)) == 0);
++        }
++#endif
++    }
++
++    if (!remoteAddrMatch) {
++        Limelog("STUN message received from unexpected address\n");
++        return false;
++    }
++
++    // Verify that we at least got a full STUN header
++    if (bytesRead < (int)sizeof(*response)) {
++        Limelog("STUN message truncated: %d\n", bytesRead);
++        return false;
++    }
++
++    // Verify that the message length is valid per RFC 5389
++    unsigned short stunBodyLen = htons(response->messageLength);
++    if ((stunBodyLen & 0x3) != 0) {
++        Limelog("STUN message length is not a multiple of 4\n");
++        return false;
++    }
++    else if (bytesRead < (int)(sizeof(STUN_MESSAGE) + stunBodyLen)) {
++        Limelog("STUN message truncated: expected %d bytes, got %d\n",
++                (int)sizeof(STUN_MESSAGE) + stunBodyLen, bytesRead);
++        return false;
++    }
++
++    // Validate that the response is valid and successful
++    if (htonl(response->magicCookie) != STUN_MESSAGE_COOKIE) {
++        Limelog("Bad STUN cookie value: %x\n", htonl(response->magicCookie));
++        return false;
++    }
++    else if (memcmp(request->transactionId, response->transactionId, sizeof(request->transactionId))) {
++        Limelog("STUN transaction ID mismatch\n");
++        return false;
++    }
++    else if (htons(response->messageType) != STUN_MESSAGE_BINDING_SUCCESS) {
++        Limelog("STUN message type mismatch: %x\n", htons(response->messageType));
++        return false;
++    }
++
++    return true;
++}
++
+ // This is extremely rudamentary STUN code simply for deriving the WAN IPv4 address when behind a NAT.
+ int LiFindExternalAddressIP4(const char* stunServer, unsigned short stunPort, unsigned int* wanAddr)
+ {
+@@ -44,6 +121,9 @@
+     STUN_MESSAGE reqMsg;
+     int i;
+     int bytesRead;
++    bool validResponse;
++    struct sockaddr_storage remoteAddr;
++    SOCKADDR_LEN addrLen;
+     PSTUN_ATTRIBUTE_HEADER attribute;
+     PSTUN_MAPPED_IPV4_ADDRESS_ATTRIBUTE ipv4Attrib;
+     union {
+@@ -85,14 +165,15 @@
+     reqMsg.magicCookie = htonl(STUN_MESSAGE_COOKIE);
+     PltGenerateRandomData(reqMsg.transactionId, sizeof(reqMsg.transactionId));
+ 
+-    bytesRead = SOCKET_ERROR;
+-    for (i = 0; i < STUN_RECV_TIMEOUT_SEC * 1000 / UDP_RECV_POLL_TIMEOUT_MS && bytesRead <= 0; i++) {
+-        // Retransmit the request every second until the timeout elapses or we get a response
++    bytesRead = 0;
++    validResponse = false;
++    for (i = 0; i < STUN_RECV_TIMEOUT_SEC * 1000 / UDP_RECV_POLL_TIMEOUT_MS && !validResponse; i++) {
++        // Retransmit the request every second until the timeout elapses or we get a valid response
+         if (i % (1000 / UDP_RECV_POLL_TIMEOUT_MS) == 0) {
+             struct addrinfo *current;
+ 
+-            // Send a request to each resolved address but stop if we get a response
+-            for (current = stunAddrs; current != NULL && bytesRead <= 0; current = current->ai_next) {
++            // Send a request to each resolved address but stop if we get a valid response
++            for (current = stunAddrs; current != NULL && !validResponse; current = current->ai_next) {
+                 err = (int)sendto(sock, (char *)&reqMsg, sizeof(reqMsg), 0, current->ai_addr, (SOCKADDR_LEN)current->ai_addrlen);
+                 if (err == SOCKET_ERROR) {
+                     err = LastSocketFail();
+@@ -102,12 +183,16 @@
+ 
+                 // Wait UDP_RECV_POLL_TIMEOUT_MS before moving on to the next server to
+                 // avoid having to spam the other STUN servers if we find a working one.
+-                bytesRead = recvUdpSocket(sock, resp.buf, sizeof(resp.buf), true);
++                addrLen = sizeof(remoteAddr);
++                bytesRead = recvUdpSocket(sock, resp.buf, sizeof(resp.buf), true, &remoteAddr, &addrLen);
++                validResponse = validateStunResponse(bytesRead, &reqMsg, &resp.hdr, stunAddrs, &remoteAddr);
+             }
+         }
+         else {
+             // This waits in UDP_RECV_POLL_TIMEOUT_MS increments
+-            bytesRead = recvUdpSocket(sock, resp.buf, sizeof(resp.buf), true);
++            addrLen = sizeof(remoteAddr);
++            bytesRead = recvUdpSocket(sock, resp.buf, sizeof(resp.buf), true, &remoteAddr, &addrLen);
++            validResponse = validateStunResponse(bytesRead, &reqMsg, &resp.hdr, stunAddrs, &remoteAddr);
+         }
+     }
+ 
+@@ -121,46 +206,36 @@
+         Limelog("Failed to read STUN binding response: %d\n", err);
+         goto Exit;
+     }
+-    else if (bytesRead < (int)sizeof(resp.hdr)) {
+-        Limelog("STUN message truncated: %d\n", bytesRead);
++    else if (!validResponse) {
++        // Already logged in validateStunResponse()
+         err = -3;
+         goto Exit;
+     }
+-    else if (htonl(resp.hdr.magicCookie) != STUN_MESSAGE_COOKIE) {
+-        Limelog("Bad STUN cookie value: %x\n", htonl(resp.hdr.magicCookie));
+-        err = -3;
+-        goto Exit;
+-    }
+-    else if (memcmp(reqMsg.transactionId, resp.hdr.transactionId, sizeof(reqMsg.transactionId))) {
+-        Limelog("STUN transaction ID mismatch\n");
+-        err = -3;
+-        goto Exit;
+-    }
+-    else if (htons(resp.hdr.messageType) != STUN_MESSAGE_BINDING_SUCCESS) {
+-        Limelog("STUN message type mismatch: %x\n", htons(resp.hdr.messageType));
+-        err = -4;
+-        goto Exit;
+-    }
+ 
+     attribute = (PSTUN_ATTRIBUTE_HEADER)(&resp.hdr + 1);
+     bytesRead -= sizeof(resp.hdr);
+-    while (bytesRead > (int)sizeof(*attribute)) {
+-        if (bytesRead < (int)(sizeof(*attribute) + htons(attribute->length))) {
+-            Limelog("STUN attribute out of bounds: %d\n", htons(attribute->length));
++    while (bytesRead >= (int)sizeof(*attribute)) {
++        int attrLen = htons(attribute->length);
++
++        if (bytesRead < (int)sizeof(*attribute) + attrLen) {
++            Limelog("STUN attribute out of bounds: %d\n", attrLen);
+             err = -5;
+             goto Exit;
+         }
+         // Mask off the comprehension bit
+         else if ((htons(attribute->type) & 0x7FFF) != STUN_ATTRIBUTE_XOR_MAPPED_ADDRESS) {
++            // Attributes are padded to 4 byte alignment
++            int attrPaddedLen = (attrLen + 3) & ~3;
++
+             // Continue searching if this wasn't our address
+-            bytesRead -= sizeof(*attribute) + htons(attribute->length);
+-            attribute = (PSTUN_ATTRIBUTE_HEADER)(((char*)attribute) + sizeof(*attribute) + htons(attribute->length));
++            bytesRead -= sizeof(*attribute) + attrPaddedLen;
++            attribute = (PSTUN_ATTRIBUTE_HEADER)(((char*)attribute) + sizeof(*attribute) + attrPaddedLen);
+             continue;
+         }
+ 
+         ipv4Attrib = (PSTUN_MAPPED_IPV4_ADDRESS_ATTRIBUTE)attribute;
+-        if (htons(ipv4Attrib->hdr.length) != 8) {
+-            Limelog("STUN address length mismatch: %d\n", htons(ipv4Attrib->hdr.length));
++        if (attrLen != 8) {
++            Limelog("STUN address length mismatch: %d\n", attrLen);
+             err = -5;
+             goto Exit;
+         }
+diff --git a/src/VideoDepacketizer.c b/src/VideoDepacketizer.c
+--- a/src/VideoDepacketizer.c
++++ b/src/VideoDepacketizer.c
+@@ -1,11 +1,37 @@
+ #include "Limelight-internal.h"
++#include <stdatomic.h>
+ 
+ // Uncomment to test 3 byte Annex B start sequences with GFE
+ //#define FORCE_3_BYTE_START_SEQUENCES
+ 
++// A conservative cap on one decoded compressed frame, independent of the
++// negotiated bitrate. Keep below INT_MAX because DECODE_UNIT.fullLength is int.
++// This is a bound on a single NAL chain, not a cap on the queued decode units.
++#define MAX_VIDEO_REASSEMBLED_FRAME_SIZE (32 * 1024 * 1024)
++// Bound per-fragment metadata/allocations even for adversarial tiny packets.
++#define MAX_VIDEO_REASSEMBLED_FRAGMENTS 65536u
++
++static inline bool canAppendVideoFrameFragment(int currentLength, int fragmentLength,
++                                                unsigned int fragmentCount) {
++    return currentLength >= 0 &&
++           currentLength <= MAX_VIDEO_REASSEMBLED_FRAME_SIZE &&
++           fragmentLength > 0 &&
++           fragmentLength <= MAX_VIDEO_REASSEMBLED_FRAME_SIZE - currentLength &&
++           fragmentCount < MAX_VIDEO_REASSEMBLED_FRAGMENTS;
++}
++
++// Continuation packets must belong to a frame whose SOF was already seen.
++// A new SOF while a prior frame is unfinished is likewise invalid.
++static inline bool isValidVideoFramePacket(bool firstPacket, bool decodingFrame,
++                                           uint32_t frameIndex, uint32_t nextFrameNumber) {
++    return firstPacket ? !decodingFrame
++                       : decodingFrame && frameIndex == nextFrameNumber;
++}
++
+ static PLENTRY nalChainHead;
+ static PLENTRY nalChainTail;
+ static int nalChainDataLength;
++static unsigned int nalChainFragmentCount;
+ 
+ static unsigned int nextFrameNumber;
+ static unsigned int startFrameNumber;
+@@ -23,7 +49,8 @@
+ static uint64_t firstPacketPresentationTime;
+ static uint32_t firstPacketRtpTimestamp;
+ static bool dropStatePending;
+-static bool idrFrameProcessed;
++static atomic_bool idrFrameProcessed;
++static PLT_MUTEX stateLock;
+ 
+ #define DR_CLEANUP -1000
+ 
+@@ -61,6 +88,8 @@
+ // Init
+ void initializeVideoDepacketizer(int pktSize) {
+     int queueBound = 15;
++
++    PltCreateMutex(&stateLock);
+ #if defined(__vita__)
+     // The client may keep more complete frames waiting for its decoder: after
+     // a Wi-Fi freeze they arrive together, and an overflow throws them all
+@@ -89,7 +118,8 @@
+     firstPacketRtpTimestamp = 0;
+     lastPacketPayloadLength = 0;
+     dropStatePending = false;
+-    idrFrameProcessed = false;
++    consecutiveFrameDrops = 0;
++    atomic_store_explicit(&idrFrameProcessed, false, memory_order_relaxed);
+     strictIdrFrameWait = !isReferenceFrameInvalidationEnabled();
+ }
+ 
+@@ -106,6 +136,7 @@
+     nalChainTail = NULL;
+ 
+     nalChainDataLength = 0;
++    nalChainFragmentCount = 0;
+ }
+ 
+ // Cleanup frame state and set that we're waiting for an IDR Frame
+@@ -116,11 +147,13 @@
+     // We're dropping frame state now
+     dropStatePending = false;
+ 
+-    if (strictIdrFrameWait || !idrFrameProcessed || waitingForIdrFrame || (nalChainHead && frameType == FRAME_TYPE_IDR)) {
++    if (strictIdrFrameWait || !atomic_load_explicit(&idrFrameProcessed, memory_order_acquire) ||
++            waitingForIdrFrame || (nalChainHead && frameType == FRAME_TYPE_IDR)) {
+         // We'll need an IDR frame now if we're in non-RFI mode, if we've never
+         // received an IDR frame, if we explicitly need an IDR frame, or if we
+         // just dropped a partially processed IDR frame.
+         waitingForIdrFrame = true;
++        waitingForRefInvalFrame = false;
+     }
+     else {
+         waitingForRefInvalFrame = true;
+@@ -138,6 +171,7 @@
+ 
+         // Request an IDR frame
+         waitingForIdrFrame = true;
++        waitingForRefInvalFrame = false;
+         LiRequestIdrFrame();
+     }
+ 
+@@ -166,6 +200,7 @@
+ void destroyVideoDepacketizer(void) {
+     freeDecodeUnitList(LbqDestroyLinkedBlockingQueue(&decodeUnitQueue));
+     cleanupFrameState();
++    PltDeleteMutex(&stateLock);
+ }
+ 
+ // NB: This function also ensures an additional byte for the NALU type exists after the start sequence
+@@ -243,7 +278,7 @@
+         LC_ASSERT(decodeUnit->bufferList->bufferType == BUFFER_TYPE_PICDATA);
+ 
+         // We must not dequeue a P frame before an IDR frame has been successfully processed
+-        LC_ASSERT(idrFrameProcessed);
++        LC_ASSERT(atomic_load_explicit(&idrFrameProcessed, memory_order_acquire));
+     }
+ }
+ 
+@@ -307,7 +342,7 @@
+     else if (drStatus == DR_OK && qdu->decodeUnit.frameType == FRAME_TYPE_IDR) {
+         // Remember that the IDR frame was processed. We can now use
+         // reference frame invalidation.
+-        idrFrameProcessed = true;
++        atomic_store_explicit(&idrFrameProcessed, true, memory_order_release);
+     }
+ 
+     while (qdu->decodeUnit.bufferList != NULL) {
+@@ -479,7 +514,7 @@
+     }
+ }
+ 
+-// Reassemble the frame with the given frame number
++// Reassemble the frame with the given frame number (called with stateLock held)
+ static void reassembleFrame(int frameNumber, bool frameIsLTR) {
+     if (nalChainHead != NULL) {
+         QUEUED_DECODE_UNIT qduDS;
+@@ -522,15 +557,18 @@
+ 
+             nalChainHead = nalChainTail = NULL;
+             nalChainDataLength = 0;
++            nalChainFragmentCount = 0;
+ 
+             if ((VideoCallbacks.capabilities & CAPABILITY_DIRECT_SUBMIT) == 0) {
+-                if (LbqOfferQueueItem(&decodeUnitQueue, qdu, &qdu->entry) == LBQ_BOUND_EXCEEDED) {
+-#if defined(__vita__)
+-                    Limelog("Video decode unit queue overflow at frame %d: the queued frames are dropped\n",
+-                            qdu->decodeUnit.frameNumber);
+-#else
+-                    Limelog("Video decode unit queue overflow\n");
+-#endif
++                int err = LbqOfferQueueItem(&decodeUnitQueue, qdu, &qdu->entry);
++                if (err != LBQ_SUCCESS) {
++                    if (err == LBQ_BOUND_EXCEEDED) {
++                        Limelog("Video decode unit queue overflow at frame %d: the queued frames are dropped\n",
++                                qdu->decodeUnit.frameNumber);
++                    }
++                    else {
++                        Limelog("Failed to queue video decode unit: %d\n", err);
++                    }
+ 
+                     // RFI recovery is not supported here
+                     waitingForIdrFrame = true;
+@@ -546,25 +584,44 @@
+                     // Free all frames in the decode unit queue
+                     freeDecodeUnitList(LbqFlushQueueItems(&decodeUnitQueue));
+ 
+-                    // Request an IDR frame to recover
+-                    LiRequestIdrFrame();
++                    // Request an IDR frame to recover if we're not shutting down
++                    if (err != LBQ_INTERRUPTED) {
++                        LiRequestIdrFrame();
++                    }
++
+                     return;
+                 }
++
++                // Clear frame drops and advance the RFI window
++                consecutiveFrameDrops = 0;
++                startFrameNumber = nextFrameNumber;
+             }
+             else {
+-                // Submit the frame to the decoder
++                // Update frame tracking state before releasing stateLock
++                consecutiveFrameDrops = 0;
++                startFrameNumber = nextFrameNumber;
++
++                // Submit outside stateLock so DR_NEED_IDR -> requestDecoderRefresh() cannot deadlock
++                PltUnlockMutex(&stateLock);
+                 validateDecodeUnitForPlayback(&qdu->decodeUnit);
+                 LiCompleteVideoFrame(qdu, VideoCallbacks.submitDecodeUnit(&qdu->decodeUnit));
++                PltLockMutex(&stateLock);
+             }
+ 
+             // Notify the control connection
+             connectionReceivedCompleteFrame(frameNumber, frameIsLTR);
+-
+-            // Clear frame drops
+-            consecutiveFrameDrops = 0;
+-
+-            // Move the start of our (potential) RFI window to the next frame
+-            startFrameNumber = nextFrameNumber;
++        }
++        else {
++            // The queued decode-unit allocation failed. Do not keep this
++            // chain attached to the next frame or submit partial data later.
++            Limelog("Unable to allocate video decode unit\n");
++            dropFrameState();
++            if (waitingForIdrFrame) {
++                LiRequestIdrFrame();
++            }
++            else {
++                connectionDetectedFrameLoss(startFrameNumber, frameNumber);
++            }
+         }
+     }
+ }
+@@ -621,9 +678,21 @@
+ 
+ // As an optimization, we can cast the existing packet buffer to a PLENTRY and avoid
+ // a malloc() and a memcpy() of the packet data.
+-static void queueFragment(PLENTRY_INTERNAL* existingEntry, char* data, int offset, int length) {
++static bool queueFragment(PLENTRY_INTERNAL* existingEntry, char* data, int offset, int length) {
+     PLENTRY_INTERNAL entry;
+ 
++    // Check before allocating or adding to the signed decode-unit length.
++    // Also covers the multi-NAL slow path which may append several buffers
++    // from a single RTP packet.
++    if (length == 0) {
++        // Empty fragments carry no data. Avoid allocating one list entry per
++        // zero-byte packet, which could bypass a byte-only frame limit.
++        return true;
++    }
++    if (!canAppendVideoFrameFragment(nalChainDataLength, length, nalChainFragmentCount)) {
++        return false;
++    }
++
+     if (existingEntry == NULL || *existingEntry == NULL) {
+         entry = (PLENTRY_INTERNAL)malloc(sizeof(*entry) + length);
+     }
+@@ -656,6 +725,7 @@
+         entry->entry.bufferType = getBufferFlags(entry->entry.data, entry->entry.length);
+ 
+         nalChainDataLength += entry->entry.length;
++        nalChainFragmentCount++;
+ 
+         if (nalChainTail == NULL) {
+             LC_ASSERT(nalChainHead == NULL);
+@@ -666,11 +736,14 @@
+             nalChainTail->next = (PLENTRY)entry;
+             nalChainTail = nalChainTail->next;
+         }
++        return true;
+     }
++
++    return false; // OOM: do not submit a truncated frame to the decoder
+ }
+ 
+ // Process an RTP Payload using the slow path that handles multiple NALUs per packet
+-static void processAvcHevcRtpPayloadSlow(PBUFFER_DESC currentPos, PLENTRY_INTERNAL* existingEntry) {
++static bool processAvcHevcRtpPayloadSlow(PBUFFER_DESC currentPos, PLENTRY_INTERNAL* existingEntry) {
+     // We should not have any NALUs when processing the first packet in an IDR frame
+     LC_ASSERT(nalChainHead == NULL);
+     LC_ASSERT(nalChainTail == NULL);
+@@ -726,27 +799,36 @@
+ 
+         // To minimize copies, we'll allocate for SPS, PPS, and VPS to allow
+         // us to reuse the packet buffer for the picture data in the I-frame.
+-        queueFragment(containsPicData ? existingEntry : NULL,
+-                      currentPos->data, start, currentPos->offset - start);
++        if (!queueFragment(containsPicData ? existingEntry : NULL,
++                           currentPos->data, start, currentPos->offset - start)) {
++            return false;
++        }
+     }
++    return true;
+ }
+ 
+ // Dumps the decode unit queue and ensures the next frame submitted to the decoder will be
+ // an IDR frame
+ void requestDecoderRefresh(void) {
++    PLINKED_BLOCKING_QUEUE_ENTRY flushedEntries;
++
++    PltLockMutex(&stateLock);
++
+     // Wait for the next IDR frame
+     waitingForIdrFrame = true;
++    waitingForRefInvalFrame = false;
+ 
+     // Flush the decode unit queue
+-    freeDecodeUnitList(LbqFlushQueueItems(&decodeUnitQueue));
++    flushedEntries = LbqFlushQueueItems(&decodeUnitQueue);
+ 
+-    // Request the receive thread drop its state
+-    // on the next call. We can't do it here because
+-    // it may be trying to queue DUs and we'll nuke
+-    // the state out from under it.
+-    dropStatePending = true;
++    // If the receive thread is currently mid-frame, defer dropping its state
++    // until the frame boundary so continuation packets aren't invalidated.
++    dropStatePending = decodingFrame;
+ 
+-    // Request the IDR frame
++    PltUnlockMutex(&stateLock);
++
++    // Free flushed decode units and request the IDR frame outside stateLock
++    freeDecodeUnitList(flushedEntries);
+     LiRequestIdrFrame();
+ }
+ 
+@@ -759,11 +841,25 @@
+     return (flags == (FLAG_SOF | FLAG_EOF) || flags == FLAG_SOF) && fecBlockNumber == 0;
+ }
+ 
+-// Process an RTP Payload
+-// The caller will free *existingEntry unless we NULL it
+-static void processRtpPayload(PNV_VIDEO_PACKET videoPacket, int length,
+-                       uint64_t receiveTimeUs, uint64_t presentationTimeUs, uint32_t rtpTimestamp,
+-                       PLENTRY_INTERNAL* existingEntry) {
++// Drop an invalid frame and use the same recovery strategy as packet loss.
++// Reset frame state and trigger recovery for an invalid packet or incomplete frame.
++static void discardCorruptFrame(uint32_t frameIndex) {
++    decodingFrame = false;
++    nextFrameNumber = frameIndex + 1;
++    dropFrameState();
++    if (waitingForIdrFrame) {
++        LiRequestIdrFrame();
++    }
++    else {
++        connectionDetectedFrameLoss(startFrameNumber, frameIndex);
++    }
++}
++
++// Process an RTP Payload with stateLock held.
++// The caller will free *existingEntry unless we NULL it.
++static void processRtpPayloadLocked(PNV_VIDEO_PACKET videoPacket, int length,
++                             uint64_t receiveTimeUs, uint64_t presentationTimeUs, uint32_t rtpTimestamp,
++                             PLENTRY_INTERNAL* existingEntry) {
+     BUFFER_DESC currentPos;
+     uint32_t frameIndex;
+     uint8_t flags;
+@@ -803,21 +899,24 @@
+     // the streamPacketIndex not matching correctly should find nearly all of the rest.
+     if (isBefore24(streamPacketIndex, U24(lastPacketInStream + 1)) ||
+             (!(flags & FLAG_SOF) && streamPacketIndex != U24(lastPacketInStream + 1))) {
+-        Limelog("Depacketizer detected corrupt frame: %d", frameIndex);
+-        decodingFrame = false;
+-        nextFrameNumber = frameIndex + 1;
+-        dropFrameState();
+-        if (waitingForIdrFrame) {
+-            LiRequestIdrFrame();
+-        }
+-        else {
+-            connectionDetectedFrameLoss(startFrameNumber, frameIndex);
+-        }
++        Limelog("Depacketizer detected corrupt frame: %u\n", frameIndex);
++        discardCorruptFrame(frameIndex);
+         return;
+     }
+ 
+-    // Verify that we didn't receive an incomplete frame
+-    LC_ASSERT(firstPacket ^ decodingFrame);
++    // Catch unexpected frame-state transitions in debug builds before the
++    // runtime check below rejects malformed input. Fuzzing may violate this.
++    LC_ASSERT_VT(firstPacket ^ decodingFrame);
++
++    // Release builds must enforce the frame-start invariant too. A run of
++    // in-sequence continuation packets without SOF used to accumulate an
++    // unbounded NAL chain, even across different frame indexes.
++    if (!isValidVideoFramePacket(firstPacket, decodingFrame,
++                                 frameIndex, nextFrameNumber)) {
++        Limelog("Depacketizer detected invalid frame start: %u\n", frameIndex);
++        discardCorruptFrame(frameIndex);
++        return;
++    }
+ 
+     // Check sequencing of this frame to ensure we didn't
+     // miss one in between
+@@ -1024,7 +1123,9 @@
+     if (NegotiatedVideoFormat & (VIDEO_FORMAT_MASK_H264 | VIDEO_FORMAT_MASK_H265)) {
+         if (firstPacket && isIdrFrameStart(&currentPos)) {
+             // SPS and PPS prefix is padded between NALs, so we must decode it with the slow path
+-            processAvcHevcRtpPayloadSlow(&currentPos, existingEntry);
++            if (!processAvcHevcRtpPayloadSlow(&currentPos, existingEntry)) {
++                goto corruptFrame;
++            }
+         }
+         else {
+             // Intel's H.264 Media Foundation encoder prepends a PPS to each P-frame.
+@@ -1040,7 +1141,9 @@
+             }
+ #endif
+ 
+-            queueFragment(existingEntry, currentPos.data, currentPos.offset, currentPos.length);
++            if (!queueFragment(existingEntry, currentPos.data, currentPos.offset, currentPos.length)) {
++                goto corruptFrame;
++            }
+         }
+     }
+     else {
+@@ -1084,7 +1187,9 @@
+         }
+ 
+         // Other codecs are just passed through as is.
+-        queueFragment(existingEntry, currentPos.data, currentPos.offset, currentPos.length);
++        if (!queueFragment(existingEntry, currentPos.data, currentPos.offset, currentPos.length)) {
++            goto corruptFrame;
++        }
+     }
+ 
+     if (lastPacket) {
+@@ -1092,6 +1197,14 @@
+         decodingFrame = false;
+         nextFrameNumber = frameIndex + 1;
+ 
++        // If this completed frame is itself an IDR frame, satisfy any concurrent
++        // refresh request rather than discarding this IDR frame.
++        if (dropStatePending && nalChainHead && frameType == FRAME_TYPE_IDR) {
++            dropStatePending = false;
++            waitingForIdrFrame = false;
++            waitingForRefInvalFrame = false;
++        }
++
+         // If we can't submit this frame due to a discontinuity in the bitstream,
+         // inform the host (if needed) and drop the data.
+         if (waitingForIdrFrame || waitingForRefInvalFrame) {
+@@ -1127,21 +1240,28 @@
+         // depacketizer will next try to process a non-SOF packet,
+         // and cause it to assert.
+         if (dropStatePending) {
+-            if (nalChainHead && frameType == FRAME_TYPE_IDR) {
+-                // Don't drop the frame state if this frame is an IDR frame itself,
+-                // otherwise we'll lose this IDR frame without another in flight
+-                // and have to wait until we hit our consecutive drop limit to
+-                // request a new one (potentially several seconds).
+-                dropStatePending = false;
+-            }
+-            else {
+-                dropFrameState();
+-                return;
+-            }
++            dropFrameState();
++            return;
+         }
+ 
+         reassembleFrame(frameIndex, extraFlags & NV_VIDEO_PACKET_EXTRA_FLAG_LTR_FRAME);
+     }
++    return;
++
++corruptFrame:
++    Limelog("Depacketizer rejected oversized or unallocatable frame: %u\n", frameIndex);
++    discardCorruptFrame(frameIndex);
++}
++
++// Process an RTP Payload
++// The caller will free *existingEntry unless we NULL it
++static void processRtpPayload(PNV_VIDEO_PACKET videoPacket, int length,
++                       uint64_t receiveTimeUs, uint64_t presentationTimeUs, uint32_t rtpTimestamp,
++                       PLENTRY_INTERNAL* existingEntry) {
++    PltLockMutex(&stateLock);
++    processRtpPayloadLocked(videoPacket, length, receiveTimeUs, presentationTimeUs,
++                            rtpTimestamp, existingEntry);
++    PltUnlockMutex(&stateLock);
+ }
+ 
+ // Called by the video RTP FEC queue to notify us of a lost frame
+@@ -1149,6 +1269,8 @@
+ // avoid having to wait until the next received frame to determine
+ // that we lost a frame and submit an RFI request.
+ void notifyFrameLost(unsigned int frameNumber, bool speculative) {
++    PltLockMutex(&stateLock);
++
+     // We may not invalidate frames that we've already received
+     LC_ASSERT(frameNumber >= startFrameNumber);
+ 
+@@ -1172,6 +1294,8 @@
+         // Notify the host that we lost this one
+         connectionDetectedFrameLoss(startFrameNumber, frameNumber);
+     }
++
++    PltUnlockMutex(&stateLock);
+ }
+ 
+ // Add an RTP Packet to the queue
+diff --git a/src/VideoStream.c b/src/VideoStream.c
+--- a/src/VideoStream.c
++++ b/src/VideoStream.c
+@@ -144,7 +144,9 @@
+         err = recvUdpSocket(rtpSocket,
+                             encrypted ? encryptedBuffer : buffer,
+                             receiveSize,
+-                            useSelect);
++                            useSelect,
++                            NULL,
++                            NULL);
+         if (err < 0) {
+             Limelog("Video Receive: recvUdpSocket() failed: %d\n", (int)LastSocketError());
+             ListenerCallbacks.connectionTerminated(LastSocketFail());
