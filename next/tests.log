@@ -1,0 +1,1703 @@
+/home/runner/work/VitaMoon/VitaMoon/third_party/mdnsniff/udp_sniffer_vita.c: In function ‘udp_sniffer_vita_poll’:
+/home/runner/work/VitaMoon/VitaMoon/third_party/mdnsniff/udp_sniffer_vita.c:212:104: warning: pointer targets in passing argument 6 of ‘sceNetRecvfrom’ differ in signedness [-Wpointer-sign]
+  212 |     int n = sceNetRecvfrom(sock, buffer, sizeof(buffer), SCE_NET_MSG_DONTWAIT, (SceNetSockaddr*)&from, &fromlen);
+      |                                                                                                        ^~~~~~~~
+      |                                                                                                        |
+      |                                                                                                        int *
+In file included from /home/runner/work/VitaMoon/VitaMoon/third_party/mdnsniff/udp_sniffer_vita.c:10:
+build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but argument is of type ‘int *’
+  230 | int sceNetRecvfrom(int s, void *buf, unsigned int len, int flags, SceNetSockaddr *from, unsigned int *fromlen);
+      |                                                                                         ~~~~~~~~~~~~~~^~~~~~~
+[pacing]
+    steady 60 fps            frames  3600 shown  3596 dropped   4 repeats    0 | wait max early  28.7, late  24.7, avg late  14.0 ms | margin  4.0 ms
+  ok    frames shown in order
+  ok    every frame shown or dropped
+  ok    at most 0.2 % dropped on a steady link
+  ok    margin comes down to the minimum when nothing is late
+  ok    steady: almost no repeated frame
+  ok    wait stays within the delay plus two refreshes
+    60 fps, 0-15 ms jitter   frames  3600 shown  3597 dropped   3 repeats    0 | wait max early  38.6, late  35.8, avg late  23.0 ms | margin  4.0 ms
+  ok    frames shown in order
+  ok    even cadence despite jitter: almost no repeated frame
+  ok    margin within its bounds
+  ok    at most 5 % dropped with heavy jitter
+  ok    wait bounded by the maximum delay
+    PC clock 200 ppm fast    frames  7200 shown  7191 dropped   9 repeats    0 | wait max early  34.0, late  28.8, avg late  19.1 ms | margin  4.0 ms
+  ok    wait does not grow with a fast PC clock
+  ok    few frames dropped with a fast PC clock
+  ok    fast PC clock: few repeated frames
+    PC clock 200 ppm slow    frames  7200 shown  7192 dropped   8 repeats    2 | wait max early  29.3, late  26.0, avg late  16.3 ms | margin  4.0 ms
+  ok    wait bounded with a slow PC clock
+  ok    few frames dropped with a slow PC clock
+  ok    slow PC clock: few repeated frames
+    PC clock 0.1 % fast      frames  7200 shown  7185 dropped  15 repeats    0 | wait max early  34.5, late  30.5, avg late  21.0 ms | margin  4.0 ms
+  ok    0.1 % fast: wait does not grow
+  ok    0.1 % fast: under 2 % dropped
+    PC clock 0.1 % slow      frames  7200 shown  7171 dropped  29 repeats   19 | wait max early  27.4, late  25.4, avg late  14.5 ms | margin  4.0 ms
+  ok    0.1 % slow: wait bounded
+  ok    0.1 % slow: under 2 % dropped
+    59.94 fps (matched)      frames  3596 shown  3596 dropped   0 repeats    0 | wait max early  27.3, late  26.3, avg late  24.8 ms | margin  4.0 ms
+  ok    matched rate: no drop, no repeat
+    30 fps                   frames  1800 shown  1800 dropped   0 repeats  897 | wait max early  33.3, late  28.3, avg late  18.4 ms | margin  4.0 ms
+  ok    frames shown in order
+  ok    30 fps: nearly nothing dropped
+    3 s pause on the PC      frames  1620 shown  1618 dropped   2 repeats    0 | wait max early  30.1, late  23.1, avg late  19.2 ms | margin  8.0 ms
+  ok    first frame after a pause shown within 3 refreshes
+  ok    every frame shown or dropped after a pause
+  ok    catch-up picks the newest frame
+  ok    catch-up drops the older frames
+  ok    catch-up anchors on the frame shown
+  ok    first frame due after the start delay
+  ok    clock going back re-anchors
+[pacing] 31 checks, 0 failed
+
+[press-to-picture test]
+    20 presses measured, 0 missed: median 103.1 ms (min 86.4, max 103.1, mean 101.4; simulated mean 101.6)
+    parts: to packet 37.9 (PC 6.0), to decoded 53.0, to screen 11.0 ms
+  ok    full run: the test ends
+  ok    full run: every press measured, none missed
+  ok    full run: the warm-up presses are not counted
+  ok    full run: min <= median <= max
+  ok    full run: every total within the simulated chain
+  ok    full run: the mean matches the simulated delay
+  ok    full run: every first packet known
+  ok    full run: the parts add up to about the total
+  ok    full run: the PC's time is the one reported
+  ok    full run: A released at the end
+  ok    white picture from the start: page not on screen
+  ok    white picture from the start: no press made
+  ok    page that never turns white: no reaction
+  ok    page that never turns white: stops after the two warm-up presses (a game gets no more)
+  ok    page that stays white: stopped
+  ok    stopped: A is no longer held
+  ok    stopped: not running
+  ok    summary: median of four, min, max
+  ok    summary: parts only from the presses whose packet is known
+  ok    summary: nothing measured
+[press-to-picture test] 20 checks, 0 failed
+
+[press meter]
+  ok    every press of a still menu is measured
+  ok    the delay found is the simulated one, to the frame
+  ok    one press waiting each time: every sample unambiguous, in press order
+  ok    no answer without a press, none expired or refused
+  ok    nothing is a jump before the quiet window is full
+  ok    a jump with no press waiting is counted, not measured
+  ok    a frame already on its way is not an answer
+  ok    the press is measured by the next jump
+  ok    two presses could be the cause: the oldest, marked ambiguous
+  ok    a press with no answer expires
+  ok    the answer must come within 0.4 s
+  ok    an answer 350 ms after the press on a still screen is doubtful: not taken, the press dropped
+  ok    an answer 183 ms after the press on a still screen is measured
+  ok    an answer 350 ms after the press on a busier screen (2.6 KB frames) is measured
+  ok    a jump 450 ms after the press is not taken as its answer (late answers are rejected)
+  ok    a press finding the queue full is refused and counted
+  ok    after lost frames the window starts again: no jump yet
+  ok    once the window is full again, the answer is measured
+  ok    a key frame is not an answer
+  ok    the next large frame is
+  ok    the reference is the second largest: one odd frame is ignored
+  ok    so the answer still stands out
+  ok    a press during a burst is counted and marked
+  ok    no jump inside a burst
+  ok    the burst ends after enough calm frames
+  ok    the press made during it is then measured
+  ok    points in order
+  ok    a picture decoded before its frame was complete is flagged
+  ok    in order, unambiguous, screen still: reliable
+  ok    two presses could be the cause: not reliable
+  ok    pressed while the screen was moving: not reliable
+  ok    out of order: not reliable
+  ok    PC reaction: 90 ms - 10 ms of ping - 6 ms of capture and encoding
+  ok    unknown ping: no reaction time
+[press meter] 34 checks, 0 failed
+
+[frame trace]
+  ok    nothing recorded yet
+  ok    19 columns
+  ok    each new frame gets a record
+  ok    the newest frame is known
+  ok    an older frame number is refused (a stream restart)
+  ok    so is a frame from before the trace
+  ok    written up to the frame three seconds back
+  ok    220 frame numbers: 217 lines, 3 with no record (lost)
+  ok    the rest, at the end
+  ok    nothing is written twice
+  ok    frame 100: a full line
+  ok    host time in microseconds
+  ok    capture time counts from the first frame's
+  ok    a first packet before the trace began is negative
+  ok    picture out of the decoder
+  ok    pictures left inside then
+  ok    from the decode call
+  ok    visible at the refresh after the flip
+  ok    the key frame is marked
+  ok    a picture from the catch-up is marked
+  ok    a flip followed by another on the same refresh was never seen
+  ok    the later one was
+  ok    flips on their own refresh are seen
+  ok    a replaced picture is marked
+  ok    and has no display times
+  ok    a lost frame has no line
+  ok    without the wait for the refresh, no flip is marked never seen
+  ok    records reused before they were written are counted, the rest written
+  ok    starting from the oldest record still there
+  ok    steps that did not happen are empty
+[frame trace] 30 checks, 0 failed
+
+[connection warning]
+  ok    nothing while all is well
+  ok    no picture yet (stream starting): not a lost picture
+  ok    a poor connection is said in words
+  ok    still in words at 2.9 s
+  ok    then the small sign
+  ok    the connection is good again: the sign stays
+  ok    still there 2.9 s later
+  ok    gone 3 s after the end
+  ok    poor again within 3 s: the sign, not the words
+  ok    good again after 1 s: the words give way to the sign at once
+  ok    0.4 s without a picture: nothing
+  ok    0.6 s: the picture is lost
+  ok    lost wins over poor
+  ok    pictures coming, connection poor: poor
+  ok    poor, then no picture: said again, in red
+  ok    pictures back but still poor: the orange sign, no words
+  ok    lost again: worse than what is shown, said again
+[connection warning] 17 checks, 0 failed
+
+[late frames]
+  ok    first frame: nothing to compare with
+  ok    on time: not late
+  ok    40 ms later than its capture spacing: 40 ms late
+  ok    the next one, as late as it: not late again
+  ok    earlier than the previous one: not late
+  ok    a frame skipped in between: still compared
+  ok    a frame number going back: not compared
+  ok    no capture time: not compared
+  ok    after an unknown one: not compared
+  ok    a pause (3 s): not lateness
+  ok    the PC captured 50 ms later: arriving 50 ms later is not late
+[late frames] 11 checks, 0 failed
+
+[url, percentiles, reconnection and PC names]
+  ok    space encoded
+  ok    unreserved characters kept
+  ok    UTF-8 bytes and & encoded
+  ok    never ends in the middle of an escape
+  ok    NULL gives an empty string
+  ok    empty histogram: 0
+  ok    count and maximum
+    1..100 ms: p50 50500, p95 95500, p99 99500 us
+  ok    p50 is the bucket of 50 ms
+  ok    p95 is the bucket of 95 ms
+  ok    p99 is the bucket of 99 ms
+  ok    formatted in milliseconds
+  ok    values above the range reported as such
+  ok    maximum kept beyond the range
+  ok    ended by the PC or the user: no reconnection
+  ok    DRM content: no reconnection
+  ok    capture error on the PC: no reconnection
+  ok    picture conversion error: no reconnection
+  ok    no video traffic: reconnection
+  ok    no video frame: reconnection
+  ok    control stream lost: reconnection
+  ok    socket error: reconnection
+  ok    lost after 10 min: retry, no quick loss
+  ok    lost after 5 s: retry, 1 quick loss
+  ok    lost again after 2 s: retry, 2 quick losses
+  ok    third quick loss in a row: stop
+  ok    a stream that held 20 s resets the count
+  ok    plain names accepted
+  ok    empty, . and .. refused
+  ok    path separators and drive colons refused
+  ok    announced name: forbidden characters become '-'
+  ok    announced name '..' replaced
+  ok    a presses file has the stamp of its stream
+  ok    a frame trace has the stamp of its stream
+  ok    so has a second trace of the same stream
+  ok    a trace numbered 1 is not one of them
+  ok    nor one with a letter
+  ok    nor another name of the same length
+  ok    the last 100 streams are kept
+  ok    105 streams: the files of the 5 oldest are chosen (10 files, 2 presses files, 2 traces)
+  ok    only the 5 oldest streams are chosen
+  ok    per-game summaries, delay test results and other files are never chosen
+  ok    fewer than 100 streams: nothing chosen
+  ok    network address read
+  ok    Sunshine's unknown address is refused
+  ok    and so is anything else
+  ok    wake-up packet: six FF, then the address sixteen times
+  ok    sent to the whole network of the PC
+  ok    not without an address at home
+[url, percentiles, reconnection and PC names] 48 checks, 0 failed
+
+[config]
+  ok    round trip: rear_touch
+  ok    round trip: test_immediate_flip
+  ok    round trip: net_indicator
+  ok    round trip: large_text
+  ok    round trip: transitions
+  ok    round trip: menu_sounds
+  ok    round trip: twinkle_stars
+  ok    round trip: sky_speed
+  ok    round trip: sky_anticlockwise
+  ok    round trip: tap_time_ms
+  ok    round trip: stream.width
+  ok    round trip: stream.height
+  ok    round trip: stream.fps
+  ok    round trip: stream.bitrate
+  ok    round trip: auto_bitrate
+  ok    round trip: away
+  ok    round trip: away_bitrate
+  ok    round trip: away_auto_bitrate
+  ok    round trip: stream.packetSize
+  ok    round trip: sops
+  ok    round trip: localaudio
+  ok    round trip: center_region_only
+  ok    round trip: disable_powersave
+  ok    round trip: jp_layout
+  ok    round trip: stats_level
+  ok    round trip: check_versions
+  ok    round trip: check_betas
+  ok    round trip: save_debug_log
+  ok    round trip: enable_front_touchzones
+  ok    round trip: mouse_acceleration
+  ok    round trip: enable_ref_frame_invalidation
+  ok    round trip: boost_clocks
+  ok    round trip: low_latency_audio
+  ok    round trip: display_mode
+  ok    round trip: video_reorder_wait_ms
+  ok    round trip: continue_on_loss
+  ok    round trip: auto_reconnect
+  ok    round trip: enable_motion_controls
+  ok    round trip: enable_psbutton_capture
+  ok    round trip: enable_double_tap_sprint
+  ok    round trip: double_tap_sprint_step_time
+  ok    round trip: keyboard_layout
+  ok    round trip: language
+  ok    round trip: theme
+  ok    round trip: touchscreen_mode
+  ok    round trip: swap_shoulder_buttons
+  ok    round trip: controller_type
+  ok    round trip: back_deadzone.top
+  ok    round trip: back_deadzone.right
+  ok    round trip: back_deadzone.bottom
+  ok    round trip: back_deadzone.left
+  ok    round trip: special_keys.nw
+  ok    round trip: special_keys.ne
+  ok    round trip: special_keys.sw
+  ok    round trip: special_keys.se
+  ok    round trip: special_keys.offset
+  ok    round trip: special_keys.size
+  ok    old packetsize key ignored
+  ok    out-of-range packet size falls back to the default
+  ok    reorder wait clamped to 50 ms
+  ok    negative reorder wait clamped to 0
+  ok    old bitrate line read as a manual bitrate
+  ok    away bitrate and connection read
+  ok    unknown connection value: Home
+  ok    sanitize: absurd away bitrate back to automatic
+  ok    sanitize: resolution back to 960x544
+  ok    sanitize: fps back to 60
+  ok    sanitize: absurd bitrate back to automatic
+  ok    sanitize: unknown display mode back to Smooth
+  ok    sanitize: touch mode and controller type
+  ok    sanitize: mouse acceleration
+  ok    sanitize: tap time out of 100..250 back to 250
+  ok    sanitize: unknown sky speed back to a still sky
+  ok    sanitize: unknown connection warning back to the pill
+  ok    sanitize: sprint tap time
+  ok    sanitize: unknown language back to English
+  ok    sanitize: unknown theme back to Night
+  ok    sanitize: unknown keyboard layout back to text
+  ok    sanitize: a valid packet size is kept
+  ok    sanitize: acceleration 0 (off) is kept
+  ok    sanitize: a tap time of 100 ms is kept
+  ok    sanitize: the fastest sky is kept
+  ok    sanitize: a saved Direct display becomes Low latency
+  ok    the decoder's tuning: on with Smooth and Low latency
+  ok    the decoder's tuning: off with Paced (never measured)
+  ok    a beta.4 file with the old keys: read, the display kept
+  ok    saved again: the removed keys are not written
+  ok    sanitize leaves valid settings alone
+    auto bitrate: 960x544@60 8000, 1280x720@60 10000, 1280x720@30 6250 kbps
+  ok    auto bitrate grows with the resolution
+  ok    auto bitrate lower at 30 fps
+  ok    auto bitrate stays within 20 Mbps
+  ok    away auto bitrate: 6 Mbps at 960x544, 60 fps
+  ok    away auto bitrate: 7.5 Mbps at 1280x720, 60 fps
+  ok    auto bitrates applied: Home 8000, Away 6000
+  ok    a manual Away bitrate is left alone
+  ok    Home connection: the stream uses the Home bitrate
+  ok    Away connection: the stream uses the Away bitrate
+  ok    settings file that cannot be written: logged, app keeps running
+  ok    default theme: Eclipse (theme 4)
+  ok    default sky: moving (Medium), twinkling, clockwise
+  ok    config_set_defaults sets the stream and the rest as config_parse did
+  ok    default connection: Home, automatic Away bitrate, not optimised for the Internet
+  ok    maximum CPU and GPU speed off by default (1.6.0-beta.4: no noticeable gain)
+  ok    default profile: Smooth with decoder catch-up and low-latency sound
+  ok    Show frames at once off by default
+  ok    the default display (Smooth) has spaced decoder calls and the two-step decoder (1.7.0-rc.1)
+  ok    connection warning: the pill by default
+[config] 107 checks, 0 failed
+
+[sps rewrite]
+  ok    test SPS built
+  ok    no reference frame count before the first SPS
+    SPS 19 bytes in, 23 bytes out
+  ok    nothing written before the offset
+  ok    result within the room kept by the renderer
+  ok    start code kept
+  ok    result is a valid SPS
+  ok    one reference frame
+  ok    the encoder's own reference frame count is kept for the log
+  ok    bitstream restriction present
+  ok    decoder buffers a single frame
+  ok    no reordering
+  ok    picture size untouched
+  ok    unparsable SPS passed through unchanged
+  ok    missing start code: passed through
+  ok    truncated SPS: passed through
+  ok    not an SPS: passed through
+[sps rewrite] 16 checks, 0 failed
+
+[quick menu]
+  ok    L + R + SELECT opens it
+  ok    L / R read as triggers count too
+  ok    headphones plugged in do not matter
+  ok    with START it is the pause, not the menu
+  ok    L + SELECT alone: nothing
+  ok    closed: the game gets its buttons
+  ok    eight rows, from Resume to Quit
+  ok    opens on Resume
+  ok    the held combination is not a press
+  ok    open: the game gets nothing
+  ok    releasing the combination: nothing
+  ok    second row: the display switched, the menu stays
+  ok    statistics: the next kind, the menu stays
+  ok    up from the top wraps to Quit
+  ok    first press on Quit asks again
+  ok    moving away cancels the question
+  ok    second press quits and closes
+  ok    closed with the button still held: the game gets nothing
+  ok    headphones do not count as a held button
+  ok    all released: the game gets its buttons again
+  ok    cancel goes back to the game
+  ok    and the game gets its buttons
+  ok    SELECT closes it too
+  ok    Resume closes the menu
+  ok    the button that did it does not reach the game
+  ok    the keyboard closes the menu
+  ok    the button that did it does not reach the game
+  ok    Restart the connection closes the menu
+  ok    the button that did it does not reach the game
+  ok    pause closes the menu
+  ok    the button that did it does not reach the game
+  ok    the tools open in the menu
+  ok    on the delay test
+  ok    cancel goes back to the row that opened them
+  ok    the menu always opens on its first page
+  ok    the delay test closes the menu
+  ok    the button that started it does not reach the game
+  ok    the menu always opens on its first page
+  ok    the marker closes the menu
+  ok    the button that started it does not reach the game
+  ok    the menu always opens on its first page
+  ok    the frame trace closes the menu
+  ok    the button that started it does not reach the game
+  ok    SELECT closes the menu from the tools too
+  ok    swapped buttons: Circle confirms Resume
+  ok    the fingers that opened the menu choose nothing
+  ok    nor when they are lifted
+  ok    a finger on Statistics changes them and selects the row
+  ok    the title of the menu is not a row
+  ok    a finger on Quit asks again
+  ok    another row cancels the question
+  ok    the second touch quits
+  ok    a finger opens the tools
+  ok    and chooses one
+  ok    a finger beside the menu: nothing until it is lifted
+  ok    then it closes
+  ok    a finger still down does not reach the game
+  ok    the next one does
+  ok    each row is found where it is drawn
+  ok    and all of them fit in the menu
+  ok    three fingers: not at once
+  ok    but after 120 ms together
+  ok    only once while they stay down
+  ok    one finger lifted and put back does not open it again
+  ok    all lifted: it can open again
+  ok    a finger that was playing, then two more: nothing
+  ok    a finger that bounces starts the 120 ms again
+  ok    two fingers never open it
+[quick menu] 68 checks, 0 failed
+
+[log]
+  ok    lines go in
+  ok    and come out in order
+  ok    the ring is then empty
+  ok    a line almost as big as the ring fits
+  ok    partial reads leave the rest
+  ok    a line across the end of the buffer
+  ok    comes out whole after the wrap
+  ok    nearly full
+  ok    a line that does not fit is refused
+  ok    counted, nothing written
+  ok    a line that fits exactly still goes in
+  ok    a burst of five lines passes at once
+  ok    the rest of the flood is counted
+  ok    0.4 s later: still nothing (2 lines a second)
+  ok    half a second refills one line, which reports the 16
+  ok    the bucket is empty again
+  ok    the next line reports the one left out
+  ok    after a quiet minute the bucket holds a full burst, no more
+  ok    a clock that goes back refills nothing
+  ok    a first message is written
+  ok    the same again is held back
+  ok    and counted
+  ok    another message is written, after the count of copies
+  ok    nothing held back: nothing to report
+  ok    copies are kept while the flood may go on
+  ok    and reported once it has stopped
+  ok    after that report the message is written again
+  ok    a run's log is named after its start
+  ok    its stamp is read back
+  ok    other names are not logs of a run
+  ok    the logs of the last 100 runs are kept
+  ok    103 runs: the 4 oldest are deleted to keep 99 and make room for the new one
+  ok    nothing else in the folder is ever deleted
+[log] 33 checks, 0 failed
+
+[title font coverage]
+  ok    an empty text needs nothing
+  ok    plain Latin
+  ok    French accents (à)
+  ok    a line break is not a character to draw
+  ok    dash and French quotes
+  ok    Cyrillic falls back to Inter
+  ok    Greek falls back to Inter
+  ok    Japanese falls back to Inter
+  ok    a malformed byte falls back
+  ok    a sequence cut short falls back
+  ok    three-byte sequence decoded (euro sign)
+  ok    four-byte sequence decoded, next character kept
+[waiting moon]
+  ok    first stage: new moon
+  ok    video start: full moon (the mark)
+  ok    every stage shows a fuller moon than the one before
+  ok    reconnection starts with a new moon
+  ok    half the minute of tries: phase 6 of 11
+  ok    past the minute: full
+  ok    no steps: full, no division by zero
+  ok    first picture always drawn
+  ok    not again 20 ms later
+  ok    again 50 ms later
+  ok    the full moon is never skipped
+[characters rendered at start-up]
+  ok    every character of the translations is rendered at start-up
+[characters rendered at start-up] 24 checks, 0 failed
+
+[mDNS search]
+  ok    a Sunshine answer is understood
+  ok    its address and port
+  ok    its name
+  ok    a name that points to itself does not hang the search
+  ok    two names pointing to each other do not hang it
+  ok    an answer cut anywhere is read without hanging
+  ok    a record longer than its packet is not read past it
+  ok    20000 random and damaged packets: no hang, no crash
+[mDNS search] 8 checks, 0 failed
+
+[start-up screen]
+  ok    nothing loaded: the new moon
+  ok    all steps done but not loaded: the last phase, not the mark
+  ok    loaded: the mark
+  ok    nonsense progress: the new moon
+  ok    progress over 1 is held at the last phase
+  ok    the first update only starts the clock
+  ok    one picture per SPLASH_STEP_US while loading
+  ok    a long wait between two frames: still one picture, no jump
+  ok    never goes back
+  ok    steps done: the last phase, no mark before the end
+  ok    loaded: the mark, and when it came
+  ok    from the last phase to the mark: a few frames
+  ok    the mark stays
+  ok    everything loaded at once: still every phase, one per SPLASH_CATCHUP_US (a third of a second)
+  ok    0: the new moon alone
+  ok    a whole picture alone
+  ok    between two phases: the next fades in over it
+  ok    towards the mark: the mark under, the last phase fading off it
+  ok    the mark alone
+  ok    nonsense: the new moon
+  ok    the unlit part shows faintly while loading
+  ok    it fades as the mark comes
+  ok    the mark's V shows the sky
+  ok    ease: from 0 to 1, never back
+  ok    ease: held outside 0..1
+  ok    the mark stays a moment before it moves
+  ok    not finished during the move
+  ok    finished at its end
+  ok    at the end the mark and the name are all the way
+  ok    no move before the mark
+  ok    the name starts after the mark
+  ok    loading: the moon centred, at its own size
+  ok    at the end: exactly over the top bar's mark
+  ok    at the end: the name where the top bar draws it, at its size
+  ok    loading: the name centred under the moon
+  ok    the name never touches the mark on the way (closest: 11.5 px)
+  ok    ... nor with a narrower or wider name
+  ok    progress: 0 to 1
+  ok    progress: a step half done counts half
+  ok    progress: held in 0..1
+[start-up screen] 40 checks, 0 failed
+
+[library, stars and tap]
+  ok    a last-session moment is read
+  ok    empty, missing, impossible or cut moments are refused
+  ok    days since 1970 (2026-11-16 is day 20773, as Python counts)
+  ok    leap year: 29 February counts
+  ok    across a new year
+  ok    same day: today
+  ok    the day before, even late: yesterday
+  ok    two days ago
+  ok    six days ago
+  ok    a week or more: the date
+  ok    a moment after today (clock set back): the date
+  ok    31 December seen on 1 January: yesterday
+  ok    6 min 30 s: 7 min (a started minute counts)
+  ok    72 min: 1 h 12
+  ok    never less than 1 min
+  ok    played later comes first
+  ok    played comes before never played
+  ok    never played: the PC's order
+  ok    a favourite comes first, even never played
+  ok    among favourites: the most recently played first
+  ok    the same game is equal to itself
+  ok    a missing moment counts as never played
+  ok    each star rests and reaches its peak, within 0..1
+  ok    no flicker: at most 0.066 from one frame to the next
+  ok    a star brightens 45 % of the time
+  ok    stars twinkle at their own moments
+  ok    the white dot never exceeds its peak
+  ok    a star of no brightness does not twinkle
+  ok    lifted at 80 ms without moving: a click
+  ok    lifted at 220 ms with 250 ms set: still a click
+  ok    the same with 100 ms set: not a click
+  ok    still down, still and short: wait
+  ok    moving past the threshold starts the swipe at once, before the tap time
+  ok    a quick flick is not a click
+  ok    a small wobble still clicks
+  ok    held past the tap time: the pointer follows
+  ok    the horizon's share of stars: within 0.0059 of (1 - y/H)^1.4
+  ok    fewer stars lower down: all at the top, none at the bottom
+  ok    four speeds: one turn in 32, 16, 8 and 4 minutes
+  ok    speed 3 (SKY_MEDIUM, the default in config.h): one turn in 8 minutes
+  ok    still (or unknown speed): the sky does not move
+  ok    Slow: one whole turn in 16 minutes
+  ok    anticlockwise: the same step the other way
+  ok    the angle stays within one turn, either way
+  ok    back from an hour of streaming: the sky goes on from where it was, no jump
+  ok    changing the speed: the stars go on from where they are (no jump)
+  ok    clockwise: a star left of the moon rises, one above it goes right
+  ok    no star crosses the moon (all at least 20 px outside it)
+  ok    the ring reaches the far corner: no empty patch as it turns
+  ok    at the far corner: 3.7 px/s (very slow) to 29.9 px/s (fast), 0.50 px a frame at most
+  ok    the top bar's text stays clear, the middle of the top does not
+  ok    off the screen: not drawn
+  ok    a small star drawn wider gives the same light
+  ok    the turning sky's light stays near the still one's (worst 1.23 times)
+  ok    no star pops in or out: 2.77 of 115 at most from one frame to the next
+[library, stars and tap] 55 checks, 0 failed
+
+[games]
+  ok    feed(&g, GAMES_HEADER "\ncovers\tux0:data/x\ngame\t10\tDesktop\ngame\t11\tSteam\ngame\t12\tFinal Fantasy IX\n" "unknown\tline\ngame\tbroken\ngame\t0\tNo number\n")
+  ok    g.count == 3 && !strcmp(g.covers, "ux0:data/x") && !strcmp(g.game[2].name, "Final Fantasy IX")
+  ok    !feed(&h, "something else\ngame\t10\tDesktop\n")
+  ok    !feed(&h, "")
+  ok    feed(&h, GAMES_OLD_HEADER "\ncovers\tux0:data/x\nopened\t2026-12-01 10:00\ntotal\t8\n" "shelf\t12\t1\t2026-12-01 09:00\tFinal Fantasy IX\nrecent\t12\t2026-12-01 09:00\tFinal Fantasy IX\n")
+  ok    h.count == 1 && h.game[0].id == 12
+  ok    g.order[0] == 0 && g.order[1] == 1 && g.order[2] == 2
+  ok    games_latest(&g) == NULL
+  ok    g.order[0] == 2 && g.order[1] == 1 && g.order[2] == 0
+  ok    games_latest(&g)->id == 12
+  ok    g.order[0] == 0 && g.order[1] == 2 && g.order[2] == 1
+  ok    games_latest(&g)->id == 12
+  ok    g.shown == 3
+  ok    g.shown == 2 && g.order[0] == 0 && g.order[1] == 1 && g.order[2] == 2
+  ok    games_latest(&g)->id == 11
+  ok    g.shown == 0 && games_latest(&g) == NULL && g.order[0] == 0
+  ok    g.shown == 3 && games_latest(&g)->id == 12
+  ok    games_same(&g, &h)
+  ok    games_same(&g, &h)
+  ok    !games_same(&g, &h)
+  ok    !games_same(&g, &h)
+  ok    h.count == GAMES_MAX
+  ok    h.order[GAMES_MAX - 1] == GAMES_MAX - 1
+  ok    game_options_parse("12\t2\t6000\n", &o) && o.id == 12 && o.display == 2 && o.kbps == 6000
+  ok    game_options_parse("12\t0\t6000", &o) && o.display == 0
+  ok    !game_options_parse("12\t0\t0", &o)
+  ok    !game_options_parse("12\t9\t1", &o)
+  ok    !game_options_parse("junk", &o)
+[games] 28 checks, 0 failed
+
+[sessions]
+  ok    session_format(&a, line, sizeof(line)) > 0
+  ok    session_parse(line, &b)
+  ok    memcmp(&a, &b, sizeof(a)) == 0
+  ok    session_parse(line, &b)
+  ok    b.marks[0] == 0 && b.pc[0] == 0 && b.cuts == -1
+  ok    !session_parse(bad1, &b)
+  ok    !session_parse(bad2, &b)
+  ok    strcmp(name, "a b c") == 0
+  ok    strstr(line, "\t60@8000\t") != NULL && atoi(strstr(line, "60@8000")) == 60
+  ok    strstr(line, "@") == NULL && session_parse(line, &b) && b.asked_fps == 60 && b.asked_kbps == 0
+  ok    session_format(&a, small, sizeof(small)) == -1
+  ok    strlen(out) == SESSION_MARKS && strspn(out, ".") == SESSION_MARKS
+  ok    out[30] == 'c' && strspn(out, ".") == 30
+  ok    out[30] == 'C'
+  ok    out[0] == 'c' && out[1] == '.' && strlen(out) == SESSION_MARKS
+  ok    session_follows(&a, &b)
+  ok    r.seconds == 2400 && r.cuts == 6 && r.lost == 6 && r.frozen_ms == 2400
+  ok    strcmp(r.when, a.when) == 0 && r.fps_x10 == 585
+  ok    r.marks[0] == 'c' && r.marks[59] == 'C' && strlen(r.marks) == SESSION_MARKS
+  ok    !session_follows(&a, &later)
+  ok    !session_follows(&a, &other)
+  ok    !session_follows(&a, &pc)
+  ok    session_follows(&night, &year)
+  ok    !session_follows(&year, &night)
+  ok    session_rate(&s) == SESSION_GOOD && session_advice(&s) == SESSION_SAY_FINE
+  ok    session_rate(&s) == SESSION_GOOD && session_advice(&s) == SESSION_SAY_FINE_CUTS
+  ok    session_rate(&s) == SESSION_AVERAGE && session_advice(&s) == SESSION_SAY_WIFI
+  ok    session_advice(&s) == SESSION_SAY_FAR
+  ok    session_advice(&s) == SESSION_SAY_AWAY
+  ok    session_rate(&s) == SESSION_BAD
+  ok    session_rate(&s) == SESSION_GOOD
+  ok    session_rate(&s) == SESSION_BAD && session_advice(&s) == SESSION_SAY_PC
+  ok    session_rate(&s) == SESSION_UNRATED && session_advice(&s) == SESSION_SAY_NOTHING_KNOWN
+  ok    session_bitrate_to_try(&s, 20000) == 6000
+  ok    session_bitrate_to_try(&s, 0) == 4000
+  ok    session_bitrate_to_try(&s, 0) == 3000
+  ok    session_bitrate_to_try(&s, 0) == 0
+  ok    session_bitrate_to_try(&s, 8000) == 6000
+  ok    session_bitrate_to_try(&s, 8000) == 0
+  ok    session_bitrate_to_try(&s, 8000) == 0
+  ok    sessions_played(l, 4, "2026-12-25 21:00", 30, 0) == 900
+  ok    sessions_played(l, 4, "2026-12-25 21:00", 30, 1) == 300
+  ok    sessions_played(l, 4, "2026-12-25 21:00", 365, 1) == 400
+  ok    sessions_played(l, 4, "?", 30, 0) == 0
+  ok    sessions_to_drop(l, 4) == 0
+  ok    sessions_to_drop(l, 4) == 2
+  ok    sessions_to_drop(l, 4) == 0
+[sessions] 47 checks, 0 failed
+
+[connection test]
+  ok    r.verdict == CONN_GOOD && r.trip_x10 == 50 && r.spread_x10 == 20 && r.lost == 0
+  ok    judge(50, 20, 1, false).verdict == CONN_FAIR
+  ok    judge(200, 20, 0, false).verdict == CONN_FAIR
+  ok    judge(200, 20, 0, true).verdict == CONN_GOOD
+  ok    judge(600, 20, 0, false).verdict == CONN_POOR
+  ok    judge(300, 100, 0, true).verdict == CONN_FAIR
+  ok    judge(500, 240, 0, true).verdict == CONN_POOR
+  ok    judge(50, 20, 5, false).verdict == CONN_POOR
+  ok    judge(50, 20, CONN_TRIPS, false).verdict == CONN_NO_ANSWER
+  ok    judge(50, 20, CONN_TRIPS - 2, false).verdict == CONN_NO_ANSWER
+  ok    s.verdict == CONN_GOOD && s.trip_x10 == 40 && s.spread_x10 == 0
+  ok    s.verdict == CONN_NO_ANSWER
+  ok    conn_bitrate(&r, 8000) == 0
+  ok    conn_bitrate(&r, 8000) == 6000
+  ok    conn_bitrate(&r, 8000) == 4000
+  ok    conn_parse(line, &s) && memcmp(&r, &s, sizeof(r)) == 0
+  ok    !conn_parse("", &s) && s.verdict == CONN_NONE
+  ok    !conn_parse("2026-12-25 19:46\t0\t50\t20\t0\t64\t9\n", &s)
+[connection test] 18 checks, 0 failed
+
+[report of a session]
+  ok    cleans("address 192.0.2.44, signal 86 %", "address [address 1], signal 86 %")
+  ok    cleans("IP=192.0.2.44 then 198.51.100.7, 192.0.2.44:48010", "IP=[address 1] then [address 2], [address 1]:48010")
+  ok    cleans("public address of the box: 203.0.x.x (STUN)", "public address of the box: [address 1] (STUN)")
+  ok    cleans("rtspenc://192.0.2.44:48010</sessionUrl0>", "rtspenc://[address 1]:48010</sessionUrl0>")
+  ok    cleans("mac 00:00:5E:00:53:0a, 00-00-5e-00-53-0b.", "mac [card 1], [card 2].")
+  ok    cleans("v6 2001:db8::7 and fe80::1:2 and ::1", "v6 [address 1] and [address 2] and [address 3]")
+  ok    cleans("Host desktop-salon.local ONLINE, DESKTOP-SALON, TV-CHAMBRE.local", "Host [PC 1] ONLINE, [PC 1], [device 1]")
+  ok    cleans("BUREAU-2.local, bureau-2, info->name = BUREAU-2.local", "[PC 3], [PC 3], info->name = [PC 3]")
+  ok    cleans("to maison.example.net:47989", "to [PC 2]:47989")
+  ok    cleans(same[i], same[i])
+  ok    cleans(same[i], same[i])
+  ok    cleans(same[i], same[i])
+  ok    cleans(same[i], same[i])
+  ok    cleans(same[i], same[i])
+  ok    cleans(same[i], same[i])
+  ok    cleans(same[i], same[i])
+  ok    cleans(same[i], same[i])
+  ok    cleans(same[i], same[i])
+  ok    cleans(same[i], same[i])
+  ok    true
+  ok    report_has_stream(&s, "", "20261225-194610")
+  ok    report_has_stream(&s, "", "20261225-200501")
+  ok    !report_has_stream(&s, "", "20261225-194459")
+  ok    !report_has_stream(&s, "", "20261225-203000")
+  ok    !report_has_stream(&s, "2026-12-25 20:07", "20261225-200712")
+  ok    report_has_stream(&s, "2026-12-25 20:07", "20261225-200612")
+  ok    !report_has_stream(&s, "", "2026")
+  ok    report_has_stream(&s, "", "20270101-000501")
+  ok    report_read_request("GET /abc234/ HTTP/1.1\r\nHost: x\r\n", "abc234", name, sizeof(name), &head) == REPORT_ASK_MORE
+  ok    report_read_request("GET /abc234 HTTP/1.1\r\n\r\n", "abc234", name, sizeof(name), &head) == REPORT_ASK_PAGE && !head
+  ok    report_read_request("HEAD /abc234/ HTTP/1.1\r\n\r\n", "abc234", name, sizeof(name), &head) == REPORT_ASK_PAGE && head
+  ok    report_read_request("GET /abc234/a.txt?x=1 HTTP/1.1\r\n\r\n", "abc234", name, sizeof(name), &head) == REPORT_ASK_FILE && !strcmp(name, "a.txt")
+  ok    report_read_request("GET / HTTP/1.1\r\n\r\n", "abc234", name, sizeof(name), &head) == REPORT_ASK_OTHER
+  ok    report_read_request("GET /abc235/a.txt HTTP/1.1\r\n\r\n", "abc234", name, sizeof(name), &head) == REPORT_ASK_OTHER
+  ok    report_read_request("GET /abc234xyz HTTP/1.1\r\n\r\n", "abc234", name, sizeof(name), &head) == REPORT_ASK_OTHER
+  ok    report_read_request("POST /abc234 HTTP/1.1\r\n\r\n", "abc234", name, sizeof(name), &head) == REPORT_ASK_BAD
+  ok    report_read_request(big, "abc234", name, sizeof(name), &head) == REPORT_ASK_OTHER
+  ok    mkdtemp(root) != NULL
+  ok    report_start(&s, "", "192.0.2.50") && wait_for(REPORT_WAITING)
+  ok    sscanf(report_address(), "http://192.0.2.50:%d/%15s", &port, token) == 2 && strlen(token) == 6
+  ok    !strncmp(a, "HTTP/1.1 200 OK\r\n", 17) && strstr(a, "Content-Type: text/html") && strstr(a, "Celeste &lt;3") && strstr(a, "</html>") && strstr(a, "/VitaMoon-20261225-1946.txt\" download")
+  ok    strstr(a, "session-20261225-194610.csv") && strstr(a, "session-20261225-200501.txt") && !strstr(a, "210000") && !strstr(a, "last_12")
+  ok    strstr(a, "Content-Length: ") && strtoul(strstr(a, "Content-Length: ") + 16, NULL, 10) == strlen(body)
+  ok    report_get_state() == REPORT_OPENED
+  ok    length > 1000000 && length == n - (size_t)(body - a) && length == report_size()
+  ok    strstr(a, "Content-Disposition: attachment; filename=\"VitaMoon-20261225-1946.txt\"")
+  ok    strstr(body, "===== session-20261225-194610.txt =====\n") && strstr(body, "second stream, [address 1]\n") && strstr(body, "\n1000;60;59;8000\n")
+  ok    !strstr(body, "192.0.2.44") && !strstr(body, "203.0.113.9") && !strstr(body, "SALON") && !strstr(body, "5E:00") && strstr(body, "Host [PC 1] at [address 1], box [address 2], card [card 3]\n")
+  ok    wait_for(REPORT_SENT)
+  ok    strstr(a, "text/csv") && n > 960000
+  ok    strstr(a, "Content-Length: 960000\r\n") && n < 400
+  ok    !strncmp(a, "HTTP/1.1 404", 12)
+  ok    !strncmp(a, "HTTP/1.1 404", 12)
+  ok    !strncmp(a, "HTTP/1.1 404", 12)
+  ok    dial() < 0
+  ok    report_start(&s, "", "192.0.2.50") && wait_for(REPORT_NO_FILES)
+  ok    system(command) == 0
+[report of a session] 57 checks, 0 failed
+
+[update from the app]
+  ok    update_get_state() == UPDATE_OFFERED && !strcmp(asked, "/api/latest")
+  ok    !strcmp(update_offered()->version, "2.1.0") && !strcmp(update_offered()->date, "2026-12-26") && !strcmp(update_offered()->notes, "L'histoire \xC3\xA9""crite.") && update_offered()->size == file_size
+  ok    !strcmp(update_offered()->notes, "The short story.")
+  ok    update_get_state() == UPDATE_LATEST
+  ok    update_get_state() == UPDATE_FAILED && update_why() == UPDATE_ODD_ANSWER
+  ok    update_get_state() == UPDATE_OFFERED && !strcmp(asked, "/api?per_page=8")
+  ok    wait_end() == UPDATE_OFFERED && !strcmp(update_offered()->version, "2.0.1-beta.10")
+  ok    wait_end() == UPDATE_FAILED && update_why() == UPDATE_ODD_ANSWER
+  ok    wait_end() == UPDATE_FAILED && update_why() == UPDATE_ODD_ANSWER
+  ok    wait_end() == UPDATE_FAILED && update_why() == UPDATE_NO_ANSWER
+  ok    wait_end() == UPDATE_READY && update_progress() == 1.0f && in_data("update/VitaMoon-2.1.0.vpk")
+  ok    wait_end() == UPDATE_FAILED && update_why() == UPDATE_CUT && !in_data("update/VitaMoon-2.1.0.vpk") && !in_data("update/VitaMoon-2.1.0.vpk.part")
+  ok    update_get_state() == UPDATE_DOWNLOADING && update_progress() > 0.4f && update_progress() < 0.6f
+  ok    update_get_state() == UPDATE_IDLE && !in_data("update/VitaMoon-2.1.0.vpk.part")
+  ok    wait_end() == UPDATE_FAILED && update_why() == UPDATE_DAMAGED && !in_data("update/VitaMoon-2.1.0.vpk")
+  ok    wait_end() == UPDATE_FAILED && update_why() == UPDATE_DAMAGED
+  ok    wait_end() == UPDATE_FAILED && update_why() == UPDATE_CARD_FULL
+  ok    wait_end() == UPDATE_FAILED && update_why() == UPDATE_DAMAGED
+  ok    wait_end() == UPDATE_FAILED && update_why() == UPDATE_DAMAGED
+  ok    app_is_old()
+  ok    wait_end() == UPDATE_INSTALLED && update_progress() == 1.0f
+  ok    app_is("fresh") && holds("assets/deep/er/new.txt", "fresh") && holds("sce_sys/param.sfo", "\0PSF")
+  ok    in_data("update/VitaMoon-2.1.0.vpk")
+  ok    !update_restart() && restarts == 1
+  ok    !update_settle() && !in_data("update")
+  ok    wait_end() == UPDATE_INSTALLED && app_is("other")
+  ok    wait_end() == UPDATE_FAILED && update_why() == UPDATE_CARD_FULL
+  ok    app_is_old() && !in_data("update/state.txt")
+  ok    stopped after 0 files: finished at the next start
+  ok    !update_settle() && !in_data("update")
+  ok    stopped after 1 files: finished at the next start
+  ok    !update_settle() && !in_data("update")
+  ok    stopped after 2 files: finished at the next start
+  ok    !update_settle() && !in_data("update")
+  ok    stopped after 3 files: finished at the next start
+  ok    !update_settle() && !in_data("update")
+  ok    stopped after 4 files: finished at the next start
+  ok    !update_settle() && !in_data("update")
+  ok    stopped after 5 files: finished at the next start
+  ok    !update_settle() && !in_data("update")
+  ok    system(state) == 0 && update_settle() && !in_data("update")
+  ok    !update_settle()
+  ok    system(state) == 0 && !update_settle() && !in_data("update/state.txt")
+  ok    update_known() == NULL
+  ok    update_known() && !strcmp(update_known(), "2.1.0")
+  ok    !asked[0] && update_known()
+  ok    update_known() == NULL
+  ok    400 damaged packages: 40 read whole (a change in what is not used)
+[update from the app] 48 checks, 0 failed
+
+[versions]
+  ok    order("v2.0.0", "2.0.0") == 0
+  ok    order("2.0.0-beta.2", "2.0.0-beta.10") == -1
+  ok    order("2.0.0-beta.9", "2.0.0-rc.1") == -1
+  ok    order("2.0.0-rc.1", "2.0.0") == -1
+  ok    order("2.0.0", "2.0.1-beta.1") == -1
+  ok    order("2.10.0", "2.9.9") == 1
+  ok    !version_parse("build-main", &v) && !version_parse("2.0", &v) && !version_parse("2.0.0-alpha", &v)
+  ok    !version_parse("2.0.0-beta.1x", &v) && !version_parse("", &v) && !version_parse(NULL, &v)
+[versions] 8 checks, 0 failed
+
+[sounds of the menus]
+  ok    move: 40 ms, -31.5 dB at its loudest
+  ok    it starts and ends in silence
+  ok    heard, and never loud
+  ok    no click
+  ok    open: 190 ms, -24.7 dB at its loudest
+  ok    it starts and ends in silence
+  ok    heard, and never loud
+  ok    no click
+  ok    back: 190 ms, -24.3 dB at its loudest
+  ok    it starts and ends in silence
+  ok    heard, and never loud
+  ok    no click
+  ok    warn: 330 ms, -23.8 dB at its loudest
+  ok    it starts and ends in silence
+  ok    heard, and never loud
+  ok    no click
+  ok    done: 460 ms, -24.8 dB at its loudest
+  ok    it starts and ends in silence
+  ok    heard, and never loud
+  ok    no click
+[sounds of the menus] 20 checks, 0 failed
+
+[touch zones]
+  ok    one(1, 0) == 1u
+  ok    one(1, 1) == 1u
+  ok    one(1, -1) == 1u
+  ok    touch_zones_update(&t, NULL, 0) == 0
+  ok    one(1, 1) == 2u
+  ok    one(2, -1) == 0
+  ok    one(2, 3) == 0
+  ok    touch_zones_update(&t, two, 2) == 9u
+  ok    touch_zones_update(&t, swapped, 2) == 9u
+  ok    one(6, 2) == 8u
+  ok    touch_zones_update(&t, many, 12) == 1u && t.count == TOUCH_ZONES_FINGERS
+[touch zones] 11 checks, 0 failed
+
+[cover_shape]
+  ok    the four corner pixels are transparent
+  ok    the four corners are the same
+  ok    pixels outside the corners (and the row padding) are untouched
+  ok    colours are kept: no dark fringe once filtered
+  ok    the edge is smoothed over one or two pixels
+  ok    opacity only grows from the corner inwards
+  ok    the straight edges start right after the radius
+  ok    the cleared area matches a circle of the radius
+  ok    a radius too large for the picture is reduced to half its height
+  ok    no picture: nothing happens
+  ok    a 120 px cover has 10 px corners, like the tiles
+  ok    a cover drawn at its own size keeps the picture's radius
+  ok    one grey all over: empty
+  ok    give or take a shade (JPEG): still empty
+  ok    something drawn on it: a cover
+[cover_shape] 15 checks, 0 failed
+
+[route]
+  ok    dotted IPv4 addresses
+  ok    anything else is not an IPv4 address
+  ok    names are not IPs
+  ok    private, shared, link-local and loopback ranges
+  ok    public addresses and names are not private
+  ok    a public IP or a name is an Internet address
+  ok    empty or a home address is no Internet address
+  ok    an empty address or an IP may be refreshed
+  ok    a name typed by the user is never replaced
+  ok    Home uses the home address, Away the Internet address
+  ok    a new home address leaves the Internet address alone
+  ok    a new Internet address leaves the home address alone
+  ok    the Internet address can be forgotten
+  ok    no Internet address yet: the public address becomes it
+  ok    the same public address: no change, nothing to save
+  ok    the box's address changed: the Internet address follows
+  ok    a private address is never taken as the public one
+  ok    nonsense is refused
+  ok    a name typed by the user is kept
+  ok    an old copy of the home address (versions up to 1.5) is replaced
+  ok    the Vita and the PC on the same network
+  ok    or not
+  ok    nothing known: the PC is tried as before
+  ok    Home: answers at its home address
+  ok    Home: no answer
+  ok    Home: seen at another address
+  ok    Home: a new address waits to be confirmed
+  ok    Home: the Away flag means nothing
+  ok    Away: answers over the Internet
+  ok    Away: no answer over the Internet
+  ok    Away but heard on this network: at home, even when the box answers from outside
+  ok    Away, heard at home, no answer from outside: at home
+  ok    Away: a pending home address is not the Away connection's business
+  ok    Away with no Internet address
+  ok    Away with no Internet address but at home: at home first (switching back is what helps)
+  ok    Away with only a copy of the home address: no Internet address
+  ok    Away with a name
+  ok    Home: no answer at home, an answer over the Internet: away
+  ok    Home: an answer at home wins
+  ok    Home: a new home address wins
+  ok    Away: the Home flag means nothing
+  ok    spaces around an address dropped
+  ok    the menus' "address : port" form: the port dropped
+  ok    a name with a port: the port dropped
+  ok    digits at the end of a name are kept
+  ok    empty stays empty
+  ok    a port alone gives nothing
+  ok    NULL gives nothing
+  ok    the port typed after an address
+  ok    no port, or one that cannot be
+  ok    both setters clean what they are given
+  ok    1.5's both-public PC at home: its address changed
+  ok    after Yes: home address 192.168.1.24, the Internet address kept
+  ok    then Home and Away both reach it
+  ok    log: a public IPv4 keeps its first two numbers
+  ok    log: a home address is kept whole
+  ok    log: 10/8 kept
+  ok    log: a name keeps its last two labels
+  ok    log: a longer name too
+  ok    log: a single label is hidden
+  ok    log: two labels are hidden
+  ok    log: empty stays empty
+  ok    log: no address, empty
+  ok    log: cut to the room given
+[route] 64 checks, 0 failed
+
+[frames after a loss]
+  ok    nothing before the first key frame
+  ok    then every frame
+  ok    a loss: the key frame is not asked for while the network is down
+  ok    the first whole frame asks for it, and is not shown
+  ok    the next ones wait, without asking at each frame
+  ok    the key frame repairs the picture
+  ok    another loss while waiting asks again at the next whole frame
+  ok    half a second is left to the PC
+  ok    then the key frame is asked for again
+  ok    once each half second
+  ok    until it comes
+  ok    then no more
+  ok    keep going: still nothing before the first key frame
+  ok    the frame after the loss is shown, and asks for a key frame
+  ok    the next ones too, without asking again
+  ok    asked again after half a second
+  ok    the key frame ends it
+  ok    a loss seen only at the next frame: the same
+  ok    refused by the decoder: the picture stops until the key frame
+  ok    which repairs it
+  ok    the setting changed during the stream applies to the next loss
+[frames after a loss] 21 checks, 0 failed
+
+[start of a stream]
+  ok    a PC that closes 1.2 s after its answer: the exchange takes 10 ms
+  ok    and the answer is whole
+  ok    its time is in the log
+  ok    a PC that answers late is waited for
+  ok    an answer cut in its very length: the rest is waited for
+  ok    an answer cut in its text too
+  ok    a long answer with a payload: whole, not waited for
+  ok    an answer longer than it says is refused, as before
+  ok    in clear, without a payload: the empty line ends it
+  ok    in clear, cut in two: whole
+  ok    in clear, with a payload: until the PC closes, as before
+[start of a stream] 11 checks, 0 failed
+
+[pairing key]
+  ok    made when the folder is empty
+  ok    the key on the card is encrypted
+  ok    in memory it is ready for the requests
+  ok    read again: the same pair, the PC stays paired
+  ok    a key in clear of 1.x is taken over
+  ok    then encrypted, and the unused copy in clear removed
+  ok    a replacement cut short is finished
+  ok    no identifier: a key in clear stays usable, in clear
+  ok    encrypted once the identifier is back
+  ok    another Vita: a new pair, not the old one
+  ok    a damaged certificate is made again
+  ok    nothing else is left in the folder
+[pairing key] 12 checks, 0 failed
+
+[pairing with a PC]
+  ok    the PC answers
+  ok    the right code: paired, checked over HTTPS
+  ok    its network address is known from then on
+  ok    already paired: nothing is sent
+  ok    a wrong code is refused
+  ok    and says so
+  ok    given up on the Vita
+  ok    then paired at the next try
+  ok    only the certificate, the key and the identifier were written
+[pairing with a PC] 9 checks, 0 failed
+
+translations: 598 texts shown, 609 in the table, 0 unused, 0 errors
+vitasdk/arm-vita-eabi/bin/curl-config:9: mail that looks real
+vitasdk/arm-vita-eabi/bin/wcurl:7: mail that looks real
+vitasdk/arm-vita-eabi/bin/wcurl:8: mail that looks real
+vitasdk/arm-vita-eabi/include/alloca.h:5: mail that looks real
+vitasdk/arm-vita-eabi/include/bzlib.h:12: mail that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/arm-vita-eabi/bits/c++locale.h:34: mail that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/arm-vita-eabi/bits/messages_members.h:34: mail that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/arm-vita-eabi/bits/stdc++.h:29: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/arm-vita-eabi/bits/time_members.h:35: mail that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/backward/auto_ptr.h:174: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/basic_ios.h:468: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/basic_ios.tcc:139: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/basic_string.h:579: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/basic_string.tcc:596: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/basic_string.tcc:863: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/char_traits.h:329: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/char_traits.h:471: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/chrono.h:79: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/chrono.h:134: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/chrono.h:567: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/chrono.h:591: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/chrono.h:596: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/chrono.h:675: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/codecvt.h:31: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/codecvt.h:53: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/codecvt.h:702: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/codecvt.h:34: mail that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/cow_string.h:510: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/cow_string.h:3882: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/cow_string.h:67: mail that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/cpp_type_traits.h:30: mail that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/cpp_type_traits.h:70: mail that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/forward_list.h:798: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/forward_list.h:1164: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/forward_list.h:1271: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/forward_list.h:1299: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/forward_list.h:1629: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/forward_list.h:1838: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/forward_list.tcc:90: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/fstream.tcc:203: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/fstream.tcc:238: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/fstream.tcc:829: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/ios_base.h:595: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/ios_base.h:596: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/ios_base.h:635: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/ios_base.h:687: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/ios_base.h:805: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/ios_base.h:819: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/ios_base.h:855: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/ios_base.h:953: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/ios_base.h:1066: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/ios_base.h:1091: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/ios_base.h:1116: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/istream.tcc:278: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/istream.tcc:312: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/istream.tcc:548: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/istream.tcc:1075: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/locale_classes.h:859: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/locale_facets.h:142: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/locale_facets.h:1486: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/locale_facets.h:1507: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/locale_facets.h:1911: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/locale_facets.tcc:995: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/locale_facets_nonio.h:798: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/locale_facets_nonio.h:931: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/locale_facets_nonio.h:1452: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/locale_facets_nonio.h:2037: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/locale_facets_nonio.h:2068: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/localefwd.h:126: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/ostream.h:453: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/ostream.h:796: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/postypes.h:60: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/postypes.h:205: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/postypes.h:205: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/regex_constants.h:329: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/regex_constants.h:335: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/std_function.h:364: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/std_function.h:549: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/std_function.h:565: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/std_function.h:578: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/std_function.h:597: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/stl_algo.h:3700: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/stl_deque.h:851: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/stl_deque.h:1326: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/stl_deque.h:1557: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/stl_list.h:1113: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/stl_list.h:1572: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/stl_list.h:1694: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/stl_list.h:2088: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/stl_map.h:191: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/stl_map.h:513: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/stl_map.h:1243: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/stl_queue.h:155: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/stl_vector.h:554: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/stl_vector.h:1113: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/stl_vector.h:1403: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/unique_ptr.h:265: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/unique_ptr.h:537: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/valarray_after.h:30: mail that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/valarray_before.h:30: mail that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bitset:939: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bitset:1043: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/bitset:1549: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/cerrno:49: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/complex:32: mail that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/complex:33: mail that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/coroutine:268: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/csetjmp:52: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/cstdarg:50: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/cxxabi.h:26: mail that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/debug/bitset:134: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/debug/bitset:181: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/debug/deque:98: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/debug/deque:304: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/debug/deque:411: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/debug/forward_list:231: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/debug/forward_list:628: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/debug/list:99: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/debug/list:315: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/debug/list:430: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/debug/list:625: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/debug/map.h:94: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/debug/map.h:250: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/debug/map.h:599: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/debug/multimap.h:94: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/debug/multimap.h:481: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/debug/multiset.h:93: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/debug/set.h:93: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/debug/string:1248: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/debug/vector:176: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/debug/vector:419: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/debug/vector:578: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/decimal/decimal:237: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/decimal/decimal:240: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/decimal/decimal:247: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/decimal/decimal:259: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/decimal/decimal:264: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/decimal/decimal:291: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/decimal/decimal:323: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/decimal/decimal:326: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/decimal/decimal:333: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/decimal/decimal:345: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/decimal/decimal:350: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/decimal/decimal:377: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/decimal/decimal:409: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/decimal/decimal:412: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/decimal/decimal:420: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/decimal/decimal:432: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/decimal/decimal:437: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/decimal/decimal:464: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/decimal/decimal:29: mail that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/decimal/decimal.h:31: mail that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/experimental/bits/shared_ptr.h:91: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/experimental/bits/shared_ptr.h:165: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/experimental/bits/shared_ptr.h:168: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/experimental/bits/shared_ptr.h:217: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/experimental/bits/shared_ptr.h:385: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/experimental/bits/shared_ptr.h:420: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/experimental/bits/shared_ptr.h:506: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/experimental/bits/shared_ptr.h:551: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/experimental/random:53: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/experimental/scope:379: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/experimental/scope:382: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/experimental/scope:419: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/experimental/tuple:53: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/experimental/type_traits:71: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/experimental/type_traits:103: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/experimental/type_traits:119: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/ext/codecvt_specializations.h:26: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/ext/codecvt_specializations.h:29: mail that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/ext/pod_char_traits.h:29: mail that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/ext/pod_char_traits.h:30: mail that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/ext/rc_string_base.h:45: mail that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/ext/rope:494: mail that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/ext/vstring.h:137: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/ext/vstring.tcc:266: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/fstream:71: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/fstream:413: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/fstream:520: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/fstream:646: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/fstream:793: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/fstream:921: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/fstream:1068: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/fstream:1189: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/istream:357: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/istream:715: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/istream:1030: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/istream:1072: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/limits:30: mail that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/pstl/parallel_backend_tbb.h:172: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/pstl/parallel_backend_tbb.h:242: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/shared_mutex:617: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/sstream:209: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/sstream:248: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/sstream:674: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/sstream:902: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/sstream:1128: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/streambuf:570: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/system_error:292: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/system_error:396: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/system_error:425: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/array:213: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/array:219: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/cmath:1280: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/cmath:1297: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/cmath:1314: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/cmath:1331: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/cmath:1348: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/cmath:1365: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/cmath:1382: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/cmath:1399: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/cmath:1416: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/cmath:1433: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/cmath:1450: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/cmath:1467: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/cmath:1484: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/cmath:1501: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/cmath:1518: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/cmath:1535: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/cmath:1552: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/cmath:1569: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/cmath:1586: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/cmath:1603: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/cmath:1620: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/cmath:1683: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/cmath:1700: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/functional:1906: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/functional:2015: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/functional:2031: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/functional:2054: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/functional:2067: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/functional:2095: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/functional:2199: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/functional:2237: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/regex:277: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/regex:283: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/regex:27: mail that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/shared_ptr.h:747: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/shared_ptr.h:753: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/shared_ptr.h:784: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/shared_ptr.h:794: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/shared_ptr.h:940: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/shared_ptr.h:1062: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/tuple:29: mail that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr1/tuple:30: mail that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr2/bool_set:205: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr2/bool_set:236: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr2/bool_set:267: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr2/bool_set:294: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr2/dynamic_bitset:573: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr2/dynamic_bitset:752: Internet address that looks real
+vitasdk/arm-vita-eabi/include/c++/15.2.0/tr2/dynamic_bitset:1145: Internet address that looks real
+vitasdk/arm-vita-eabi/include/complex.h:20: Internet address that looks real
+vitasdk/arm-vita-eabi/include/complex.h:25: Internet address that looks real
+vitasdk/arm-vita-eabi/include/complex.h:30: Internet address that looks real
+vitasdk/arm-vita-eabi/include/complex.h:35: Internet address that looks real
+vitasdk/arm-vita-eabi/include/complex.h:40: Internet address that looks real
+vitasdk/arm-vita-eabi/include/complex.h:45: Internet address that looks real
+vitasdk/arm-vita-eabi/include/complex.h:51: Internet address that looks real
+vitasdk/arm-vita-eabi/include/complex.h:56: Internet address that looks real
+vitasdk/arm-vita-eabi/include/complex.h:61: Internet address that looks real
+vitasdk/arm-vita-eabi/include/complex.h:66: Internet address that looks real
+vitasdk/arm-vita-eabi/include/complex.h:71: Internet address that looks real
+vitasdk/arm-vita-eabi/include/complex.h:76: Internet address that looks real
+vitasdk/arm-vita-eabi/include/complex.h:82: Internet address that looks real
+vitasdk/arm-vita-eabi/include/complex.h:87: Internet address that looks real
+vitasdk/arm-vita-eabi/include/complex.h:93: Internet address that looks real
+vitasdk/arm-vita-eabi/include/complex.h:104: Internet address that looks real
+vitasdk/arm-vita-eabi/include/complex.h:109: Internet address that looks real
+vitasdk/arm-vita-eabi/include/complex.h:115: Internet address that looks real
+vitasdk/arm-vita-eabi/include/complex.h:120: Internet address that looks real
+vitasdk/arm-vita-eabi/include/complex.h:125: Internet address that looks real
+vitasdk/arm-vita-eabi/include/complex.h:130: Internet address that looks real
+vitasdk/arm-vita-eabi/include/complex.h:135: Internet address that looks real
+vitasdk/arm-vita-eabi/include/curl/curl.h:10: mail that looks real
+vitasdk/arm-vita-eabi/include/curl/curlver.h:10: mail that looks real
+vitasdk/arm-vita-eabi/include/curl/curlver.h:31: mail that looks real
+vitasdk/arm-vita-eabi/include/curl/easy.h:10: mail that looks real
+vitasdk/arm-vita-eabi/include/curl/header.h:10: mail that looks real
+vitasdk/arm-vita-eabi/include/curl/mprintf.h:10: mail that looks real
+vitasdk/arm-vita-eabi/include/curl/multi.h:10: mail that looks real
+vitasdk/arm-vita-eabi/include/curl/options.h:10: mail that looks real
+vitasdk/arm-vita-eabi/include/curl/stdcheaders.h:10: mail that looks real
+vitasdk/arm-vita-eabi/include/curl/system.h:10: mail that looks real
+vitasdk/arm-vita-eabi/include/curl/typecheck-gcc.h:10: mail that looks real
+vitasdk/arm-vita-eabi/include/curl/urlapi.h:10: mail that looks real
+vitasdk/arm-vita-eabi/include/curl/websockets.h:10: mail that looks real
+vitasdk/arm-vita-eabi/include/devctl.h:2: mail that looks real
+vitasdk/arm-vita-eabi/include/expat.h:10: mail that looks real
+vitasdk/arm-vita-eabi/include/expat.h:11: mail that looks real
+vitasdk/arm-vita-eabi/include/expat.h:12: mail that looks real
+vitasdk/arm-vita-eabi/include/expat.h:13: mail that looks real
+vitasdk/arm-vita-eabi/include/expat.h:14: mail that looks real
+vitasdk/arm-vita-eabi/include/expat.h:15: mail that looks real
+vitasdk/arm-vita-eabi/include/expat.h:16: mail that looks real
+vitasdk/arm-vita-eabi/include/expat.h:17: mail that looks real
+vitasdk/arm-vita-eabi/include/expat.h:18: mail that looks real
+vitasdk/arm-vita-eabi/include/expat.h:19: mail that looks real
+vitasdk/arm-vita-eabi/include/expat.h:20: mail that looks real
+vitasdk/arm-vita-eabi/include/expat.h:21: mail that looks real
+vitasdk/arm-vita-eabi/include/expat.h:22: mail that looks real
+vitasdk/arm-vita-eabi/include/expat.h:23: mail that looks real
+vitasdk/arm-vita-eabi/include/expat_external.h:10: mail that looks real
+vitasdk/arm-vita-eabi/include/expat_external.h:11: mail that looks real
+vitasdk/arm-vita-eabi/include/expat_external.h:12: mail that looks real
+vitasdk/arm-vita-eabi/include/expat_external.h:13: mail that looks real
+vitasdk/arm-vita-eabi/include/expat_external.h:14: mail that looks real
+vitasdk/arm-vita-eabi/include/expat_external.h:15: mail that looks real
+vitasdk/arm-vita-eabi/include/expat_external.h:16: mail that looks real
+vitasdk/arm-vita-eabi/include/expat_external.h:17: mail that looks real
+vitasdk/arm-vita-eabi/include/expat_external.h:18: mail that looks real
+vitasdk/arm-vita-eabi/include/expat_external.h:19: mail that looks real
+vitasdk/arm-vita-eabi/include/freetype2/freetype/config/ftoption.h:981: mail that looks real
+vitasdk/arm-vita-eabi/include/freetype2/freetype/ftwinfnt.h:79: mail that looks real
+vitasdk/arm-vita-eabi/include/getopt.h:82: mail that looks real
+vitasdk/arm-vita-eabi/include/langinfo.h:2: mail that looks real
+vitasdk/arm-vita-eabi/include/libpng16/png.h:227: Internet address that looks real
+vitasdk/arm-vita-eabi/include/libpng16/png.h:228: Internet address that looks real
+vitasdk/arm-vita-eabi/include/libpng16/png.h:229: Internet address that looks real
+vitasdk/arm-vita-eabi/include/libpng16/png.h:230: Internet address that looks real
+vitasdk/arm-vita-eabi/include/monetary.h:2: mail that looks real
+vitasdk/arm-vita-eabi/include/netinet/in.h:117: Internet address that looks real
+vitasdk/arm-vita-eabi/include/netinet/in.h:118: Internet address that looks real
+vitasdk/arm-vita-eabi/include/netinet/in.h:119: Internet address that looks real
+vitasdk/arm-vita-eabi/include/netinet/in.h:120: Internet address that looks real
+vitasdk/arm-vita-eabi/include/openssl/srtp.h:11: mail that looks real
+vitasdk/arm-vita-eabi/include/png.h:227: Internet address that looks real
+vitasdk/arm-vita-eabi/include/png.h:228: Internet address that looks real
+vitasdk/arm-vita-eabi/include/png.h:229: Internet address that looks real
+vitasdk/arm-vita-eabi/include/png.h:230: Internet address that looks real
+vitasdk/arm-vita-eabi/include/pthread.h:8: mail that looks real
+vitasdk/arm-vita-eabi/include/pthread.h:14: mail that looks real
+vitasdk/arm-vita-eabi/include/pthread.h:21: mail that looks real
+vitasdk/arm-vita-eabi/include/pthread.h:153: mail that looks real
+vitasdk/arm-vita-eabi/include/sched.h:15: mail that looks real
+vitasdk/arm-vita-eabi/include/sched.h:21: mail that looks real
+vitasdk/arm-vita-eabi/include/sched.h:28: mail that looks real
+vitasdk/arm-vita-eabi/include/search.h:5: mail that looks real
+vitasdk/arm-vita-eabi/include/semaphore.h:15: mail that looks real
+vitasdk/arm-vita-eabi/include/semaphore.h:21: mail that looks real
+vitasdk/arm-vita-eabi/include/semaphore.h:28: mail that looks real
+vitasdk/arm-vita-eabi/include/spawn.h:2: mail that looks real
+vitasdk/arm-vita-eabi/include/stdatomic.h:2: mail that looks real
+vitasdk/arm-vita-eabi/include/stdatomic.h:3: mail that looks real
+vitasdk/arm-vita-eabi/include/strings.h:2: mail that looks real
+vitasdk/arm-vita-eabi/include/sys/_pthreadtypes.h:2: mail that looks real
+vitasdk/arm-vita-eabi/include/sys/_timeval.h:4: mail that looks real
+vitasdk/arm-vita-eabi/include/sys/features.h:2: mail that looks real
+vitasdk/arm-vita-eabi/include/sys/poll.h:4: mail that looks real
+vitasdk/arm-vita-eabi/include/sys/sched.h:15: mail that looks real
+vitasdk/arm-vita-eabi/include/sys/sched.h:21: mail that looks real
+vitasdk/arm-vita-eabi/include/sys/sched.h:28: mail that looks real
+vitasdk/arm-vita-eabi/include/sys/time.h:2: mail that looks real
+vitasdk/arm-vita-eabi/include/sys/timeb.h:2: mail that looks real
+vitasdk/arm-vita-eabi/include/sys/tree.h:8: mail that looks real
+vitasdk/arm-vita-eabi/include/threads.h:2: mail that looks real
+vitasdk/arm-vita-eabi/include/zlib.h:23: mail that looks real
+vitasdk/arm-vita-eabi/include/zlib.h:23: mail that looks real
+vitasdk/arm-vita-eabi/lib/cmake/CURL/CURLConfig.cmake:8: mail that looks real
+vitasdk/arm-vita-eabi/lib/pkgconfig/libcurl.pc:8: mail that looks real
+vitasdk/arm-vita-eabi/share/doc/expat/changelog:2287: mail that looks real
+vitasdk/arm-vita-eabi/share/doc/libjpeg-turbo/LICENSE.md:123: mail that looks real
+vitasdk/arm-vita-eabi/share/doc/libjpeg-turbo/README.ijg:260: mail that looks real
+vitasdk/arm-vita-eabi/share/man/man3/libpng.3:1313: Internet address that looks real
+vitasdk/arm-vita-eabi/share/man/man3/libpng.3:1313: Internet address that looks real
+vitasdk/arm-vita-eabi/share/man/man3/libpng.3:5953: Internet address that looks real
+vitasdk/arm-vita-eabi/share/man/man3/libpng.3:5954: Internet address that looks real
+vitasdk/arm-vita-eabi/share/man/man3/libpng.3:5955: Internet address that looks real
+vitasdk/arm-vita-eabi/share/man/man3/libpng.3:5956: Internet address that looks real
+vitasdk/arm-vita-eabi/share/man/man3/zlib.3:57: mail that looks real
+vitasdk/arm-vita-eabi/share/man/man3/zlib.3:105: mail that looks real
+vitasdk/arm-vita-eabi/share/man/man3/zlib.3:106: mail that looks real
+vitasdk/arm-vita-eabi/share/man/man3/zlib.3:134: mail that looks real
+vitasdk/arm-vita-eabi/share/man/man3/zlib.3:134: mail that looks real
+vitasdk/arm-vita-eabi/share/man/man3/zlib.3:148: mail that looks real
+vitasdk/bin/libmakepkg/integrity.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/integrity/generate_checksum.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/integrity/generate_signature.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/integrity/verify_checksum.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/integrity/verify_signature.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/lint_package.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/lint_package/build_references.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/lint_package/file_names.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/lint_package/missing_backup.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/lint_pkgbuild.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/lint_pkgbuild/backup.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/lint_pkgbuild/changelog.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/lint_pkgbuild/epoch.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/lint_pkgbuild/install.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/lint_pkgbuild/optdepends.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/lint_pkgbuild/options.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/lint_pkgbuild/package_function.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/lint_pkgbuild/pkgbase.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/lint_pkgbuild/pkglist.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/lint_pkgbuild/pkgname.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/lint_pkgbuild/pkgrel.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/lint_pkgbuild/pkgver.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/lint_pkgbuild/provides.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/lint_pkgbuild/source.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/lint_pkgbuild/util.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/lint_pkgbuild/variable.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/source.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/source/bzr.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/source/file.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/source/git.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/source/hg.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/source/local.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/source/svn.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/srcinfo.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/tidy.sh:6: mail that looks real
+vitasdk/bin/libmakepkg/tidy/docs.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/tidy/emptydirs.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/tidy/libtool.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/tidy/purge.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/tidy/staticlibs.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/tidy/strip.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/tidy/zipman.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/util.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/util/message.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/util/message.sh:6: mail that looks real
+vitasdk/bin/libmakepkg/util/option.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/util/parseopts.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/util/pkgbuild.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/util/source.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/util/util.sh:5: mail that looks real
+vitasdk/bin/libmakepkg/util/util.sh:6: mail that looks real
+vitasdk/bin/makepkg.conf:133: mail that looks real
+vitasdk/bin/vita-makepkg:6: mail that looks real
+vitasdk/bin/vita-makepkg:7: mail that looks real
+vitasdk/bin/vita-makepkg:8: mail that looks real
+vitasdk/bin/vita-makepkg:9: mail that looks real
+vitasdk/bin/vita-makepkg:10: mail that looks real
+vitasdk/bin/vita-makepkg:11: mail that looks real
+vitasdk/bin/vita-makepkg:12: mail that looks real
+vitasdk/bin/vita-makepkg:1339: mail that looks real
+vitasdk/bin/vita-makepkg:1340: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/include/stddef.h:41: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/include/stdint-gcc.h:31: Internet address that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/include/stdint-gcc.h:58: Internet address that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/include/stdint-gcc.h:69: Internet address that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/include/stdint-gcc.h:80: Internet address that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/include/stdint-gcc.h:89: Internet address that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/install-tools/mkinstalldirs:6: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/install-tools/mkinstalldirs:11: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/install-tools/mkinstalldirs:12: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/install-tools/mkinstalldirs:26: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/alloc-pool.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/access-diagram.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/analysis-plan.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/analyzer-language.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/analyzer-logging.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/analyzer-selftests.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/analyzer.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/bar-chart.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/call-details.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/call-info.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/call-string.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/call-summary.h:2: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/checker-event.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/checker-path.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/complexity.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/constraint-manager.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/diagnostic-manager.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/engine.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/event-loc-info.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/exploded-graph.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/feasible-graph.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/function-set.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/inlining-iterator.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/known-function-manager.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/pending-diagnostic.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/program-point.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/program-state.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/ranges.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/reachability.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/record-layout.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/region-model-manager.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/region-model-reachability.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/region-model.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/region.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/sm.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/state-purge.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/store.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/supergraph.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/svalue.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/symbol.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/analyzer/trimmed-graph.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/asan.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/attr-fnspec.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/auto-profile.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/backend.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/builtin-attrs.def:2: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/c-family/c-common.def:5: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/c-family/c-pretty-print.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/cfghooks.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/cif-code.def:5: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/config/arm/aout.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/config/arm/arm-protos.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/config/arm/arm-protos.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/config/arm/arm.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/config/arm/arm.h:5: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/config/arm/arm.h:6: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/config/arm/elf.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/config/arm/elf.h:5: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/config/arm/unknown-elf.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/config/elfos.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/coroutine-builtins.def:6: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/cp/contracts.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/cp/cp-tree.def:5: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/cp/cp-tree.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/cp/cxx-pretty-print.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/cp/name-lookup.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/cp/operators.def:6: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/crc-verification.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/data-streamer.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/ddg.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/defaults.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/df.h:5: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/df.h:5: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/df.h:6: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/df.h:7: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/diagnostic-buffer.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/diagnostic-client-data-hooks.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/diagnostic-color.h:2: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/diagnostic-diagram.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/diagnostic-event-id.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/diagnostic-format-sarif.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/diagnostic-format-text.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/diagnostic-format.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/diagnostic-label-effects.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/diagnostic-metadata.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/diagnostic-output-file.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/diagnostic-path.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/diagnostic-spec.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/diagnostic-url.h:2: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/diagnostic.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/digraph.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/domwalk.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/dump-context.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/except.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/fibonacci_heap.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/fibonacci_heap.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/gcc-urlifier.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/gcov-io.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/gcov-io.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/generic-match.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/gimple-fold.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/gimple-match.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/gimple-predicate-analysis.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/gimple-range-cache.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/gimple-range-edge.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/gimple-range-edge.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/gimple-range-fold.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/gimple-range-fold.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/gimple-range-gori.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/gimple-range-gori.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/gimple-range-infer.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/gimple-range-op.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/gimple-range-op.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/gimple-range-path.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/gimple-range-phi.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/gimple-range-trace.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/gimple-range-trace.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/gimple-range.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/gimple-range.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/gimple-ssa-warn-access.h:5: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/gimple-ssa-warn-restrict.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/gimple-streamer.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/gimple.def:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/gimple.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/graphite.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/graphite.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/graphviz.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/gsstruct.def:5: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/hash-table.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/hashtab.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/ipa-icf-gimple.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/ipa-icf-gimple.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/ipa-icf.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/ipa-icf.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/ipa-reference.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/ipa-strub.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/ipa-utils.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/ira-int.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/ira.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/json-parsing.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/json.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/langhooks-def.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/lazy-diagnostic-path.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/logical-location.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/lra-int.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/lra.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/lto-compress.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/lto-streamer.h:5: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/m2/m2-tree.def:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/md5.h:5: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/mem-stats-traits.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/mem-stats.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/opt-problem.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/optinfo-emit-json.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/optinfo.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/plugin-api.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/pretty-print-format-impl.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/pretty-print-markup.h:2: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/pretty-print-urlifier.h:2: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/pretty-print.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/profile.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/profile.h:5: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/range-op-mixed.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/range-op-mixed.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/range-op.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/range-op.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/range.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/safe-ctype.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/sarif-spec-urls.def:40: Internet address that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/sarif-spec-urls.def:49: Internet address that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/sarif-spec-urls.def:50: Internet address that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/sarif-spec-urls.def:61: Internet address that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/sarif-spec-urls.def:62: Internet address that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/sarif-spec-urls.def:203: Internet address that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/selftest-diagnostic-path.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/selftest-json.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/selftest-logical-location.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/sese.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/sese.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/shortest-paths.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/simple-diagnostic-path.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/sparseset.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/splay-tree.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/streamer-hooks.h:5: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/timevar.def:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/timevar.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/trans-mem.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/trans-mem.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/tree-cfg.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/tree-chrec.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/tree-data-ref.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/tree-dump.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/tree-hasher.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/tree-inline.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/tree-iterator.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/tree-logical-location.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/tree-pass.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/tree-pretty-print-markup.h:2: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/tree-scalar-evolution.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/tree-ssa-alias.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/tree-ssa-live.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/tree-ssa-propagate.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/tree-ssa-sccvn.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/tree-stdarg.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/tree-streamer.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/tree-vectorizer.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/tristate.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/tsan.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/ubsan.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/unique-argv.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/valtrack.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/value-pointer-equiv.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/value-query.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/value-query.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/value-range-pretty-print.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/value-range-storage.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/value-range.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/value-range.h:4: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/value-relation.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/vec.h:3: mail that looks real
+vitasdk/lib/gcc/arm-vita-eabi/15.2.0/plugin/include/vec.h:4: mail that looks real
+vitasdk/share/doc/arm/README:23: mail that looks real
+vitasdk/share/gcc-arm-vita-eabi/samples/common/debugScreenFont.c:8: mail that looks real
+vitasdk/share/gcc-arm-vita-eabi/samples/common/debugScreenFont.c:9: mail that looks real
+vitasdk/share/gcc-arm-vita-eabi/samples/common/debugScreenFont.c:10: mail that looks real
+vitasdk/share/vdpm/licenses/curl.txt:3: mail that looks real
+vitasdk/share/vdpm/licenses/zlib.txt:22: mail that looks real
+vitasdk/share/vdpm/licenses/zlib.txt:22: mail that looks real
+private details: 2832 files, 674 errors
+history: 28 versions, 0 errors
+[release pages] OK
+SOME TESTS FAILED
