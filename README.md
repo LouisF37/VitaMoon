@@ -28,7 +28,7 @@ with the smooth display, instead of 97 in version 1.0.0
 | | |
 |---|---|
 | **To play** | [1.7.0-rc.1](../../releases/tag/v1.7.0-rc.1), the version candidate of 1.7: its betas were played for weeks, and a picture crosses the Vita twice as fast as in [1.5.0](../../releases/tag/v1.5.0), the last final version |
-| **To try what is coming** | [2.0.0-rc.1](../../releases/tag/v2.0.0-rc.1), the version candidate of 2.0: a new interface, and a version that updates itself. Checked on a PC, not on a Vita yet |
+| **To try what is coming** | [2.0.0-rc.2](../../releases/tag/v2.0.0-rc.2), the version candidate of 2.0: a new interface, and a version that updates itself. Checked on a PC, not on a Vita yet: keep the file of the version you play with, you can go back to it |
 | **To follow the project** | [the journey](docs/HISTORY.md), every version since the first, what it brought and what its tests showed · [en français](docs/HISTORIQUE.md) |
 | **To use it** | [the guide](docs/GUIDE.md) · [en français](docs/GUIDE-FR.md) |
 | **To find a document** | [docs/](docs/README.md): guides, history, tests, design, building |
@@ -49,7 +49,7 @@ with the smooth display, instead of 97 in version 1.0.0
   <img src="docs/screenshots/themes.png" alt="The five colour themes: Eclipse, Night, Dawn, Aurora, Twilight" width="97%"/>
 </div>
 
-<sub>Version 2.0.0-rc.1, rendered on a PC by `tools/ui-preview` with sample data: the names, addresses and
+<sub>Version 2.0.0-rc.1 (the screens are the same in rc.2), rendered on a PC by `tools/ui-preview` with sample data: the names, addresses and
 figures are not real measurements, and the covers are drawn for the occasion.</sub>
 
 ## Features

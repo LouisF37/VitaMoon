@@ -18,6 +18,7 @@ code. Each version answers what the one before it showed: that is the thread to 
 <!-- table -->
 | Version | Date | In a word |
 |---|---|---|
+| [2.0.0-rc.2](#200-rc2-the-pairing-left-alone) | 25 December 2026 | The pairing left alone |
 | [2.0.0-rc.1](#200-rc1-the-version-candidate-of-20) | 25 December 2026 | The version candidate of 2.0 |
 | [2.0.0-beta.2](#200-beta2-one-app-from-end-to-end) | 25 December 2026 | One app from end to end |
 | [2.0.0-beta.1](#200-beta1-the-engine-of-20) | 25 December 2026 | The engine of 2.0 |
@@ -70,11 +71,19 @@ network, the PC and the game come on top.
 <!-- versions -->
 ### 2.0 "Pleine Lune": one app from end to end
 
+#### 2.0.0-rc.2: The pairing left alone
+
+25 December 2026 · [download](https://github.com/LouisF37/VitaMoon/releases/tag/v2.0.0-rc.2) · [full notes](../CHANGELOG.md#200-rc2-pleine-lune-2026-12-25) · [code changes](https://github.com/LouisF37/VitaMoon/compare/v2.0.0-rc.1...v2.0.0-rc.2)
+
+The same as rc.1, but for the pairing with the PC. Its key is no longer encrypted and is never replaced: going back to 1.7 keeps the PC paired, and a key that cannot be read is said instead of being made again.
+
 #### 2.0.0-rc.1: The version candidate of 2.0
 
 25 December 2026 · [download](https://github.com/LouisF37/VitaMoon/releases/tag/v2.0.0-rc.1) · [full notes](../CHANGELOG.md#200-rc1-pleine-lune-2026-12-25) · [code changes](https://github.com/LouisF37/VitaMoon/compare/v2.0.0-beta.2...v2.0.0-rc.1)
 
 VitaMoon updates itself from Help, About. A larger text, a quicker opening, a game that starts a little sooner. A game can be hidden, a bad session lowers the bitrate of its game with one button, and its report goes to a phone through a QR code. The sections fade into each other, with soft sounds.
+
+**What it showed:** Not tried on a Vita. Read again with play over the Internet in mind, it showed two ways to lose the pairing with the PC: rc.2 followed the same day, and is the one to install.
 
 #### 2.0.0-beta.2: One app from end to end
 

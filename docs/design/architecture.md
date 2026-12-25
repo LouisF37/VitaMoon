@@ -35,7 +35,7 @@ Embedded.
 | `src/device.c`, `src/check_host.c` | known PCs and their state (online, offline, address changed; away: online, unreachable, no Internet address, heard at home) |
 | `src/route.c`, `src/net_address.c` | the Home and Away connections: which address of a PC each uses, the two addresses kept apart (`route.c`, tested on a PC); names looked up with the Vita's resolver and the box's public address asked to a STUN server (`net_address.c`) |
 | `src/wake_on_lan.c`, `wake_logic.h` | the signal that wakes the PC, sent again every second |
-| `libgamestream/` | HTTP(S) requests to the PC, pairing (`gs_pair()` in `client.c`, its steps tested on a PC), the certificate and the encrypted key of each PC (`identity.c`), SPS rewrite (`sps.c`), URL encoding |
+| `libgamestream/` | HTTP(S) requests to the PC, pairing (`gs_pair()` in `client.c`, its steps tested on a PC), the certificate and the key of each PC (`identity.c`), SPS rewrite (`sps.c`), URL encoding |
 | `third_party/` | moonlight-common-c (vendored, patched), one file of libvita2d (patched), ENet, inih, h264bitstream, libuuid, mDNS sniffer, qrcodegen |
 | `tools/` | PC tests, interface preview, translations, developer scripts, Sunshine helpers, LiveArea art |
 
@@ -244,7 +244,7 @@ Moonlight, which keeps `ux0:data/moonlight`.
 | Path | Content |
 |---|---|
 | `vitamoon.conf` | settings (`src/config.c`); unknown keys are ignored, out-of-range values reset |
-| `<PC name>/` | per PC: client certificate and encrypted key, unique ID, `device.ini` (addresses, MAC, paired) |
+| `<PC name>/` | per PC: client certificate and key (`client.pem`, `key.pem`), unique ID, `device.ini` (addresses, MAC, paired). The key is in clear, as in 1.x: 2.0.0-beta.1 to rc.1 encrypted it, which kept 1.7 from reading it. Files that are there are never replaced, even when they cannot be read (`GS_BAD_KEY`): a pairing can only be made again at the PC |
 | `<PC name>/games.txt` | its games as last read from it, shown before it answers (2.0; `home.txt` of 1.x is read once) |
 | `<PC name>/connection.txt` | its last connection test |
 | `sessions.txt` | the last 200 sessions, one line each: when, how long, the figures, the cuts along the session (`src/sessions_logic.h`) |

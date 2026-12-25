@@ -25,7 +25,7 @@ by CI on every push.
 | `test_misc.c` | URL encoding of the pairing name, percentiles of the session summary, the decisions of the automatic reconnection, PC names checked before they are used as folder names, which statistics files are deleted (the last 100 streams are kept with their in-game presses file, nothing else in the folder is touched) |
 | `test_quickmenu.c` | the in-game menu: what opens it (L + R + SELECT, three fingers put down together and held), moves in it, acts and closes it, with the buttons and with a finger (each row found where it is drawn), the measuring tools on their own page, when the game gets its buttons and the screen back |
 | `test_loss.c` | what follows a lost frame, on moonlight-common-c's own file: the wait for a key frame, asked for once then every 500 ms, the frames let through with *Keep going after a loss*, and the cases where they are not |
-| `test_identity.c` | the pairing key: made, encrypted, read again, a key in clear of 1.x taken over, another Vita's replaced, an interrupted write finished |
+| `test_identity.c` | the pairing key: made as 1.x made it, read again without a write, never replaced when it cannot be read (damaged, missing, another Vita's), a key encrypted by 2.0.0-beta.1 to rc.1 put back in clear, also when that is cut or cannot be done |
 | `test_pair.c` | the whole pairing against the PC's side of it: right code, wrong code, given up, then paired |
 | `test_log.c` | the log's ring (order, wrap-around, whole lines refused when full), its token buckets (burst, refill, report of the lines left out), the folding of repeated lines, and its files (`log_files.h`): one per run named after its start, the oldest deleted beyond 100 runs, nothing else in the folder touched |
 | `test_ui.c` | which texts the title font can draw (Latin and its accents yes; Greek, Cyrillic, Japanese and malformed UTF-8 fall back to Inter), the picture of the waiting moon for each step and over the minute of reconnection, the interval between two pictures, every character of the translations among those rendered at start-up (`src/gui/prewarm.h`) |
@@ -95,7 +95,7 @@ The `sky` scenario shows 12 s of the moving sky (Slow, clockwise;
 n times faster, to see the stars' path in a short video (twinkling is then turned off).
 
 The `tour` scenario walks through the five sections at a human pace, for a film made the same way; `tour_next`
-through what is new in 2.0.0-rc.1. `PREVIEW_SOUNDS=1` says at which frames the menus ask for a sound.
+through what was new in 2.0.0-rc.1. `PREVIEW_SOUNDS=1` says at which frames the menus ask for a sound.
 
 ### Journeys
 
@@ -116,7 +116,7 @@ screen to the end of a game, through the real menus, the real `src/connection.c`
 A journey gives the buttons for each screen as it comes (sections, sheets, start, messages), what other
 threads do meanwhile (in-game menu, stream lost, stream ended by the PC, game closed on the PC, PC waking up)
 and what the Vita must ask the PC, in order. Any other request, screen or message fails it, as does a stream
-left open. 46 journeys: the first launch, from the search of the PC to a game; play; pause, resume, quit;
+left open. 47 journeys: the first launch, from the search of the PC to a game; play; pause, resume, quit;
 quit and restart from the in-game menu; a start cancelled; stream lost and resumed, cancelled, given up, lost
 three times quickly, lost while the game was closed; another game, accepted or declined, also from a paused
 one; a game already open on the PC resumed or quit; settings changed during a pause, with and without the

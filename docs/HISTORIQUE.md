@@ -17,6 +17,7 @@ Chaque version répond à ce que la précédente a montré : c'est le fil à sui
 <!-- table -->
 | Version | Date | En un mot |
 |---|---|---|
+| [2.0.0-rc.2](#200-rc2--lappairage-laissé-tranquille) | 25 décembre 2026 | L'appairage laissé tranquille |
 | [2.0.0-rc.1](#200-rc1--la-version-candidate-de-la-20) | 25 décembre 2026 | La version candidate de la 2.0 |
 | [2.0.0-beta.2](#200-beta2--une-appli-dun-seul-tenant) | 25 décembre 2026 | Une appli d'un seul tenant |
 | [2.0.0-beta.1](#200-beta1--le-moteur-de-la-20) | 25 décembre 2026 | Le moteur de la 2.0 |
@@ -69,11 +70,19 @@ Le réseau, le PC et le jeu s'y ajoutent.
 <!-- versions -->
 ### 2.0 "Pleine Lune" : une appli d'un seul tenant
 
+#### 2.0.0-rc.2 : L'appairage laissé tranquille
+
+25 décembre 2026 · [télécharger](https://github.com/LouisF37/VitaMoon/releases/tag/v2.0.0-rc.2) · [notes complètes](../CHANGELOG.md#200-rc2-pleine-lune-2026-12-25) · [changements du code](https://github.com/LouisF37/VitaMoon/compare/v2.0.0-rc.1...v2.0.0-rc.2)
+
+La même que la rc.1, sauf pour l'appairage avec le PC. Sa clé n'est plus chiffrée et n'est jamais remplacée : un retour à la 1.7 garde le PC appairé, et une clé illisible est signalée au lieu d'être refaite.
+
 #### 2.0.0-rc.1 : La version candidate de la 2.0
 
 25 décembre 2026 · [télécharger](https://github.com/LouisF37/VitaMoon/releases/tag/v2.0.0-rc.1) · [notes complètes](../CHANGELOG.md#200-rc1-pleine-lune-2026-12-25) · [changements du code](https://github.com/LouisF37/VitaMoon/compare/v2.0.0-beta.2...v2.0.0-rc.1)
 
 VitaMoon se met à jour tout seul depuis Aide, À propos. Un texte plus grand, une ouverture plus rapide, un jeu qui démarre un peu plus tôt. Un jeu peut être masqué, une mauvaise session baisse le débit de son jeu avec un bouton, et son rapport part sur un téléphone par un QR code. Les pages se fondent l'une dans l'autre, avec des sons doux.
+
+**Ce qu'elle a montré :** Pas essayée sur une Vita. Relue en pensant au jeu par Internet, elle a montré deux façons de perdre l'appairage avec le PC : la rc.2 a suivi le jour même, et c'est elle qu'il faut installer.
 
 #### 2.0.0-beta.2 : Une appli d'un seul tenant
 

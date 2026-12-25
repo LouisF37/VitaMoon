@@ -1,7 +1,7 @@
 # The VitaMoon guide
 
 VitaMoon shows on the PS Vita the games of a PC running [Sunshine](https://app.lizardbyte.dev/Sunshine), at home
-or over the Internet. This guide describes version **2.0.0-rc.1** (25 December 2026). The version installed is
+or over the Internet. This guide describes version **2.0.0-rc.2** (25 December 2026). The version installed is
 shown at the bottom left when the menu is selected, and in *Help > About*.
 
 En français : [GUIDE-FR.md](GUIDE-FR.md) · The journey, version after version: [HISTORY.md](HISTORY.md)
@@ -24,8 +24,13 @@ downloads it, checks it, installs it and opens again. If it is interrupted, it f
 file waits in `ux0:data/vitamoon/update` for VitaShell. *Settings > Advanced > New versions* chooses between final
 versions, betas too, or none.
 
-**Going back to a version before 2.0.** The pairing key is encrypted since 2.0.0-beta.1, and earlier versions
-cannot read it. After going back, forget the PC and pair it again.
+**Going back to a version before 2.0.** Install it over this one with VitaShell: the PCs stay paired, and the settings
+that both versions have stay. Keep the `.vpk` file of the version you play with for that. One exception: 2.0.0-beta.1
+to rc.1 encrypted the pairing key, which earlier versions cannot read. Install 2.0.0-rc.2 or a later one then, and open
+each PC once in it; it puts the key back as it was.
+
+**Do not give the whole `ux0:data/vitamoon` folder to anyone**: it holds the key with which the Vita connects to your
+PCs. The report of a session (*Sessions*, △) does not have it.
 
 ## First launch
 

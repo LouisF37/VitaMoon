@@ -1,7 +1,7 @@
 # Le guide de VitaMoon
 
 VitaMoon affiche sur la PS Vita les jeux d'un PC équipé de [Sunshine](https://app.lizardbyte.dev/Sunshine),
-à la maison ou par Internet. Ce guide décrit la version **2.0.0-rc.1** (25 décembre 2026). La version
+à la maison ou par Internet. Ce guide décrit la version **2.0.0-rc.2** (25 décembre 2026). La version
 installée s'affiche en bas à gauche quand le menu est sélectionné, et dans *Aide > À propos*.
 
 In English: [GUIDE.md](GUIDE.md) · Le parcours, version par version : [HISTORIQUE.md](HISTORIQUE.md) ·
@@ -25,8 +25,14 @@ que la nouvelle version apporte, la télécharge, la vérifie, l'installe et se 
 au prochain lancement ; au pire, le fichier attend dans `ux0:data/vitamoon/update` pour VitaShell. *Réglages > Avancé >
 Nouvelles versions* choisit entre les versions finales, les bêtas aussi, ou aucune.
 
-**Revenir à une version d'avant la 2.0.** La clé d'appairage est chiffrée depuis la 2.0.0-beta.1, et les
-versions d'avant ne savent pas la lire. Après un retour en arrière, oubliez le PC et appairez-le de nouveau.
+**Revenir à une version d'avant la 2.0.** Installez-la par-dessus avec VitaShell : les PC restent appairés, et les
+réglages qui existent dans les deux versions restent. Gardez pour cela le fichier `.vpk` de la version avec laquelle
+vous jouez. Seule exception : les versions 2.0.0-beta.1 à rc.1 chiffraient la clé d'appairage, que les versions
+d'avant ne savent pas lire. Installez alors la 2.0.0-rc.2 ou une suivante et ouvrez-y chaque PC une fois ; elle remet
+la clé comme avant.
+
+**Ne donnez à personne le dossier `ux0:data/vitamoon` en entier** : il contient la clé avec laquelle la Vita se
+connecte à vos PC. Le rapport d'une session (*Sessions*, △) ne la contient pas.
 
 ## Premier lancement
 

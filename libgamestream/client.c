@@ -130,9 +130,10 @@ static int load_unique_id(const char* keyDirectory) {
 static int load_identity(const char* keyDirectory) {
   // Read again at every gs_init: each PC has its own folder.
   gs_identity_free(&identity);
-  if (gs_identity_load(keyDirectory, &identity) != GS_OK) {
-    gs_error = "Can't read or make the certificate of this Vita";
-    return GS_FAILED;
+  int ret = gs_identity_load(keyDirectory, &identity);
+  if (ret != GS_OK) {
+    gs_error = ret == GS_BAD_KEY ? "The pairing files of this PC cannot be read" : "Can't make the certificate of this Vita";
+    return ret;
   }
 
   // The pairing sends the certificate file in hexadecimal. A larger, damaged
@@ -859,8 +860,9 @@ int gs_init(PSERVER_DATA server, char *address, unsigned short httpPort, const c
   if (load_unique_id(keyDirectory) != GS_OK)
     return GS_FAILED;
 
-  if (load_identity(keyDirectory) != GS_OK)
-    return GS_FAILED;
+  int ret = load_identity(keyDirectory);
+  if (ret != GS_OK)
+    return ret;
 
   http_init(identity.cert_pem, identity.key_pem, log_level);
 

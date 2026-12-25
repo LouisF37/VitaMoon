@@ -81,6 +81,7 @@ typedef struct {
   bool can_wake;               /* its network address is known */
   const char *vita_ip;         /* the Vita is on another network */
   bool no_pc;                  /* the first launch */
+  bool bad_key;                /* the pairing files are there and cannot be read */
 } journey;
 
 /* Games opens on the large card: the game last played, 1000 (Final Fantasy
@@ -286,6 +287,12 @@ static const journey k_journeys[] = {
    {{"games", {X}}, {"alert", {LT, X}}},
    {{0}},
    {"games", "start", "open 192.168.1.24:47989", "alert: MINI-PC does not answer", "games"}},
+
+  /* The pairing cannot be read: said at once, neither replaced nor taken for a PC asleep. */
+  {"j_pairing_unreadable", PC_IDLE,
+   {{"games", {X}}, {"alert", {X}}},
+   {{0}},
+   {"games", "start", "alert: The pairing with MINI-PC cannot be read", "games"}, .can_wake = true, .bad_key = true},
 
   /* Asleep: woken up, waited for, then the game starts by itself. */
   {"j_pc_asleep", PC_OFF,
@@ -498,9 +505,42 @@ static bool line_counts(const char *line) {
   return false;
 }
 
+static const char *const k_pairing[] = {PREVIEW_KEY_DIR "/MINI-PC/client.pem", PREVIEW_KEY_DIR "/MINI-PC/key.pem"};
+
+/* Pairing files that cannot be read, or none (made anew by the first opening). */
+static void bad_key(bool wanted) {
+  for (int i = 0; i < 2; i++) {
+    remove(k_pairing[i]);
+    FILE *f = wanted ? fopen(k_pairing[i], "w") : NULL;
+    if (f) {
+      fputs("unreadable", f);
+      fclose(f);
+    }
+  }
+}
+
+static bool bad_key_untouched(void) {
+  for (int i = 0; i < 2; i++) {
+    char text[32] = "";
+    FILE *f = fopen(k_pairing[i], "r");
+    if (f) {
+      text[fread(text, 1, sizeof(text) - 1, f)] = 0;
+      fclose(f);
+    }
+    if (strcmp(text, "unreadable") != 0)
+      return false;
+  }
+  return true;
+}
+
 static void check(void) {
   if (!cur)
     return;
+  if (cur->bad_key) {
+    if (!bad_key_untouched())
+      preview_record("pairing files written over");
+    bad_key(false);
+  }
   if (preview_stream_open() && connection_get_status() != LI_MINIMIZED)
     preview_record("stream left open");
   int n = preview_log_count(), want = 0;
@@ -561,6 +601,7 @@ bool journey_run(const char *name) {
       known_devices.count = 1;
       preview_fake_games();
     }
+    bad_key(cur->bad_key);
     config.away = cur->away;
     config_apply_auto_bitrate(&config);
     g_host_status[0].status = cur->pc.answers ? HOST_ONLINE : HOST_OFFLINE;

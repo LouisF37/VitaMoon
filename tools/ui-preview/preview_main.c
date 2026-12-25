@@ -850,6 +850,30 @@ static void scenario_messages_start(void) {
   shell_run();
 }
 
+/* Pairing files that are there and cannot be read; gone with this picture. */
+static const char *const pairing_files[] = {PREVIEW_KEY_DIR "/MINI-PC/client.pem", PREVIEW_KEY_DIR "/MINI-PC/key.pem"};
+
+static void remove_pairing(void) {
+  remove(pairing_files[0]);
+  remove(pairing_files[1]);
+}
+
+static void scenario_messages_pairing(void) {
+  fake_all();
+  atexit(remove_pairing);
+  for (int i = 0; i < 2; i++) {
+    FILE *f = fopen(pairing_files[i], "w");
+    fputs("unreadable", f);
+    fclose(f);
+  }
+  PRESS(X);
+  preview_wait(20);
+  snap("message_7_pairing_unreadable");
+  PRESS(O);
+  preview_wait(2);
+  shell_run();
+}
+
 static void scenario_messages_other(void) {
   fake_all();
   preview_pc.running = 1002;
@@ -1026,7 +1050,7 @@ static const struct {
   {"games_hidden", scenario_games_hidden}, {"update", scenario_update}, {"pcs", scenario_pcs}, {"sessions", scenario_sessions}, {"sessions_none", scenario_sessions_none},
   {"settings", scenario_settings}, {"settings_all", scenario_settings_all}, {"help", scenario_help},
   {"start", scenario_start}, {"messages", scenario_messages}, {"messages_start", scenario_messages_start},
-  {"messages_other", scenario_messages_other}, {"first_launch", scenario_first_launch},
+  {"messages_other", scenario_messages_other}, {"messages_pairing", scenario_messages_pairing}, {"first_launch", scenario_first_launch},
   {"add_pc", scenario_add_pc_screens}, {"quickmenu", scenario_quickmenu}, {"net_warning", scenario_net_warning},
   {"sky", scenario_sky}, {"tour", scenario_tour}, {"tour_next", scenario_tour_next},
 };

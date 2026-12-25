@@ -16,23 +16,23 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include <psp2/kernel/openpsid.h>
 
 #define CERT_FILE "client.pem"
 #define KEY_FILE "key.pem"
-/* The pair again, in clear, in a format nothing reads: written up to 1.7. */
-#define OLD_P12_FILE "client.p12"
 
 #define PATH_LEN 512
 #define MAX_FILE 16384   /* a PEM key or certificate is about 1.7 KB */
 
-/* Not a secret: it only makes the passphrase VitaMoon's own. */
+/* Not a secret: it only made the passphrase VitaMoon's own. */
 static const char k_salt[] = "VitaMoon pairing key v1";
 
 #define PASSPHRASE_LEN (SHA256_DIGEST_LENGTH * 2)
 
-/* SHA-256 of the salt and this console's identifier, in hexadecimal. */
+/* The passphrase of the keys that 2.0.0-beta.1 to rc.1 encrypted: SHA-256 of
+ * the salt and this console's identifier, in hexadecimal. */
 static bool passphrase(char out[PASSPHRASE_LEN + 1]) {
   SceKernelOpenPsId id;
   memset(&id, 0, sizeof(id));
@@ -49,16 +49,24 @@ static bool passphrase(char out[PASSPHRASE_LEN + 1]) {
   return true;
 }
 
+/* Whether a file is there with something in it. An empty one was cut while it
+ * was being made: nothing to lose, it goes. When in doubt it is there. */
+static bool there(const char *path) {
+  struct stat st;
+  FILE *f = fopen(path, "rb");
+  if (f == NULL)
+    return stat(path, &st) == 0;
+  bool empty = fgetc(f) == EOF && !ferror(f);
+  fclose(f);
+  if (!empty || stat(path, &st) != 0 || st.st_size != 0)
+    return true;
+  remove(path);
+  return false;
+}
+
 /* A whole small file as text; the caller frees it. */
 static char *read_text(const char *path) {
   FILE *f = fopen(path, "rb");
-  if (f == NULL) {
-    // Stopped between the two steps of write_text(): the new file is whole.
-    char temporary[PATH_LEN + 8];
-    snprintf(temporary, sizeof(temporary), "%s.new", path);
-    if (rename(temporary, path) == 0)
-      f = fopen(path, "rb");
-  }
   if (f == NULL)
     return NULL;
   char *text = malloc(MAX_FILE + 1);
@@ -68,23 +76,19 @@ static char *read_text(const char *path) {
   return text;
 }
 
-/* Written next to the file, then put in its place: a crash or a full card never
- * leaves half a key (read_text() finishes the job after a crash). */
-static bool write_text(const char *path, const char *text) {
-  char temporary[PATH_LEN + 8];
-  snprintf(temporary, sizeof(temporary), "%s.new", path);
-  FILE *f = fopen(temporary, "wb");
+/* Writes a file and reads it back: true when the card holds that text. */
+static bool write_checked(const char *path, const char *text) {
+  FILE *f = fopen(path, "wb");
   if (f == NULL)
     return false;
   size_t length = strlen(text);
   bool written = fwrite(text, 1, length, f) == length;
   written = fclose(f) == 0 && written;
-  if (written) {
-    remove(path);   /* the Vita does not rename over an existing file */
-    written = rename(temporary, path) == 0;
-  }
+  char *back = written ? read_text(path) : NULL;
+  written = back != NULL && strcmp(back, text) == 0;
+  free(back);
   if (!written)
-    remove(temporary);
+    remove(path);
   return written;
 }
 
@@ -100,14 +104,13 @@ static char *bio_text(BIO *bio) {
   return text;
 }
 
-/* The key as PEM text, encrypted when a passphrase is given. */
-static char *key_to_pem(EVP_PKEY *key, const char *pass) {
+/* The key as PEM text, not encrypted. */
+static char *key_to_pem(EVP_PKEY *key) {
   BIO *bio = BIO_new(BIO_s_mem());
   if (bio == NULL)
     return NULL;
   char *text = NULL;
-  if (PEM_write_bio_PKCS8PrivateKey(bio, key, pass ? EVP_aes_256_cbc() : NULL, (char *)pass,
-                                    pass ? PASSPHRASE_LEN : 0, NULL, NULL))
+  if (PEM_write_bio_PKCS8PrivateKey(bio, key, NULL, NULL, 0, NULL, NULL))
     text = bio_text(bio);
   BIO_free(bio);
   return text;
@@ -136,38 +139,53 @@ static X509 *cert_from_pem(const char *text) {
   return cert;
 }
 
-/* Encrypted; in clear only on a console that does not give its identifier. */
-static bool save_key(const char *path, EVP_PKEY *key) {
-  char pass[PASSPHRASE_LEN + 1];
-  bool can_encrypt = passphrase(pass);
-  if (!can_encrypt)
-    LOGW("pair", "console identifier not available: the key is kept in clear");
-  char *text = key_to_pem(key, can_encrypt ? pass : NULL);
-  OPENSSL_cleanse(pass, sizeof(pass));
-  bool saved = text != NULL && write_text(path, text);
-  free(text);
-  return saved;
+/* A key encrypted by 2.0.0-beta.1 to rc.1, put back in clear so that every
+ * version can read it. The new file is on the card, read back, before the old
+ * one goes; if anything fails the encrypted one stays, which is still read. */
+static bool put_in_clear(const char *key_path, const char *clear) {
+  char next[PATH_LEN + 8];
+  snprintf(next, sizeof(next), "%s.new", key_path);
+  if (!write_checked(next, clear))
+    return false;
+  remove(key_path);   /* the Vita does not rename over an existing file */
+  return rename(next, key_path) == 0;
 }
 
+/* The pair in the folder. Reading a key in clear writes nothing at all. */
 static bool load_pair(const char *cert_path, const char *key_path, gs_identity *out) {
-  char pass[PASSPHRASE_LEN + 1];
-  bool have_pass = passphrase(pass);
+  char next[PATH_LEN + 8];
+  snprintf(next, sizeof(next), "%s.new", key_path);
+  if (!there(key_path) && there(next))
+    rename(next, key_path);   /* put_in_clear() was cut between its two last steps */
+
   char *key_text = read_text(key_path);
-  bool in_clear = key_text != NULL && strstr(key_text, "ENCRYPTED") == NULL;
+  bool encrypted = key_text != NULL && strstr(key_text, "ENCRYPTED") != NULL;
   out->cert_pem = read_text(cert_path);
   if (out->cert_pem != NULL)
     out->cert = cert_from_pem(out->cert_pem);
-  if (key_text != NULL)
+  if (key_text != NULL) {
+    char pass[PASSPHRASE_LEN + 1];
+    bool have_pass = encrypted && passphrase(pass);
     out->key = key_from_pem(key_text, have_pass ? pass : NULL);
+    OPENSSL_cleanse(pass, sizeof(pass));
+  }
   free(key_text);
-  OPENSSL_cleanse(pass, sizeof(pass));
-  if (out->cert == NULL || out->key == NULL || X509_check_private_key(out->cert, out->key) != 1)
+  if (out->cert == NULL || out->key == NULL || X509_check_private_key(out->cert, out->key) != 1) {
+    LOGE("pair", "the pairing files of this PC cannot be used: certificate %s, key %s; left as they are",
+         out->cert ? "read" : "not read", out->key ? "read" : encrypted ? "encrypted, not read" : "not read");
     return false;
-  if (in_clear && have_pass)
-    LOGI("pair", "key of an earlier version: %s", save_key(key_path, out->key) ? "now encrypted" : "could not be encrypted");
+  }
+  out->key_pem = key_to_pem(out->key);
+  if (out->key_pem == NULL)
+    return false;
+  if (encrypted)
+    LOGI("pair", "key encrypted by an earlier 2.0: %s",
+         put_in_clear(key_path, out->key_pem) ? "in clear again" : "not written in clear this time");
   return true;
 }
 
+/* A new pair. The certificate takes its place last: as long as it is not
+ * there, nothing was ever paired with what the folder holds. */
 static bool make_pair(const char *cert_path, const char *key_path, gs_identity *out) {
   LOGI("pair", "making the certificate of this Vita for a PC");
   if (!mkcert_generate(&out->cert, &out->key))
@@ -176,33 +194,38 @@ static bool make_pair(const char *cert_path, const char *key_path, gs_identity *
   if (bio != NULL && PEM_write_bio_X509(bio, out->cert))
     out->cert_pem = bio_text(bio);
   BIO_free(bio);
-  return out->cert_pem != NULL && write_text(cert_path, out->cert_pem) && save_key(key_path, out->key);
+  out->key_pem = key_to_pem(out->key);
+  if (out->cert_pem == NULL || out->key_pem == NULL)
+    return false;
+
+  char cert_tmp[PATH_LEN + 8], key_tmp[PATH_LEN + 8], key_old[PATH_LEN + 8];
+  snprintf(cert_tmp, sizeof(cert_tmp), "%s.tmp", cert_path);
+  snprintf(key_tmp, sizeof(key_tmp), "%s.tmp", key_path);
+  snprintf(key_old, sizeof(key_old), "%s.old", key_path);
+  if (!write_checked(cert_tmp, out->cert_pem) || !write_checked(key_tmp, out->key_pem))
+    return false;
+  if (there(key_path)) {   /* a key without its certificate: of no use, set aside all the same */
+    remove(key_old);
+    if (rename(key_path, key_old) != 0)
+      return false;
+  }
+  return rename(key_tmp, key_path) == 0 && rename(cert_tmp, cert_path) == 0;
 }
 
 int gs_identity_load(const char *folder, gs_identity *out) {
-  char cert_path[PATH_LEN], key_path[PATH_LEN], old_path[PATH_LEN];
+  char cert_path[PATH_LEN], key_path[PATH_LEN];
   snprintf(cert_path, sizeof(cert_path), "%s/%s", folder, CERT_FILE);
   snprintf(key_path, sizeof(key_path), "%s/%s", folder, KEY_FILE);
-  snprintf(old_path, sizeof(old_path), "%s/%s", folder, OLD_P12_FILE);
 
   memset(out, 0, sizeof(*out));
-  if (!load_pair(cert_path, key_path, out)) {
-    bool there = out->cert_pem != NULL;
+  int ret = GS_OK;
+  if (there(cert_path))
+    ret = load_pair(cert_path, key_path, out) ? GS_OK : GS_BAD_KEY;
+  else if (!make_pair(cert_path, key_path, out))
+    ret = GS_FAILED;
+  if (ret != GS_OK)
     gs_identity_free(out);
-    if (there)
-      LOGW("pair", "certificate or key damaged, or made on another Vita: made again, the PC will ask for a pairing");
-    if (!make_pair(cert_path, key_path, out)) {
-      gs_identity_free(out);
-      return GS_FAILED;
-    }
-  }
-  remove(old_path);
-  out->key_pem = key_to_pem(out->key, NULL);
-  if (out->key_pem == NULL) {
-    gs_identity_free(out);
-    return GS_FAILED;
-  }
-  return GS_OK;
+  return ret;
 }
 
 void gs_identity_free(gs_identity *identity) {

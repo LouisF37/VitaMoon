@@ -9,13 +9,29 @@ moon ([docs/RELEASING.md](docs/RELEASING.md)). Notes are kept as they were writt
 those of their time.
 
 <!-- versions -->
-- **2.0** "Pleine Lune": [2.0.0-rc.1](#200-rc1-pleine-lune-2026-12-25), [2.0.0-beta.2](#200-beta2-pleine-lune-2026-12-25), [2.0.0-beta.1](#200-beta1-pleine-lune-2026-12-25)
+- **2.0** "Pleine Lune": [2.0.0-rc.2](#200-rc2-pleine-lune-2026-12-25), [2.0.0-rc.1](#200-rc1-pleine-lune-2026-12-25), [2.0.0-beta.2](#200-beta2-pleine-lune-2026-12-25), [2.0.0-beta.1](#200-beta1-pleine-lune-2026-12-25)
 - **1.7** "Premier Quartier": [1.7.0-rc.1](#170-rc1-premier-quartier-2026-12-22), [1.7.0-beta.4](#170-beta4-premier-quartier-2026-12-13), [1.7.0-beta.3](#170-beta3-premier-quartier-2026-12-13), [1.7.0-beta.2](#170-beta2-premier-quartier-2026-12-12), [1.7.0-beta.1](#170-beta1-premier-quartier-2026-12-11)
 - **1.6** "Premier Croissant": [1.6.0-beta.4](#160-beta4-premier-croissant-2026-12-06), [1.6.0-beta.3](#160-beta3-premier-croissant-2026-11-28), [1.6.0-beta.2](#160-beta2-premier-croissant-2026-11-22), [1.6.0-beta.1](#160-beta1-premier-croissant-2026-11-22)
 - **1.5** "Premier Croissant": [1.5.0](#150-premier-croissant-2026-11-22)
 - **1.1** "Premier Croissant": [1.1.0-beta.4](#110-beta4-premier-croissant-2026-11-19), [1.1.0-beta.3](#110-beta3-premier-croissant-2026-11-18), [1.1.0-beta.2](#110-beta2-premier-croissant-2026-11-17), [1.1.0-beta.1](#110-beta1-premier-croissant-2026-11-17)
 - **1.0** "Nouvelle Lune": [1.0.0](#100-nouvelle-lune-2026-11-17), [1.0.0-beta.11](#100-beta11-nouvelle-lune-2026-11-16), [1.0.0-beta.10](#100-beta10-nouvelle-lune-2026-11-16), [1.0.0-beta.9](#100-beta9-nouvelle-lune-2026-11-16), [1.0.0-beta.8](#100-beta8-nouvelle-lune-2026-11-16), [1.0.0-beta.7](#100-beta7-nouvelle-lune-2026-11-16), [1.0.0-beta.6](#100-beta6-nouvelle-lune-2026-11-16), [1.0.0-beta.5](#100-beta5-nouvelle-lune-2026-11-16), [1.0.0-beta.4](#100-beta4-nouvelle-lune-2026-11-16), [1.0.0-beta.3](#100-beta3-nouvelle-lune-2026-11-16), [1.0.0-beta.2](#100-beta2-nouvelle-lune-2026-11-16), [1.0.0-beta.1](#100-beta1-nouvelle-lune-2026-11-15)
 <!-- /versions -->
+
+## 2.0.0-rc.2 "Pleine Lune" (2026-12-25)
+
+rc.1 with one change: the pairing with the PC can no longer be lost by trying 2.0. **To install in place of rc.1.** Like
+it, checked on a PC only: **nothing of 2.0 has run on a Vita yet**. Keep the `.vpk` file of the version you play with.
+
+- **The pairing key is no longer encrypted** on the memory card. 2.0.0-beta.1 to rc.1 encrypted it at the first
+  connection, and versions before 2.0 cannot read it then: going back to one of them meant pairing the PC again, with a
+  code to type on it. VitaMoon now reads the key of 1.x and writes nothing. **Going back to 1.7** is installing it over
+  2.0: the PCs stay paired.
+- **A pairing that is there is never replaced.** When its files could not be read, rc.1 made new ones in their place, and
+  the PC asked for a code. A message now says so, and the files stay as they are.
+- A key already encrypted by beta.1, beta.2 or rc.1 is read, and put back as it was at the first connection.
+- As before 2.0, whoever has the whole `ux0:data/vitamoon` folder can use its key: do not give it to anyone. The report of
+  a session does not have it.
+- Why, and what was checked: [docs/design/tests-2.0.md](docs/design/tests-2.0.md).
 
 ## 2.0.0-rc.1 "Pleine Lune" (2026-12-25)
 

@@ -13,7 +13,7 @@ Everything here was checked on a PC only. On the Vita:
 | Restart the connection | quick menu during a game | the game comes back where it was; log lines `restart the connection`, `started in N ms` |
 | Keep going after a loss | off, on, off, when the Wi-Fi loses frames; away from home if possible | by eye: a damaged picture rather than a frozen one; log lines `Going on without the lost frame`, `decode error`, `stall` |
 | A full picture asked for again | nothing to do | log line `No key frame N ms after asking for it: asking again` |
-| The pairing key | nothing to do: the PC stays paired | log line `key of an earlier version: now encrypted`, once per PC |
+| The pairing key | (encrypted then; no longer since rc.2, below) | |
 | Waking the PC | from the home screen, the PC asleep | log line `signal sent N more times` |
 
 The settings of the engine that the tests of 1.7 settled have not changed ([tests-1.7.md](tests-1.7.md)).
@@ -91,3 +91,23 @@ the mark goes to its place in 0.43 s instead of 0.64. **Expected: about 2 s**, t
 
 **The update can only be tried from the version that has it**: that one is installed with VitaShell; the next one, by
 itself. To try it without waiting: install the version candidate, then publish the next one.
+
+## 2.0.0-rc.2: the pairing left alone
+
+Published on 25 December 2026, a few hours after rc.1, and to be tried in its place. A pairing can only be made again at
+the PC, where a code is typed: for someone who plays over the Internet, losing it means not playing. Reading rc.1 again
+with that in mind showed two ways to lose it:
+
+- rc.1 encrypted the key at the first connection. This had only run on a PC, and 1.7 cannot read such a key: going back
+  to it would have meant pairing again.
+- When it could not read the pair, rc.1 made a new one in its place. Up to 1.7, VitaMoon never did.
+
+What it was for, a memory card read by someone else, is a small risk next to that one. The encryption may come back later,
+with the old key kept until the new one has been read back.
+
+| | Checked on a PC | To check on the Vita |
+|---|---|---|
+| A pairing of 1.7 is read, its files not written | `test_identity.c`: same file, same date | the PC opens without asking for a code; no line about the key in the log |
+| Going back to 1.7 | the pair made or left by 2.0 read the way 1.7 reads it; the settings 2.0 saved, read by the code of 1.7: the same values, but for the statistics on screen, which come back to off | 1.7.0-rc.1 installed over it opens the PC |
+| A key encrypted by rc.1 | read, put in clear; cut in the middle; card that refuses the write | log line `key encrypted by an earlier 2.0: in clear again` |
+| A pair that cannot be read | said on screen, files untouched, the PC not taken for one asleep (a journey) | |

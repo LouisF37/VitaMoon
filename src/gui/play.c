@@ -205,6 +205,10 @@ void play_say_unreachable(int code, const char *pc) {
     case GS_OUT_OF_MEMORY:
       kit_error(tr("Not enough memory"), "%s", tr("Close VitaMoon, open it again, then try once more."));
       break;
+    case GS_BAD_KEY:
+      snprintf(title, sizeof(title), tr("The pairing with %s cannot be read"), pc);
+      kit_error(title, "%s", tr("Its files were left as they are: close VitaMoon and try again. If it goes on, forget this PC in its options and add it again. Do it near the PC: a code has to be typed there."));
+      break;
     case GS_UNSUPPORTED_VERSION:
       kit_error(tr("This version of Sunshine is not supported"), "%s", detail());
       break;
@@ -328,7 +332,8 @@ static outcome find_pc(device_info_t *pc) {
       gs_update_status(&server);
     return DONE;
   }
-  if (ret == GS_OUT_OF_MEMORY || ret == GS_INVALID || ret == GS_UNSUPPORTED_VERSION || ret == GS_ERROR) {
+  if (ret == GS_OUT_OF_MEMORY || ret == GS_INVALID || ret == GS_UNSUPPORTED_VERSION || ret == GS_ERROR ||
+      ret == GS_BAD_KEY) {
     play_say_unreachable(ret, pc->name);
     return STOP;
   }

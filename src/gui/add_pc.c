@@ -615,9 +615,10 @@ bool add_pc(void) {
 bool add_pc_pair_again(device_info_t *pc) {
   kit_page_draw before = kit_page();
   snprintf(server_address, sizeof(server_address), "%s", pc->internal);
-  bool ok = play_open_pc(&server, pc->name, server_address, pc->port) == GS_OK;
+  int ret = play_open_pc(&server, pc->name, server_address, pc->port);
+  bool ok = ret == GS_OK;
   if (!ok)
-    play_say_unreachable(GS_IO_ERROR, pc->name);
+    play_say_unreachable(ret == GS_BAD_KEY ? GS_BAD_KEY : GS_IO_ERROR, pc->name);
   else
     ok = server.paired || pair_step(pc->name, -1);
   if (ok)

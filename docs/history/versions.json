@@ -489,6 +489,24 @@
    "es": "VitaMoon se actualiza solo desde Ayuda, Acerca de. Un texto más grande, una apertura más rápida, un juego que empieza un poco antes. Un juego se puede ocultar, una mala sesión baja el bitrate de su juego con un botón, y su informe pasa a un teléfono con un código QR. Las secciones se funden entre sí, con sonidos suaves."
   },
   "learned": {
+   "en": "Not tried on a Vita. Read again with play over the Internet in mind, it showed two ways to lose the pairing with the PC: rc.2 followed the same day, and is the one to install.",
+   "fr": "Pas essayée sur une Vita. Relue en pensant au jeu par Internet, elle a montré deux façons de perdre l'appairage avec le PC : la rc.2 a suivi le jour même, et c'est elle qu'il faut installer."
+  },
+  "name": "Pleine Lune"
+ },
+ {
+  "version": "2.0.0-rc.2",
+  "date": "2026-12-25",
+  "title": {
+   "en": "The pairing left alone",
+   "fr": "L'appairage laissé tranquille"
+  },
+  "brought": {
+   "en": "The same as rc.1, but for the pairing with the PC. Its key is no longer encrypted and is never replaced: going back to 1.7 keeps the PC paired, and a key that cannot be read is said instead of being made again.",
+   "fr": "La même que la rc.1, sauf pour l'appairage avec le PC. Sa clé n'est plus chiffrée et n'est jamais remplacée : un retour à la 1.7 garde le PC appairé, et une clé illisible est signalée au lieu d'être refaite.",
+   "es": "La misma que la rc.1, salvo en el emparejamiento con el PC. Su clave ya no se cifra y nunca se sustituye: al volver a la 1.7 el PC sigue emparejado, y una clave ilegible se avisa en lugar de rehacerse."
+  },
+  "learned": {
    "en": "",
    "fr": ""
   },

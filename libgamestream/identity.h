@@ -4,10 +4,9 @@
  * The certificate and private key by which a PC knows this Vita once paired,
  * one pair per PC, in the PC's folder (client.pem, key.pem).
  *
- * Whoever holds the key can control the PC as the Vita does, so it is written
- * encrypted (since 2.0) with a passphrase made from this console's identifier:
- * a memory card or a backup read elsewhere does not give it away. A program
- * running on this Vita could still work the passphrase out.
+ * Whoever holds the key can control the PC as the Vita does: the folder is not
+ * to be given to anyone. 2.0.0-beta.1 to rc.1 encrypted it on the card, which
+ * earlier versions cannot read; since rc.2 it is in clear again, as in 1.x.
  */
 #pragma once
 
@@ -21,9 +20,11 @@ typedef struct {
   char *key_pem;
 } gs_identity;
 
-/* Reads the pair of a folder. A key in clear (VitaMoon 1.x) is written again,
- * encrypted. A pair that is missing, damaged or made on another Vita is made
- * anew: the PC then asks for a pairing. GS_OK or GS_FAILED. */
+/* Reads the pair of a folder; makes one when there is no certificate, which is
+ * a PC never paired. A pair that is there is never replaced: when it cannot be
+ * read, GS_BAD_KEY, and its files stay as they are. GS_FAILED when a new pair
+ * could not be made. A key encrypted by 2.0.0-beta.1 to rc.1 is written in
+ * clear again; one in clear is only read. */
 int gs_identity_load(const char *folder, gs_identity *out);
 
 void gs_identity_free(gs_identity *identity);
