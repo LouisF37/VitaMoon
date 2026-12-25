@@ -32,6 +32,7 @@ typedef struct {
   unsigned seconds;
   int fps_x10;                    /* pictures shown a second */
   int asked_fps;                  /* what the stream was asked for; 0: not known */
+  int asked_kbps;                 /* ... and its bitrate (since 2.0.0-rc.1); 0: not known */
   int delay_x10;                  /* first packet to screen, ms */
   unsigned kbps;
   unsigned lost;                  /* pictures lost on the way */
@@ -55,8 +56,11 @@ static inline void session_copy(char *out, size_t n, const char *text) {
 }
 
 static inline int session_format(const session_entry *s, char *out, size_t n) {
-  int w = snprintf(out, n, "%s\t%d\t%u\t%d\t%d\t%d\t%u\t%u\t%d\t%u\t%d\t%d\t%s\t%s\t%s\n", s->when, s->id, s->seconds,
-                   s->fps_x10, s->asked_fps, s->delay_x10, s->kbps, s->lost, s->cuts, s->frozen_ms, s->signal,
+  /* "60@8000": the versions before read the 60 and leave the rest */
+  char asked[32];
+  snprintf(asked, sizeof(asked), s->asked_kbps > 0 ? "%d@%d" : "%d", s->asked_fps, s->asked_kbps);
+  int w = snprintf(out, n, "%s\t%d\t%u\t%d\t%s\t%d\t%u\t%u\t%d\t%u\t%d\t%d\t%s\t%s\t%s\n", s->when, s->id, s->seconds,
+                   s->fps_x10, asked, s->delay_x10, s->kbps, s->lost, s->cuts, s->frozen_ms, s->signal,
                    s->away ? 1 : 0, s->marks[0] ? s->marks : "-", s->pc[0] ? s->pc : "-", s->name);
   return w > 0 && (size_t)w < n ? w : -1;
 }
@@ -83,6 +87,8 @@ static inline bool session_parse(char *line, session_entry *s) {
   s->seconds = (unsigned)strtoul(field[2], NULL, 10);
   s->fps_x10 = atoi(field[3]);
   s->asked_fps = atoi(field[4]);
+  const char *kbps = strchr(field[4], '@');
+  s->asked_kbps = kbps ? atoi(kbps + 1) : 0;
   s->delay_x10 = atoi(field[5]);
   s->kbps = (unsigned)strtoul(field[6], NULL, 10);
   s->lost = (unsigned)strtoul(field[7], NULL, 10);
@@ -147,6 +153,7 @@ static inline void session_join(const session_entry *a, const session_entry *b, 
   r.seconds = a->seconds + b->seconds;
   r.fps_x10 = session_mean(a->fps_x10, a->seconds, b->fps_x10, b->seconds);
   r.asked_fps = b->asked_fps ? b->asked_fps : a->asked_fps;
+  r.asked_kbps = b->asked_kbps ? b->asked_kbps : a->asked_kbps;
   r.delay_x10 = session_mean(a->delay_x10, a->seconds, b->delay_x10, b->seconds);
   r.kbps = (unsigned)session_mean((int)a->kbps, a->seconds, (int)b->kbps, b->seconds);
   r.lost = a->lost + b->lost;
@@ -215,6 +222,22 @@ static inline session_say session_advice(const session_entry *s) {
   if (s->signal >= 0 && s->signal < 50)
     return SESSION_SAY_FAR;
   return s->away ? SESSION_SAY_AWAY : SESSION_SAY_WIFI;
+}
+
+/* The bitrate to try after a session that the network spoiled: about three
+ * quarters of the one it had, among those the settings offer. 0: none, the
+ * advice is another one or it is already the lowest. now: what the game would
+ * have today, for a session that does not say. */
+static inline int session_bitrate_to_try(const session_entry *s, int now) {
+  static const int k_steps[] = {15000, 12000, 10000, 8000, 6000, 5000, 4000, 3000};
+  session_say why = session_advice(s);
+  if (why != SESSION_SAY_FAR && why != SESSION_SAY_AWAY && why != SESSION_SAY_WIFI)
+    return 0;
+  int had = s->asked_kbps > 0 ? s->asked_kbps : now;
+  for (int i = 0; i < (int)(sizeof(k_steps) / sizeof(k_steps[0])); i++)
+    if ((long long)k_steps[i] * 100 <= (long long)had * 78)
+      return k_steps[i];
+  return 0;
 }
 
 /* ---------------- the list ---------------- */

@@ -15,7 +15,9 @@
 #include "pcs.h"
 #include "play.h"
 #include "say.h"
+#include "../config.h"
 #include "../i18n.h"
+#include "../log.h"
 #include "../sessions.h"
 
 #include <psp2/ctrl.h>
@@ -62,7 +64,37 @@ static const session_entry *selected(void) {
   return list.at < list.count && shown[list.at] < count ? &all[shown[list.at]] : NULL;
 }
 
+/* The bitrate this session suggests for its game: only from its last one, and
+ * not when the game already has it or less. *has: it does. */
+static int bitrate_to_try(const session_entry *s, bool *has) {
+  *has = false;
+  if (sessions_last_of(s->id) != s || !games_find(s->id))
+    return 0;
+  int own = games_options(s->id).kbps;
+  int to = session_bitrate_to_try(s, own ? own : config_stream_bitrate(&config));
+  *has = to && own && own <= to;
+  return *has ? 0 : to;
+}
+
+static void lower_bitrate(const session_entry *s, int kbps) {
+  char rate[32];
+  game_options o = games_options(s->id);
+  o.kbps = kbps;
+  games_set_options(&o);
+  say_bitrate(kbps, rate, sizeof(rate));
+  LOGI("sessions", "app %d: %d kbps from now on, on the advice of its last session", s->id, kbps);
+  kit_toast(tr("%s: %s from the next time on"), s->name, rate);
+}
+
 static const char *advice(const session_entry *s, char *buf, size_t n) {
+  bool lowered;
+  bitrate_to_try(s, &lowered);
+  if (lowered) {
+    char rate[32];
+    say_bitrate(games_options(s->id).kbps, rate, sizeof(rate));
+    snprintf(buf, n, tr("This game now asks for %s: play it again to compare."), rate);
+    return buf;
+  }
   switch (session_advice(s)) {
     case SESSION_SAY_FINE: return tr("Nothing to report: the picture never stopped.");
     case SESSION_SAY_FINE_CUTS: return tr("Nothing to worry about: only short cuts.");
@@ -148,7 +180,7 @@ static void draw(bool on) {
     draw_card(selected());
 }
 
-enum { OPT_AGAIN = 1, OPT_ONLY, OPT_ALL, OPT_REMOVE };
+enum { OPT_AGAIN = 1, OPT_BITRATE, OPT_ONLY, OPT_ALL, OPT_REMOVE };
 
 static void play_again(const session_entry *s) {
   const game_entry *g = games_find(s->id);
@@ -168,10 +200,16 @@ static void play_again(const session_entry *s) {
 static void options(const session_entry *s) {
   char when[64];
   say_when(s->when, when, sizeof(when));
-  sheet_row rows[4];
+  sheet_row rows[6];
+  bool lowered;
+  int to = bitrate_to_try(s, &lowered);
   int n = 0;
   memset(rows, 0, sizeof(rows));
   rows[n++] = (sheet_row){.id = OPT_AGAIN, .label = tr("Play again")};
+  if (to) {
+    rows[n] = (sheet_row){.id = OPT_BITRATE, .label = tr("Lower the bitrate")};
+    say_bitrate(to, rows[n++].value, sizeof(rows[0].value));
+  }
   if (only_game)
     rows[n++] = (sheet_row){.id = OPT_ALL, .label = tr("See all the sessions")};
   else
@@ -180,6 +218,7 @@ static void options(const session_entry *s) {
   rows[n++] = (sheet_row){.id = OPT_REMOVE, .kind = SHEET_DANGER, .label = tr("Remove from the list")};
   switch (kit_sheet(s->name, when, rows, n, 0, false)) {
     case OPT_AGAIN: play_again(s); break;
+    case OPT_BITRATE: lower_bitrate(s, to); break;
     case OPT_ONLY:
       snprintf(only_name, sizeof(only_name), "%s", s->name);
       only_game = s->id;
@@ -205,6 +244,11 @@ static bool act(const kit_input *in, bool first) {
   if (shell_touch(in, first, list.count, &list.at) || kit_confirm(in)) {
     if (s)
       play_again(s);
+  } else if ((in->pressed & SCE_CTRL_SQUARE) && s) {
+    bool lowered;
+    int to = bitrate_to_try(s, &lowered);
+    if (to)
+      lower_bitrate(s, to);
   } else if ((in->pressed & SCE_CTRL_TRIANGLE) && s) {
     options(s);
   } else if (kit_cancel(in) && only_game) {   /* back to all of them first */
@@ -219,7 +263,16 @@ static bool act(const kit_input *in, bool first) {
 static int hints(theme_hint_item *out) {
   int n = 0;
   if (list.count) {
+    static char to_try[64];
+    bool lowered;
+    int to = selected() ? bitrate_to_try(selected(), &lowered) : 0;
     out[n++] = (theme_hint_item){theme_confirm_glyph(), tr("Play again")};
+    if (to) {
+      char rate[32];
+      say_bitrate(to, rate, sizeof(rate));
+      snprintf(to_try, sizeof(to_try), tr("Lower to %s"), rate);
+      out[n++] = (theme_hint_item){GLYPH_SQUARE, to_try};
+    }
     out[n++] = (theme_hint_item){GLYPH_TRIANGLE, tr("Options")};
   }
   out[n++] = (theme_hint_item){theme_cancel_glyph(), only_game ? tr("All the sessions") : tr("Menu")};

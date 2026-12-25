@@ -344,7 +344,7 @@ static void draw(bool on) {
 
 /* ---- the options of a PC ---- */
 
-enum { OPT_GAMES = 1, OPT_WAKE, OPT_TEST, OPT_CONNECTION, OPT_ADDRESS, OPT_NAME, OPT_FORGET };
+enum { OPT_GAMES = 1, OPT_WAKE, OPT_TEST, OPT_CONNECTION, OPT_ADDRESS, OPT_NAME, OPT_HIDDEN, OPT_FORGET };
 
 /* An address typed by the user: spaces dropped, ":port" understood. */
 static void change_address(device_info_t *pc) {
@@ -403,13 +403,35 @@ static bool forget(device_info_t *pc) {
   return true;
 }
 
+/* The games left out of Games: choosing one shows it again. */
+static void hidden_games(void) {
+  enum { ROWS = 14 };
+  bool again = false;
+  for (;;) {
+    const games_list *g = games();
+    sheet_row rows[ROWS];
+    int n = 0;
+    memset(rows, 0, sizeof(rows));
+    for (int i = g->shown; i < g->count && n < ROWS; i++, n++) {
+      const game_entry *e = &g->game[g->order[i]];
+      rows[n] = (sheet_row){.id = i + 1, .label = e->name};
+      snprintf(rows[n].value, sizeof(rows[n].value), "%s", tr("Show"));
+    }
+    int chosen = n ? kit_sheet(tr("Hidden games"), tr("Choose one to see it again in Games"), rows, n, 0, again) : 0;
+    if (chosen <= 0)
+      return;
+    again = true;
+    games_set_hidden(g->game[g->order[chosen - 1]].id, false);
+  }
+}
+
 static void options(void) {
   int at = 0;
   bool again = false;
   while (selected()) {
     device_info_t *pc = selected();
     int state = pcs_state(shown[list.at]);
-    sheet_row rows[8];
+    sheet_row rows[10];
     int n = 0;
     memset(rows, 0, sizeof(rows));
     rows[n++] = (sheet_row){.id = OPT_GAMES, .label = tr("See its games")};
@@ -421,6 +443,11 @@ static void options(void) {
     rows[n] = (sheet_row){.id = OPT_ADDRESS, .kind = SHEET_VALUE, .label = tr("Address")};
     snprintf(rows[n++].value, sizeof(rows[0].value), "%.60s", route_address(pc, config.away));
     rows[n++] = (sheet_row){.id = OPT_NAME, .label = tr("Rename")};
+    int hidden = shown[list.at] == games_pc_index() ? games()->count - games()->shown : 0;
+    if (hidden) {
+      rows[n] = (sheet_row){.id = OPT_HIDDEN, .kind = SHEET_VALUE, .label = tr("Hidden games")};
+      snprintf(rows[n++].value, sizeof(rows[0].value), "%d", hidden);
+    }
     rows[n++] = (sheet_row){.kind = SHEET_GAP};
     rows[n++] = (sheet_row){.id = OPT_FORGET, .kind = SHEET_DANGER, .label = tr("Forget this PC")};
     at = kit_sheet(pc->name, pcs_state_text(state), rows, n, at, again);
@@ -445,6 +472,7 @@ static void options(void) {
       }
       case OPT_ADDRESS: change_address(pc); break;
       case OPT_NAME: change_name(pc); break;
+      case OPT_HIDDEN: hidden_games(); break;
       case OPT_FORGET:
         if (forget(pc))
           enter();

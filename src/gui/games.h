@@ -28,6 +28,8 @@ void games_load(void);
 const games_list *games(void);
 const game_entry *games_find(int id);
 void games_set_favourite(int id, bool on);
+/* Leaves a game out of Games, or puts it back. */
+void games_set_hidden(int id, bool on);
 
 game_options games_options(int id);
 void games_set_options(const game_options *o);

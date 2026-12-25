@@ -29,6 +29,7 @@
 #define X   SCE_CTRL_CROSS
 #define O   SCE_CTRL_CIRCLE
 #define TRI SCE_CTRL_TRIANGLE
+#define SQ  SCE_CTRL_SQUARE
 #define UP  SCE_CTRL_UP
 #define DN  SCE_CTRL_DOWN
 #define LT  SCE_CTRL_LEFT
@@ -98,6 +99,19 @@ static const journey k_journeys[] = {
    {{"games", {DN, RT, RT, X}}},
    {{AT_PLAYING, 5000, DO_PC_ENDS, 1}},
    {"games", "start", "launch 1002", "connect", "stop", "games"}},
+
+  /* a bad session lowers the bitrate of its game with one button; the others keep theirs */
+  {"j_lower_bitrate", PC_IDLE,
+   {{"games", {O, DN, DN, X}}, {"sessions", {DN, DN, DN, DN, SQ, X}}, {"sessions", {UP, UP, UP, X}}},
+   {{AT_PLAYING, 3000, DO_PC_ENDS, 1}, {AT_PLAYING, 3000, DO_PC_ENDS, 1}},
+   {"games", "sessions", "start", "launch 1007", "bitrate 6000", "connect", "stop", "sessions",
+    "start", "launch 1000", "bitrate 8000", "connect", "stop", "sessions"}},
+
+  /* a hidden game is no longer the one offered first */
+  {"j_hide_game", PC_IDLE,
+   {{"games", {TRI, UP, X, W, X}}, {"sheet"}},
+   {{AT_PLAYING, 3000, DO_PC_ENDS, 1}},
+   {"games", "start", "launch 1001", "connect", "stop", "games"}},
 
   {"j_pause_resume_quit", PC_IDLE,
    {{"games", {X}}, {"games", {X}}, {"games", {TRI, UP, X}}, {"sheet"}, {"confirm", {RT, X}}},

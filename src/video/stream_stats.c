@@ -225,6 +225,7 @@ static volatile bool s_running = false;
 static pthread_t s_thread;
 static bool s_thread_created = false;
 static SceUID s_fd = -1;
+static int s_asked_kbps = 0;    /* the bitrate asked for, the game's own or the usual one */
 static int s_width, s_height, s_fps;
 
 static char s_overlay[2][OVERLAY_LINES][OVERLAY_LINE_LEN];
@@ -770,7 +771,7 @@ static void open_session_files(void) {
              "date: %04d-%02d-%02d %02d:%02d:%02d\n"
              "stream: %dx%d @ %d fps, requested bitrate %d kbps, packets %d bytes, %s connection\n",
              BUILD_ID, t.year, t.month, t.day, t.hour, t.minute, t.second,
-             s_width, s_height, s_fps, config_stream_bitrate(&config), config.stream.packetSize,
+             s_width, s_height, s_fps, s_asked_kbps, config.stream.packetSize,
              config.away ? "Away" : "Home");
     write_fd(info, line);
     snprintf(line, sizeof(line),
@@ -1026,6 +1027,7 @@ static void save_played(void) {
   s.seconds = (unsigned)(play_ms / 1000);
   s.fps_x10 = (int)(play_shown * 10000 / play_ms);
   s.asked_fps = s_fps;
+  s.asked_kbps = s_asked_kbps;
   s.delay_x10 = play_r2p_n ? (int)(play_r2p_sum / play_r2p_n / 100) : 0;
   s.kbps = (unsigned)(play_bytes * 8 / play_ms);
   s.lost = (unsigned)play_lost;
@@ -1537,7 +1539,8 @@ uint32_t stream_stats_elapsed_s(void) {
   return (uint32_t)((sceKernelGetProcessTimeWide() - start) / 1000000u);
 }
 
-void stream_stats_set_app(int app_id, const char *name, const char *pc) {
+void stream_stats_set_app(int app_id, const char *name, const char *pc, int kbps) {
+  s_asked_kbps = kbps;
   s_app_id = app_id;
   snprintf(s_app_name, sizeof(s_app_name), "%s", name);
   snprintf(s_app_pc, sizeof(s_app_pc), "%s", pc);

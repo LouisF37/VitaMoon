@@ -8,7 +8,7 @@ out="${1:-$here/out}"
 : > "$out/report.txt"
 for lang in en fr es; do
   mkdir -p "$out/$lang"
-  for scenario in splash games games_open pcs sessions sessions_none settings settings_all help start messages messages_start messages_other first_launch add_pc quickmenu net_warning; do
+  for scenario in splash games games_open games_hidden pcs sessions sessions_none settings settings_all help start messages messages_start messages_other first_launch add_pc quickmenu net_warning; do
     "$out/preview" "$scenario" "$lang" "$out/$lang" 2>> "$out/report.$lang.tmp" || echo "$lang/$scenario: exit $?" >> "$out/report.txt"
   done
   for state in off none none_off version away away_only at_home no_pc; do

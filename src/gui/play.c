@@ -498,7 +498,7 @@ static outcome start_stream(int id, bool visible) {
     audio->capabilities |= CAPABILITY_SLOW_OPUS_DECODER;
 
   wake_pc_stop();          /* the network is for the stream now */
-  stream_stats_set_app(id, open_game.name, open_game.pc);
+  stream_stats_set_app(id, open_game.name, open_game.pc, stream.bitrate);
   started_with = read_start_settings();
   LiSetVideoReorderWaitUs((uint32_t)(config.video_reorder_wait_ms > 0 ? config.video_reorder_wait_ms : 0) * 1000);
   if (visible)

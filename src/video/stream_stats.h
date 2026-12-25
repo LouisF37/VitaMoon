@@ -88,7 +88,7 @@ typedef struct {
 
 /* The game being streamed and its PC: the session goes to the list of the
  * sessions (src/sessions.h) when the stream ends or is paused. */
-void stream_stats_set_app(int app_id, const char *name, const char *pc);
+void stream_stats_set_app(int app_id, const char *name, const char *pc, int kbps);
 void stream_stats_on_resume(void);
 bool stream_stats_read_last(int app_id, stream_last_session *out);
 

@@ -28,6 +28,7 @@
 typedef struct {
   int id;
   bool favourite;
+  bool hidden;             /* left out of Games on this Vita; still on the PC */
   int pc_order;            /* place in the PC's own list */
   const char *when;        /* last played, "YYYY-MM-DD HH:MM"; "" when never */
   char name[96];
@@ -36,8 +37,10 @@ typedef struct {
 typedef struct {
   char covers[256];        /* folder of this PC's covers */
   int count;
+  int shown;               /* those not hidden: the first ones of order[] */
   game_entry game[GAMES_MAX];
-  short order[GAMES_MAX];  /* as shown: favourites, then the last played, then the PC's order */
+  short order[GAMES_MAX];  /* as shown: favourites, then the last played, then the PC's order;
+                              the hidden ones at the end */
 } games_list;
 
 /* One tab-separated field; *p moves past it (NULL after the last one). */
@@ -97,8 +100,11 @@ static inline bool games_parse_line(games_list *g, char *line, bool first) {
 
 /* Puts order[] in the order shown (few games, already almost in order). */
 static inline void games_sort(games_list *g) {
-  for (int i = 0; i < g->count; i++)
+  g->shown = 0;
+  for (int i = 0; i < g->count; i++) {
     g->order[i] = (short)i;
+    g->shown += !g->game[i].hidden;
+  }
   for (int i = 1; i < g->count; i++) {
     short moving = g->order[i];
     const game_entry *m = &g->game[moving];
@@ -107,7 +113,7 @@ static inline void games_sort(games_list *g) {
     for (; j >= 0; j--) {
       const game_entry *o = &g->game[g->order[j]];
       lib_sort_key other = {o->favourite, o->when, o->pc_order};
-      if (lib_compare(&other, &key) <= 0)
+      if (o->hidden != m->hidden ? !o->hidden : lib_compare(&other, &key) <= 0)
         break;
       g->order[j + 1] = g->order[j];
     }
@@ -119,7 +125,7 @@ static inline void games_sort(games_list *g) {
 static inline const game_entry *games_latest(const games_list *g) {
   const game_entry *best = NULL;
   for (int i = 0; i < g->count; i++)
-    if (g->game[i].when[0] && (!best || strcmp(g->game[i].when, best->when) > 0))
+    if (!g->game[i].hidden && g->game[i].when[0] && (!best || strcmp(g->game[i].when, best->when) > 0))
       best = &g->game[i];
   return best;
 }

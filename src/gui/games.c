@@ -31,6 +31,7 @@
 #include <string.h>
 
 static games_list list;
+static void complete(void);
 
 static void data_path(char *out, size_t n, const char *pc, const char *file) {
   size_t l = strlen(config.key_dir);
@@ -70,56 +71,66 @@ void games_use_pc(const char *name) {
   games_load();
 }
 
-/* ---------------- favourites ---------------- */
+/* ---------------- favourites, and hidden games ---------------- */
 
-/* App ids, one per line in favorites.txt, whatever the PC (since 1.1). */
-static int favourites[GAMES_MAX];
-static int favourite_count = -1;   /* -1: not read yet */
+/* App ids, one per line in a file, whatever the PC. */
+typedef struct {
+  const char *file;
+  int id[GAMES_MAX];
+  int count;
+  bool read;
+} id_set;
+static id_set favourites = {.file = "favorites.txt"};   /* since 1.1 */
+static id_set hidden = {.file = "hidden.txt"};
 
-static void favourites_load(void) {
-  if (favourite_count >= 0)
-    return;
-  favourite_count = 0;
-  char path[512];
-  data_path(path, sizeof(path), NULL, "favorites.txt");
-  FILE *f = fopen(path, "r");
-  if (!f)
-    return;
-  int id;
-  while (favourite_count < GAMES_MAX && fscanf(f, "%d", &id) == 1)
-    favourites[favourite_count++] = id;
-  fclose(f);
-}
-
-static int favourite_at(int id) {
-  for (int i = 0; i < favourite_count; i++)
-    if (favourites[i] == id)
+static int set_find(id_set *s, int id) {
+  if (!s->read) {
+    s->read = true;
+    char path[512];
+    data_path(path, sizeof(path), NULL, s->file);
+    FILE *f = fopen(path, "r");
+    int one;
+    while (f && s->count < GAMES_MAX && fscanf(f, "%d", &one) == 1)
+      s->id[s->count++] = one;
+    if (f)
+      fclose(f);
+  }
+  for (int i = 0; i < s->count; i++)
+    if (s->id[i] == id)
       return i;
   return -1;
 }
 
-void games_set_favourite(int id, bool on) {
-  int at = favourite_at(id);
-  if (on == (at >= 0) || (on && favourite_count >= GAMES_MAX))
-    return;
+/* False when nothing changed. */
+static bool set_change(id_set *s, int id, bool on) {
+  int at = set_find(s, id);
+  if (on == (at >= 0) || (on && s->count >= GAMES_MAX))
+    return false;
   if (on)
-    favourites[favourite_count++] = id;
+    s->id[s->count++] = id;
   else
-    favourites[at] = favourites[--favourite_count];
+    s->id[at] = s->id[--s->count];
   char path[512];
-  data_path(path, sizeof(path), NULL, "favorites.txt");
+  data_path(path, sizeof(path), NULL, s->file);
   FILE *f = fopen(path, "w");
-  if (f) {
-    for (int i = 0; i < favourite_count; i++)
-      fprintf(f, "%d\n", favourites[i]);
-    fclose(f);
-  } else {
-    LOGW("games", "favourites not saved: %s cannot be written", path);
+  if (!f) {
+    LOGW("games", "%s cannot be written: not kept for next time", path);
+    return true;
   }
-  for (int i = 0; i < list.count; i++)
-    if (list.game[i].id == id)
-      list.game[i].favourite = on;
-  games_sort(&list);
+  for (int i = 0; i < s->count; i++)
+    fprintf(f, "%d\n", s->id[i]);
+  fclose(f);
+  return true;
+}
+
+void games_set_favourite(int id, bool on) {
+  if (set_change(&favourites, id, on))
+    complete();
+}
+
+void games_set_hidden(int id, bool on) {
+  if (set_change(&hidden, id, on))
+    complete();
 }
 
 /* ---------------- settings for one game ---------------- */
@@ -240,12 +251,12 @@ static void import_sessions(const char *pc) {
   LOGI("games", "last sessions taken over from the version before: %d", found);
 }
 
-/* What the Vita knows of each game: favourite or not, when it was last played. */
+/* What the Vita knows of each game: favourite or hidden, when it was last played. */
 static void complete(void) {
-  favourites_load();
   for (int i = 0; i < list.count; i++) {
     const session_entry *last = sessions_last_of(list.game[i].id);
-    list.game[i].favourite = favourite_at(list.game[i].id) >= 0;
+    list.game[i].favourite = set_find(&favourites, list.game[i].id) >= 0;
+    list.game[i].hidden = set_find(&hidden, list.game[i].id) >= 0;
     list.game[i].when = last ? last->when : "";
   }
   games_sort(&list);

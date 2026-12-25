@@ -134,7 +134,7 @@ void touchabsolute_enable(bool enable) {}
 void keyboardsystem_set_layout(int layout) {}
 void keyboardsystem_open_keyboard(void) {}
 /* A stream counts as a session of 42 minutes, without a cut. */
-void stream_stats_set_app(int app_id, const char *name, const char *pc) {
+void stream_stats_set_app(int app_id, const char *name, const char *pc, int kbps) {
   session_entry e;
   memset(&e, 0, sizeof(e));
   snprintf(e.when, sizeof(e.when), "%s", "2026-11-15 20:58");
@@ -142,6 +142,7 @@ void stream_stats_set_app(int app_id, const char *name, const char *pc) {
   e.seconds = 42 * 60;
   e.fps_x10 = 586;
   e.asked_fps = 60;
+  e.asked_kbps = kbps;
   e.delay_x10 = 412;
   e.kbps = 5900;
   e.signal = 64;
@@ -318,6 +319,7 @@ static void fake_sessions(void) {
     e.seconds = k->seconds;
     e.fps_x10 = k->fps_x10;
     e.asked_fps = k->cuts < 0 ? 0 : 60;
+    e.asked_kbps = k->cuts < 0 ? 0 : k->away ? 6000 : 8000;
     e.delay_x10 = k->delay_x10;
     e.kbps = (unsigned)k->kbps;
     e.lost = (unsigned)k->lost;
@@ -403,6 +405,30 @@ static void scenario_games(void) {
   PRESS(O);
   preview_tap(100, 200);
   snap("games_12_sessions_touched");
+  preview_wait(2);
+  shell_run();
+}
+
+/* Games left out of the list, one, then all; the way back in the PC's options. */
+static void scenario_games_hidden(void) {
+  fake_all();
+  PRESS(DN, DN, DN, TRI, UP);
+  snap("hidden_1_option");
+  PRESS(X);
+  snap("hidden_2_one_less");
+  PRESS(UP, TRI, UP, X);
+  PRESS(O, DN, X, TRI, DN, DN, DN, DN, DN);
+  snap("hidden_3_pc_options");
+  PRESS(X);
+  snap("hidden_4_list");
+  PRESS(X);
+  snap("hidden_5_one_back");
+  PRESS(O, O, O, UP, X);
+  for (int i = 0; i < 7; i++)
+    PRESS(DN, TRI, UP, X);
+  snap("hidden_6_all");
+  PRESS(X);
+  snap("hidden_7_all_back");
   preview_wait(2);
   shell_run();
 }
@@ -517,6 +543,10 @@ static void scenario_sessions(void) {
   snap("sessions_3_bad");
   PRESS(DN);
   snap("sessions_4_weak_signal");
+  PRESS(TRI);
+  snap("sessions_4_weak_signal_options");
+  PRESS(O, SQ);
+  snap("sessions_4_weak_signal_lowered");
   PRESS(DN);
   snap("sessions_5_slow_pc");
   PRESS(DN);
@@ -873,7 +903,7 @@ static const struct {
   void (*run)(void);
 } k_scenarios[] = {
   {"games", scenario_games}, {"games_open", scenario_games_open}, {"games_states", scenario_games_states},
-  {"pcs", scenario_pcs}, {"sessions", scenario_sessions}, {"sessions_none", scenario_sessions_none},
+  {"games_hidden", scenario_games_hidden}, {"pcs", scenario_pcs}, {"sessions", scenario_sessions}, {"sessions_none", scenario_sessions_none},
   {"settings", scenario_settings}, {"settings_all", scenario_settings_all}, {"help", scenario_help},
   {"start", scenario_start}, {"messages", scenario_messages}, {"messages_start", scenario_messages_start},
   {"messages_other", scenario_messages_other}, {"first_launch", scenario_first_launch},
@@ -894,8 +924,8 @@ int main(int argc, char **argv) {
   /* the pairing keys of the fake PCs (libgamestream makes them the first time) */
   snprintf(config.key_dir, sizeof(config.key_dir), "%s", PREVIEW_KEY_DIR);
   /* every run starts from the same Vita */
-  static const char *const k_files[] = {"favorites.txt", "sessions.txt", "game_options.txt", "MINI-PC/games.txt", "MINI-PC/home.txt"};
-  for (int i = 0; i < 5; i++) {
+  static const char *const k_files[] = {"favorites.txt", "sessions.txt", "game_options.txt", "MINI-PC/games.txt", "MINI-PC/home.txt", "hidden.txt"};
+  for (int i = 0; i < 6; i++) {
     char path[256];
     snprintf(path, sizeof(path), "%s/%s", PREVIEW_KEY_DIR, k_files[i]);
     remove(path);

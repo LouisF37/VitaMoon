@@ -11,6 +11,7 @@ static session_entry make(const char *when, int id, unsigned seconds, int cuts) 
   s.seconds = seconds;
   s.fps_x10 = 585;
   s.asked_fps = 60;
+  s.asked_kbps = 8000;
   s.delay_x10 = 412;
   s.kbps = 5900;
   s.lost = 3;
@@ -46,6 +47,13 @@ static void test_lines(void) {
   char name[16];
   session_copy(name, sizeof(name), "a\tb\nc");
   THAT(strcmp(name, "a b c") == 0);
+  /* the bitrate asked for: in the field of the pictures asked, which the versions before read alone */
+  a = make("2026-12-25 19:46", 1000, 2520, 1);
+  session_format(&a, line, sizeof(line));
+  THAT(strstr(line, "\t60@8000\t") != NULL && atoi(strstr(line, "60@8000")) == 60);
+  a.asked_kbps = 0;
+  session_format(&a, line, sizeof(line));
+  THAT(strstr(line, "@") == NULL && session_parse(line, &b) && b.asked_fps == 60 && b.asked_kbps == 0);
   char small[20];
   THAT(session_format(&a, small, sizeof(small)) == -1);
 }
@@ -116,6 +124,26 @@ static void test_rating(void) {
   THAT(session_rate(&s) == SESSION_UNRATED && session_advice(&s) == SESSION_SAY_NOTHING_KNOWN);
 }
 
+static void test_bitrate(void) {
+  session_entry s = make("2026-12-25 19:46", 1000, 1200, 12);
+  s.frozen_ms = 6000;
+  THAT(session_bitrate_to_try(&s, 20000) == 6000);   /* what it had counts, not what is set now */
+  s.asked_kbps = 6000;
+  THAT(session_bitrate_to_try(&s, 0) == 4000);
+  s.asked_kbps = 4000;
+  THAT(session_bitrate_to_try(&s, 0) == 3000);
+  s.asked_kbps = 3000;
+  THAT(session_bitrate_to_try(&s, 0) == 0);
+  s.asked_kbps = 0;   /* a session of 2.0.0-beta.2 */
+  THAT(session_bitrate_to_try(&s, 8000) == 6000);
+  /* a good session, or one that the PC spoiled: nothing to lower */
+  s = make("2026-12-25 19:46", 1000, 1200, 1);
+  THAT(session_bitrate_to_try(&s, 8000) == 0);
+  s = make("2026-12-25 19:46", 1000, 1200, 0);
+  s.fps_x10 = 410;
+  THAT(session_bitrate_to_try(&s, 8000) == 0);
+}
+
 static void test_list(void) {
   session_entry l[4] = {make("2026-11-01 10:00", 1, 100, 0), make("2026-12-20 10:00", 2, 200, 0),
                         make("2026-12-21 10:00", 1, 300, 0), make("2026-12-25 10:00", 3, 400, 0)};
@@ -138,6 +166,7 @@ int main(void) {
   test_timeline();
   test_join();
   test_rating();
+  test_bitrate();
   test_list();
   return TEST_END();
 }

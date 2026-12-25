@@ -23,6 +23,7 @@
 #include "settings.h"
 #include "../config.h"
 #include "../i18n.h"
+#include "../log.h"
 #include "../new_version.h"
 #include "../route.h"
 #include "../sessions.h"
@@ -52,17 +53,17 @@ static float scroll = 0;
 static bool placed = false;
 
 static int rows(void) {
-  return (games()->count + COLS - 1) / COLS;
+  return (games()->shown + COLS - 1) / COLS;
 }
 
 static const game_entry *shown(int place) {
   const games_list *g = games();
-  return place >= 0 && place < g->count ? &g->game[g->order[place]] : NULL;
+  return place >= 0 && place < g->shown ? &g->game[g->order[place]] : NULL;
 }
 
 /* The place of a game in the grid, -1 when it is not there. */
 static int place_of(int id) {
-  for (int i = 0; i < games()->count; i++) {
+  for (int i = 0; i < games()->shown; i++) {
     const game_entry *g = shown(i);
     if (g && g->id == id)
       return i;
@@ -70,7 +71,8 @@ static int place_of(int id) {
   return -1;
 }
 
-/* The game of the large card: the one open on the PC, else the last played. */
+/* The game of the large card: the one open on the PC, else the last played.
+ * NULL when all of them are hidden. */
 static const game_entry *hero(void) {
   const game_entry *open = play_open_id() ? games_find(play_open_id()) : NULL;
   if (open)
@@ -94,8 +96,8 @@ static void enter(void) {
 
 static void tick(void) {
   games_covers_tick();
-  if (at >= games()->count)
-    at = games()->count - 1;
+  if (at >= games()->shown)
+    at = games()->shown - 1;
 }
 
 /* ---------------- drawing ---------------- */
@@ -205,7 +207,7 @@ static void draw_line(void) {
     theme_text(K_X, y, TH_TEXT, TS_BODY, name);
     name_w = theme_text_width(TS_BODY, name);
   } else {
-    snprintf(detail, sizeof(detail), "%d", games()->count);
+    snprintf(detail, sizeof(detail), "%d", games()->shown);
     theme_text(K_X, y, TH_TEXT, TS_BODY, tr("All games"));
     name_w = theme_text_width(TS_BODY, tr("All games"));
   }
@@ -222,7 +224,7 @@ static void draw_games(bool on) {
   vita2d_enable_clipping();
   if (scroll < HERO_H + 20)
     draw_hero(hero(), HERO_Y - scroll, on && at < 0);
-  for (int i = 0; i < games()->count; i++) {
+  for (int i = 0; i < games()->shown; i++) {
     const game_entry *g = shown(i);
     float x = K_X + (i % COLS) * COL_STEP, y = GRID_Y + (i / COLS) * ROW_STEP - scroll;
     if (y > K_BOTTOM || y + COVER_H < (scroll > 1 ? GRID_TOP - 4 : VIEW_Y))
@@ -281,12 +283,17 @@ static void draw(bool on) {
                  tr("Look again"));
     return;
   }
+  if (!hero()) {
+    draw_welcome(on, tr("All the games are hidden"),
+                 tr("They are still on the PC. To show them one by one: PC, Options, Hidden games."), tr("Show them all"));
+    return;
+  }
   draw_games(on);
 }
 
 /* ---------------- the options of a game ---------------- */
 
-enum { OPT_PLAY = 1, OPT_FAVOURITE, OPT_DISPLAY, OPT_BITRATE, OPT_SESSIONS, OPT_QUIT };
+enum { OPT_PLAY = 1, OPT_FAVOURITE, OPT_DISPLAY, OPT_BITRATE, OPT_SESSIONS, OPT_HIDE, OPT_QUIT };
 
 /* The settings of this game only; "As everywhere" is the first choice. */
 static void pick_display(game_options *o) {
@@ -347,6 +354,13 @@ static void play(const game_entry *g) {
   pcs_look_again();
 }
 
+static void hide(int id, const char *name) {
+  games_set_hidden(id, true);
+  tick();   /* it may have been the last one */
+  LOGI("games", "game %d hidden", id);
+  kit_toast(tr("%s is hidden. To see it again: PC, Options."), name);
+}
+
 static void options(const game_entry *g) {
   int opt = 0, id = g->id;
   bool again = false;
@@ -362,7 +376,7 @@ static void options(const game_entry *g) {
       snprintf(sub, sizeof(sub), tr("Open on %s"), play_paused() ? play_paused_pc() : games_pc()->name);
     else
       last_played(g, false, sub, sizeof(sub));
-    sheet_row rows[9];
+    sheet_row rows[10];
     int n = 0;
     memset(rows, 0, sizeof(rows));
     rows[n++] = (sheet_row){.id = OPT_PLAY, .label = play_word(g)};
@@ -381,6 +395,8 @@ static void options(const game_entry *g) {
       rows[n++] = (sheet_row){.id = OPT_QUIT, .kind = SHEET_DANGER, .label = tr("Quit the game")};
     else
       rows[n++] = (sheet_row){.id = OPT_SESSIONS, .label = tr("See its sessions")};
+    if (!open)
+      rows[n++] = (sheet_row){.id = OPT_HIDE, .label = tr("Hide this game")};
     opt = kit_sheet(name, sub, rows, n, opt, again);
     again = true;
     switch (opt) {
@@ -393,6 +409,7 @@ static void options(const game_entry *g) {
       case OPT_DISPLAY: pick_display(&o); break;
       case OPT_BITRATE: pick_bitrate(&o); break;
       case OPT_SESSIONS: sessions_show_game(id); return;
+      case OPT_HIDE: hide(id, name); return;
       case OPT_QUIT:
         if (ask_quit(name) && play_quit())
           kit_toast(tr("%s is closed"), name);
@@ -407,7 +424,7 @@ static void options(const game_entry *g) {
 
 /* True when the selection leaves for the menu. */
 static bool move(unsigned pressed) {
-  int count = games()->count;
+  int count = games()->shown;
   if (pressed & SCE_CTRL_LEFT) {
     if (at < 0 || at % COLS == 0)
       return true;
@@ -459,6 +476,12 @@ static bool act(const kit_input *in, bool first) {
       pcs_look_again();
     return kit_cancel(in) || (in->pressed & SCE_CTRL_LEFT);
   }
+  if (!hero()) {
+    if (kit_confirm(in) || in->tap == ZONE_HERO)
+      for (int i = 0; i < games()->count; i++)
+        games_set_hidden(games()->game[i].id, false);
+    return kit_cancel(in) || (in->pressed & SCE_CTRL_LEFT);
+  }
   if (move(in->pressed))
     return true;
   bool open = kit_confirm(in);
@@ -480,12 +503,12 @@ static bool act(const kit_input *in, bool first) {
 
 static int hints(theme_hint_item *out) {
   int n = 0;
-  const game_entry *g = games_pc() && games()->count ? selected() : NULL;
+  const game_entry *g = games_pc() && games()->count && hero() ? selected() : NULL;
   if (g) {
     out[n++] = (theme_hint_item){theme_confirm_glyph(), play_word(g)};
     out[n++] = (theme_hint_item){GLYPH_TRIANGLE, tr("Options")};
   } else {
-    out[n++] = (theme_hint_item){theme_confirm_glyph(), games_pc() ? tr("Look again") : tr("Add a PC")};
+    out[n++] = (theme_hint_item){theme_confirm_glyph(), !games_pc() ? tr("Add a PC") : games()->count ? tr("Show them all") : tr("Look again")};
   }
   out[n++] = (theme_hint_item){theme_cancel_glyph(), tr("Menu")};
   return n;

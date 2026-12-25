@@ -47,6 +47,19 @@ int main(void) {
   THAT(g.order[0] == 0 && g.order[1] == 2 && g.order[2] == 1);
   THAT(games_latest(&g)->id == 12);
 
+  /* a hidden game leaves the list, favourite or not, and is not gone on with */
+  THAT(g.shown == 3);
+  g.game[2].hidden = true;
+  games_sort(&g);
+  THAT(g.shown == 2 && g.order[0] == 0 && g.order[1] == 1 && g.order[2] == 2);
+  THAT(games_latest(&g)->id == 11);
+  g.game[0].hidden = g.game[1].hidden = true;
+  games_sort(&g);
+  THAT(g.shown == 0 && games_latest(&g) == NULL && g.order[0] == 0);
+  g.game[0].hidden = g.game[1].hidden = g.game[2].hidden = false;
+  games_sort(&g);
+  THAT(g.shown == 3 && games_latest(&g)->id == 12);
+
   h = g;
   THAT(games_same(&g, &h));
   h.game[1].favourite = true;
