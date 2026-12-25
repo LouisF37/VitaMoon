@@ -95,7 +95,7 @@ The `sky` scenario shows 12 s of the moving sky (Slow, clockwise;
 n times faster, to see the stars' path in a short video (twinkling is then turned off).
 
 The `tour` scenario walks through the five sections at a human pace, for a film made the same way; `tour_next`
-through what came after 2.0.0-beta.2. `PREVIEW_SOUNDS=1` says at which frames the menus ask for a sound.
+through what is new in 2.0.0-rc.1. `PREVIEW_SOUNDS=1` says at which frames the menus ask for a sound.
 
 ### Journeys
 

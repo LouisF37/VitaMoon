@@ -7,7 +7,10 @@ Pour qui essaie une bêta, compare deux réglages ou signale un problème. Se se
 
 ## Les fichiers
 
-Tout est dans `ux0:data/vitamoon/`, à copier avec VitaShell.
+**Le plus simple** : *Sessions*, △ sur la partie, *Rapport sur un téléphone*. Le téléphone lit le QR code et télécharge
+un seul fichier, avec les mesures et le journal, sans adresse ni nom de PC. C'est celui à joindre.
+
+Sinon, tout est dans `ux0:data/vitamoon/`, à copier avec VitaShell.
 
 | Fichier | Contenu |
 |---|---|

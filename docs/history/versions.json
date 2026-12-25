@@ -471,6 +471,24 @@
    "fr": "Toute l'interface refaite : un seul écran et cinq sections (Jeux, PC, Sessions, Réglages, Aide), les mêmes boutons partout, tout aussi au doigt, un premier lancement guidé avec un test de la connexion, un lancement en quatre étapes que l'on peut annuler, des réglages pour un seul jeu, une note pour chaque session, et la moitié des réglages retirés ou rangés dans Avancé."
   },
   "learned": {
+   "en": "Checked on a PC only. The version candidate, which holds all of it, followed the same day: it is the one to try on the Vita.",
+   "fr": "Vérifiée sur PC seulement. La version candidate, qui la contient en entier, a suivi le jour même : c'est elle qu'il faut essayer sur la Vita."
+  },
+  "name": "Pleine Lune"
+ },
+ {
+  "version": "2.0.0-rc.1",
+  "date": "2026-12-25",
+  "title": {
+   "en": "The version candidate of 2.0",
+   "fr": "La version candidate de la 2.0"
+  },
+  "brought": {
+   "en": "VitaMoon updates itself from Help, About. A larger text, a quicker opening, a game that starts a little sooner. A game can be hidden, a bad session lowers the bitrate of its game with one button, and its report goes to a phone through a QR code. The sections fade into each other, with soft sounds.",
+   "fr": "VitaMoon se met à jour tout seul depuis Aide, À propos. Un texte plus grand, une ouverture plus rapide, un jeu qui démarre un peu plus tôt. Un jeu peut être masqué, une mauvaise session baisse le débit de son jeu avec un bouton, et son rapport part sur un téléphone par un QR code. Les pages se fondent l'une dans l'autre, avec des sons doux.",
+   "es": "VitaMoon se actualiza solo desde Ayuda, Acerca de. Un texto más grande, una apertura más rápida, un juego que empieza un poco antes. Un juego se puede ocultar, una mala sesión baja el bitrate de su juego con un botón, y su informe pasa a un teléfono con un código QR. Las secciones se funden entre sí, con sonidos suaves."
+  },
+  "learned": {
    "en": "",
    "fr": ""
   },

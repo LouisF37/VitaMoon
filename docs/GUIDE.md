@@ -1,7 +1,7 @@
 # The VitaMoon guide
 
 VitaMoon shows on the PS Vita the games of a PC running [Sunshine](https://app.lizardbyte.dev/Sunshine), at home
-or over the Internet. This guide describes the version that follows **2.0.0-beta.2**. The version installed is
+or over the Internet. This guide describes version **2.0.0-rc.1** (25 December 2026). The version installed is
 shown at the bottom left when the menu is selected, and in *Help > About*.
 
 En français : [GUIDE-FR.md](GUIDE-FR.md) · The journey, version after version: [HISTORY.md](HISTORY.md)

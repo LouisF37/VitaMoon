@@ -9,13 +9,66 @@ moon ([docs/RELEASING.md](docs/RELEASING.md)). Notes are kept as they were writt
 those of their time.
 
 <!-- versions -->
-- **2.0** "Pleine Lune": [2.0.0-beta.2](#200-beta2-pleine-lune-2026-12-25), [2.0.0-beta.1](#200-beta1-pleine-lune-2026-12-25)
+- **2.0** "Pleine Lune": [2.0.0-rc.1](#200-rc1-pleine-lune-2026-12-25), [2.0.0-beta.2](#200-beta2-pleine-lune-2026-12-25), [2.0.0-beta.1](#200-beta1-pleine-lune-2026-12-25)
 - **1.7** "Premier Quartier": [1.7.0-rc.1](#170-rc1-premier-quartier-2026-12-22), [1.7.0-beta.4](#170-beta4-premier-quartier-2026-12-13), [1.7.0-beta.3](#170-beta3-premier-quartier-2026-12-13), [1.7.0-beta.2](#170-beta2-premier-quartier-2026-12-12), [1.7.0-beta.1](#170-beta1-premier-quartier-2026-12-11)
 - **1.6** "Premier Croissant": [1.6.0-beta.4](#160-beta4-premier-croissant-2026-12-06), [1.6.0-beta.3](#160-beta3-premier-croissant-2026-11-28), [1.6.0-beta.2](#160-beta2-premier-croissant-2026-11-22), [1.6.0-beta.1](#160-beta1-premier-croissant-2026-11-22)
 - **1.5** "Premier Croissant": [1.5.0](#150-premier-croissant-2026-11-22)
 - **1.1** "Premier Croissant": [1.1.0-beta.4](#110-beta4-premier-croissant-2026-11-19), [1.1.0-beta.3](#110-beta3-premier-croissant-2026-11-18), [1.1.0-beta.2](#110-beta2-premier-croissant-2026-11-17), [1.1.0-beta.1](#110-beta1-premier-croissant-2026-11-17)
 - **1.0** "Nouvelle Lune": [1.0.0](#100-nouvelle-lune-2026-11-17), [1.0.0-beta.11](#100-beta11-nouvelle-lune-2026-11-16), [1.0.0-beta.10](#100-beta10-nouvelle-lune-2026-11-16), [1.0.0-beta.9](#100-beta9-nouvelle-lune-2026-11-16), [1.0.0-beta.8](#100-beta8-nouvelle-lune-2026-11-16), [1.0.0-beta.7](#100-beta7-nouvelle-lune-2026-11-16), [1.0.0-beta.6](#100-beta6-nouvelle-lune-2026-11-16), [1.0.0-beta.5](#100-beta5-nouvelle-lune-2026-11-16), [1.0.0-beta.4](#100-beta4-nouvelle-lune-2026-11-16), [1.0.0-beta.3](#100-beta3-nouvelle-lune-2026-11-16), [1.0.0-beta.2](#100-beta2-nouvelle-lune-2026-11-16), [1.0.0-beta.1](#100-beta1-nouvelle-lune-2026-11-15)
 <!-- /versions -->
+
+## 2.0.0-rc.1 "Pleine Lune" (2026-12-25)
+
+The version candidate of 2.0: what beta.1 and beta.2 made, and eight things that were missing for an app one can keep.
+Checked on a PC, screen by screen in three languages and two sizes of text, and through 46 journeys from the first
+launch to the end of a game. **Nothing of 2.0 has run on a Vita yet**: this is the version to try there. The Smooth
+display works as before.
+
+### New
+
+- **VitaMoon updates itself**: *Help > About > Look for an update*. It says what the new version brings, downloads it,
+  checks it, installs it and opens again. The file must have the sum that GitHub gives, over a connection whose
+  certificate is checked. If it is interrupted, it finishes at the next start; the file stays in
+  `ux0:data/vitamoon/update` until the new version has started, for VitaShell. *Settings > Advanced > New versions*:
+  final versions, betas too, or none; those who use a beta are told of the next ones. This version is installed with
+  VitaShell; the next ones can be from the app.
+- **Text size** (*Look*): *Large*, the default, or *Normal*, as before. The small texts of the menus and of the in-game
+  menu change at once.
+- **A game can be hidden**, in its options (△). It stays on the PC and keeps its sessions; it comes back from the
+  options of the PC, *Hidden games*.
+- **□ lowers the bitrate** of a game after a session that the network spoiled, by about a quarter; the other games keep
+  theirs.
+- **The report of a session on a phone**: *Sessions*, △, *Report on a phone*. The phone reads a QR code, on the same
+  Wi-Fi, and downloads the figures and the log in one file. The addresses and the names of the PCs are taken out of it
+  first.
+- **The sections fade into each other, and soft sounds** (*Look*: *Transitions*, *Menu sounds*). No sound of the menus
+  during a game.
+
+### Quicker
+
+- **The start of a game**: the statistics files are opened once the stream runs, 0.6 s less before the first picture.
+  The exchanges that prepare the stream (4.6 s of the 8.4 s of a start, over 65 starts) no longer wait for the PC to
+  close each connection; what this saves is not known yet, and the log now times each one.
+- **The opening of the app**: 2.7 s until now, about 2 s expected. The icon font held 4365 characters for 14 used; half
+  of the characters drawn ahead are now drawn once the games show; the mark goes to its place faster. The package is
+  half a megabyte smaller.
+
+### Corrected
+
+- **No waiting for a PC left at home**: when the Vita is on another network than the PC, VitaMoon says at once that it
+  does not answer, instead of trying to wake it up for a minute and a quarter.
+- The statistics file gave the usual bitrate for a game that has its own.
+
+### Under the bonnet
+
+- Four new tests: the update, against a server that plays GitHub well and badly and with an interruption after each
+  file; the report, by real connections; the exchanges that start a stream, against a PC that closes its connections
+  late; the sounds.
+- The LiveArea page has no version number any more: the Vita would keep the old one after an update from the app. The
+  version is in *Help > About*.
+- How it works: [updating from the app](docs/design/architecture.md#updating-from-the-app),
+  [the report of a session](docs/design/architecture.md#the-report-of-a-session). What was measured, and what to look at
+  on the Vita: [docs/design/tests-2.0.md](docs/design/tests-2.0.md).
 
 ## 2.0.0-beta.2 "Pleine Lune" (2026-12-25)
 

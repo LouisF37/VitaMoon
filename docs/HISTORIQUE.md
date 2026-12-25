@@ -17,6 +17,7 @@ Chaque version répond à ce que la précédente a montré : c'est le fil à sui
 <!-- table -->
 | Version | Date | En un mot |
 |---|---|---|
+| [2.0.0-rc.1](#200-rc1--la-version-candidate-de-la-20) | 25 décembre 2026 | La version candidate de la 2.0 |
 | [2.0.0-beta.2](#200-beta2--une-appli-dun-seul-tenant) | 25 décembre 2026 | Une appli d'un seul tenant |
 | [2.0.0-beta.1](#200-beta1--le-moteur-de-la-20) | 25 décembre 2026 | Le moteur de la 2.0 |
 | [1.7.0-rc.1](#170-rc1--la-version-candidate-de-la-17) | 22 décembre 2026 | La version candidate de la 1.7 |
@@ -68,11 +69,19 @@ Le réseau, le PC et le jeu s'y ajoutent.
 <!-- versions -->
 ### 2.0 "Pleine Lune" : une appli d'un seul tenant
 
+#### 2.0.0-rc.1 : La version candidate de la 2.0
+
+25 décembre 2026 · [télécharger](https://github.com/LouisF37/VitaMoon/releases/tag/v2.0.0-rc.1) · [notes complètes](../CHANGELOG.md#200-rc1-pleine-lune-2026-12-25) · [changements du code](https://github.com/LouisF37/VitaMoon/compare/v2.0.0-beta.2...v2.0.0-rc.1)
+
+VitaMoon se met à jour tout seul depuis Aide, À propos. Un texte plus grand, une ouverture plus rapide, un jeu qui démarre un peu plus tôt. Un jeu peut être masqué, une mauvaise session baisse le débit de son jeu avec un bouton, et son rapport part sur un téléphone par un QR code. Les pages se fondent l'une dans l'autre, avec des sons doux.
+
 #### 2.0.0-beta.2 : Une appli d'un seul tenant
 
 25 décembre 2026 · [télécharger](https://github.com/LouisF37/VitaMoon/releases/tag/v2.0.0-beta.2) · [notes complètes](../CHANGELOG.md#200-beta2-pleine-lune-2026-12-25) · [changements du code](https://github.com/LouisF37/VitaMoon/compare/v2.0.0-beta.1...v2.0.0-beta.2)
 
 Toute l'interface refaite : un seul écran et cinq sections (Jeux, PC, Sessions, Réglages, Aide), les mêmes boutons partout, tout aussi au doigt, un premier lancement guidé avec un test de la connexion, un lancement en quatre étapes que l'on peut annuler, des réglages pour un seul jeu, une note pour chaque session, et la moitié des réglages retirés ou rangés dans Avancé.
+
+**Ce qu'elle a montré :** Vérifiée sur PC seulement. La version candidate, qui la contient en entier, a suivi le jour même : c'est elle qu'il faut essayer sur la Vita.
 
 #### 2.0.0-beta.1 : Le moteur de la 2.0
 

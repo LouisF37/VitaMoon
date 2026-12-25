@@ -45,9 +45,10 @@ What is not known: how long a page takes to draw on the console (the longest one
 shapes on a PC), whether the Vita's own list of certificates still accepts GitHub's, and whether three fingers
 suit games that use the touch screen a lot.
 
-## Since 2.0.0-beta.2
+## 2.0.0-rc.1: what was missing
 
-In the code for the next version, a version candidate; not published. Nothing of it has run on a Vita.
+Published on 25 December 2026, with everything of beta.1 and beta.2 in it: the version to try on the Vita. Nothing of
+it has run on one yet.
 
 **Corrected**
 

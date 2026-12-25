@@ -18,6 +18,7 @@ code. Each version answers what the one before it showed: that is the thread to 
 <!-- table -->
 | Version | Date | In a word |
 |---|---|---|
+| [2.0.0-rc.1](#200-rc1-the-version-candidate-of-20) | 25 December 2026 | The version candidate of 2.0 |
 | [2.0.0-beta.2](#200-beta2-one-app-from-end-to-end) | 25 December 2026 | One app from end to end |
 | [2.0.0-beta.1](#200-beta1-the-engine-of-20) | 25 December 2026 | The engine of 2.0 |
 | [1.7.0-rc.1](#170-rc1-the-version-candidate-of-17) | 22 December 2026 | The version candidate of 1.7 |
@@ -69,11 +70,19 @@ network, the PC and the game come on top.
 <!-- versions -->
 ### 2.0 "Pleine Lune": one app from end to end
 
+#### 2.0.0-rc.1: The version candidate of 2.0
+
+25 December 2026 · [download](https://github.com/LouisF37/VitaMoon/releases/tag/v2.0.0-rc.1) · [full notes](../CHANGELOG.md#200-rc1-pleine-lune-2026-12-25) · [code changes](https://github.com/LouisF37/VitaMoon/compare/v2.0.0-beta.2...v2.0.0-rc.1)
+
+VitaMoon updates itself from Help, About. A larger text, a quicker opening, a game that starts a little sooner. A game can be hidden, a bad session lowers the bitrate of its game with one button, and its report goes to a phone through a QR code. The sections fade into each other, with soft sounds.
+
 #### 2.0.0-beta.2: One app from end to end
 
 25 December 2026 · [download](https://github.com/LouisF37/VitaMoon/releases/tag/v2.0.0-beta.2) · [full notes](../CHANGELOG.md#200-beta2-pleine-lune-2026-12-25) · [code changes](https://github.com/LouisF37/VitaMoon/compare/v2.0.0-beta.1...v2.0.0-beta.2)
 
 The whole interface made again: one screen with five sections (Games, PC, Sessions, Settings, Help), the same buttons everywhere, everything also by touch, a guided first launch with a connection test, a start in four steps that can be cancelled, settings for one game, a rating for each session, and half of the settings gone or moved to Advanced.
+
+**What it showed:** Checked on a PC only. The version candidate, which holds all of it, followed the same day: it is the one to try on the Vita.
 
 #### 2.0.0-beta.1: The engine of 2.0
 
