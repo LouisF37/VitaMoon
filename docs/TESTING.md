@@ -39,7 +39,8 @@ by CI on every push.
 | `test_cover.c` | covers (`src/gui/cover_shape.c`): rounded corners with a smooth edge, and a picture of one colour told from a real cover |
 | `test_mdns.c` | the network search's mDNS reader (`third_party/mdnsniff`): a Sunshine answer is understood (name, address, port); a name pointing to itself, two names pointing to each other, every cut of an answer, a record longer than its packet and 20000 random or damaged packets neither hang nor crash it |
 
-The run also checks the translations (`tools/i18n/check.py`), the history of the versions
+The run also checks that no file holds a real address, mail or device name (`tools/dev/private_check.py`), the
+translations (`tools/i18n/check.py`), the history of the versions
 (`tools/dev/history.py --check`) and the tool that makes the Releases pages, against an imitation of GitHub.
 
 ## Interface preview (`tools/ui-preview`)

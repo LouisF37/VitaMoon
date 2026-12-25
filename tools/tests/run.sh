@@ -69,6 +69,8 @@ for t in test_pacing test_latency test_press test_trace test_netind test_adaptiv
   "$out/$t" || status=1
 done
 python3 "$root/tools/i18n/check.py" || status=1
+# Nothing that could tell where or on what someone plays.
+python3 "$root/tools/dev/private_check.py" || status=1
 # The history of the versions, and the tool that makes the Releases pages from it.
 python3 "$root/tools/dev/history.py" --check || status=1
 python3 "$root/tools/dev/test_release_pages.py" > "$out/test_release_pages.log" 2>&1 || { cat "$out/test_release_pages.log"; status=1; }

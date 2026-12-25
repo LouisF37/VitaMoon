@@ -22,6 +22,13 @@ features, the major for a change of the whole. Names are the phases of the moon,
 A beta is worth publishing when it brings something to try or to measure; two changes that could be
 mistaken for one another in a game go in two betas.
 
+## Nothing private
+
+The repository is public, its history and the logs of its builds too. Tests, documents and screens use made-up
+values, never one taken from someone's log: `tools/dev/private_check.py` refuses a real Internet address, a
+network card's address, a PC's name as Windows makes them, a mail, a dynamic DNS name. It runs with the tests, so
+nothing that fails it is published; run it before a push as well, since a push is public at once.
+
 ## Steps
 
 1. **The notes**: a section `## <version> "<name>" (<date>)` at the top of `CHANGELOG.md`.
