@@ -135,9 +135,17 @@ static void drain_ring_locked(void) {
   }
 }
 
+static void move_old_logs(const char *dir, const char *logs);
+static void prune_logs(const char *logs);
+static char s_dir[200], s_logs[200];
+
 static int writer_main(SceSize args, void *argp) {
   (void)args;
   (void)argp;
+  /* here rather than before the first picture of the app: the folder of a
+   * hundred logs takes a while to read */
+  move_old_logs(s_dir, s_logs);
+  prune_logs(s_logs);
   for (;;) {
     SceUInt timeout = 1000 * 1000;
     sceKernelWaitSema(s_sema, 1, &timeout);
@@ -193,8 +201,7 @@ static void move_old_logs(const char *dir, const char *logs) {
   }
 }
 
-/* Deletes the logs of all but the newest LOG_KEEP_RUNS - 1 runs, to make room
- * for this one. */
+/* Deletes the logs of all but the newest LOG_KEEP_RUNS runs, this one included. */
 static void prune_logs(const char *logs) {
   enum { MAX_NAMES = 256 };
   static char names[MAX_NAMES][48];
@@ -215,7 +222,7 @@ static void prune_logs(const char *logs) {
     memset(&ent, 0, sizeof(ent));
   }
   sceIoDclose(d);
-  log_prune_choose(list, count, LOG_KEEP_RUNS - 1, del);
+  log_prune_choose(list, count, LOG_KEEP_RUNS, del);
   char path[320];
   for (int i = 0; i < count; i++) {
     if (del[i]) {
@@ -233,15 +240,14 @@ void log_init(const char *dir) {
       sceKernelCreateLwMutex(&s_file_lock, "log_file", 0, 0, NULL) < 0)
     return;
   /* <data>/logs/vitamoon-<start>.log, one per run (log_files.h) */
-  char logs[200], name[64];
-  snprintf(logs, sizeof(logs), "%s" LOG_FOLDER, dir);
-  sceIoMkdir(logs, 0777);   /* ignore "already exists" */
-  move_old_logs(dir, logs);
-  prune_logs(logs);
+  char name[64];
+  snprintf(s_dir, sizeof(s_dir), "%s", dir);
+  snprintf(s_logs, sizeof(s_logs), "%.180s" LOG_FOLDER, dir);
+  sceIoMkdir(s_logs, 0777);   /* ignore "already exists" */
   SceDateTime now;
   sceRtcGetCurrentClockLocalTime(&now);
   log_file_name(name, sizeof(name), now.year, now.month, now.day, now.hour, now.minute, now.second);
-  snprintf(s_path, sizeof(s_path), "%s/%s", logs, name);
+  snprintf(s_path, sizeof(s_path), "%s/%s", s_logs, name);
   s_fd = sceIoOpen(s_path, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
   s_sema = sceKernelCreateSema("log_wake", 0, 0, 1, NULL);
   /* Low priority (191; 64 is the most urgent): it never delays the stream. */

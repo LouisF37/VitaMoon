@@ -184,7 +184,8 @@ from the other Vita forks.
   [docs/design/forks.md](docs/design/forks.md).
 - Interface fonts Inter and Poppins (SIL Open Font License 1.1, `assets/LICENSE.Inter`,
   `assets/LICENSE.Poppins`), cut down to the characters VitaMoon can meet by `tools/art/make_fonts.py`;
-  Nerd Fonts icons. The logo, the LiveArea images, the waiting moon and the GitHub preview are drawn by
+  icons of Font Awesome 4 and Material Design Icons (`assets/LICENSE.icons`), taken from a Nerd Font by
+  `tools/art/make_icons.py`. The logo, the LiveArea images, the waiting moon and the GitHub preview are drawn by
   `tools/art/make_brand.py` (wordmark in Poppins), the menu backgrounds by `tools/make_background.py`.
 
 Developed by [LouisF37](https://github.com/LouisF37) with the help of

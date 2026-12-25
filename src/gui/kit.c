@@ -218,6 +218,7 @@ void kit_end(void) {
   draw_toast();
   draw_selection();
   frame_number++;
+  theme_prewarm_rest(2000);   /* 2 ms: the frame keeps its time */
   ui_end();
 }
 

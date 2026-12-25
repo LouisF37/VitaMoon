@@ -243,12 +243,13 @@ add_custom_target(${PROJECT_NAME}.vpk ALL
 			--add ${CMAKE_SOURCE_DIR}/sce_sys/livearea/contents/bg.png=sce_sys/livearea/contents/bg.png
 			--add ${CMAKE_SOURCE_DIR}/sce_sys/livearea/contents/startup.png=sce_sys/livearea/contents/startup.png
 			--add ${CMAKE_BINARY_DIR}/livearea/template.xml=sce_sys/livearea/contents/template.xml
-			--add ${CMAKE_SOURCE_DIR}/assets/nerdfont.ttf=assets/nerdfont.ttf
+			--add ${CMAKE_SOURCE_DIR}/assets/icons.ttf=assets/icons.ttf
 			--add ${CMAKE_SOURCE_DIR}/assets/Inter-Regular.otf=assets/Inter-Regular.otf
 			--add ${CMAKE_SOURCE_DIR}/assets/Inter-Light.otf=assets/Inter-Light.otf
 			--add ${CMAKE_SOURCE_DIR}/assets/Poppins-Regular.ttf=assets/Poppins-Regular.ttf
 			--add ${CMAKE_SOURCE_DIR}/assets/LICENSE.Inter=assets/LICENSE.Inter
 			--add ${CMAKE_SOURCE_DIR}/assets/LICENSE.Poppins=assets/LICENSE.Poppins
+			--add ${CMAKE_SOURCE_DIR}/assets/LICENSE.icons=assets/LICENSE.icons
 			--add ${CMAKE_SOURCE_DIR}/assets/bg_night.png=assets/bg_night.png
 			--add ${CMAKE_SOURCE_DIR}/assets/bg_dawn.png=assets/bg_dawn.png
 			--add ${CMAKE_SOURCE_DIR}/assets/bg_aurora.png=assets/bg_aurora.png

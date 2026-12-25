@@ -23,11 +23,11 @@
 #define SPLASH_NAME_BASE  330.0f   /* the name's baseline, centred under it */
 
 #define SPLASH_STEP_US     50000   /* least time per picture while loading */
-#define SPLASH_CATCHUP_US  28000   /* per picture once everything is loaded */
+#define SPLASH_CATCHUP_US  18000   /* per picture once everything is loaded */
 #define SPLASH_NAME_US    360000   /* the name fades in once its font is ready */
 #define SPLASH_NAME_RISE      6.0f /* ... rising this many pixels */
-#define SPLASH_HOLD_US    160000   /* the full mark stays before it moves */
-#define SPLASH_GLIDE_US   480000   /* the mark and the name go to the top bar */
+#define SPLASH_HOLD_US     90000   /* the full mark stays before it moves */
+#define SPLASH_GLIDE_US   340000   /* the mark and the name go to the top bar */
 #define SPLASH_NAME_LAG     0.20f  /* part of it the name waits: the mark leads, the name never covers it */
 #define SPLASH_EARTHSHINE  0.10f   /* the unlit part of the moon, faintly visible */
 

@@ -186,6 +186,8 @@ static const char *start_hosts(void) {
 }
 
 int main(int argc, char* argv[]) {
+  // Loaded at full speed (the clock boost used while connecting).
+  vitapower_busy_begin();
   /* Before the first frame, only what it needs: the data folder, the log and
    * the settings (colour theme, multisampling, language). The rest loads
    * behind the start-up screen (gui/splash.c), which used to be a text screen
@@ -224,8 +226,6 @@ int main(int argc, char* argv[]) {
     {"decoder probe", start_decoder_probe, 0},
     {"hosts", start_hosts, 1},
   };
-  // Loaded at full speed (the clock boost used while connecting).
-  vitapower_busy_begin();
   const char *error = splash_run(steps, sizeof(steps) / sizeof(steps[0]));
   vitapower_busy_end();
   if (error)

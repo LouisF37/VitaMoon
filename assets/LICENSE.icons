@@ -1,0 +1,12 @@
+assets/icons.ttf holds the icons of VitaMoon, taken by tools/art/make_icons.py from
+"mononoki Nerd Font Complete Mono" (https://www.nerdfonts.com, version 2):
+
+- the menu icons come from Font Awesome 4 by Dave Gandy
+  (https://fontawesome.com/v4/), SIL Open Font License 1.1;
+- the network and sprint icons come from Material Design Icons
+  (https://pictogrammers.com), SIL Open Font License 1.1;
+- the ASCII characters come from mononoki by Matthias Tellen
+  (https://github.com/madmalik/mononoki), SIL Open Font License 1.1;
+- the Nerd Fonts patcher is under the MIT License.
+
+The text of the SIL Open Font License 1.1 is in LICENSE.Inter.

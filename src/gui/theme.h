@@ -105,9 +105,15 @@ typedef struct {
 void theme_init_display(void);
 /* The fonts, one instance per size, nothing rendered yet. */
 void theme_load_fonts(void);
-/* Renders the characters every screen may use (prewarm.h), in every size, for
- * about budget_us at most: true once all are. part: how much is done, 0 to 1. */
+/* Renders the characters every screen may use (prewarm.h), in the sizes of the
+ * menus, for about budget_us at most: true once all are. part: how much is
+ * done, 0 to 1. */
 bool theme_prewarm(SceUInt64 budget_us, float *part);
+/* The same in the other sizes: a little at each frame of the menus (kit_end),
+ * and to the end before a stream, whose display thread must not render any. */
+bool theme_prewarm_rest(SceUInt64 budget_us);
+/* After config.large_text changed. */
+void theme_text_size_changed(void);
 
 /* Global opacity for everything drawn through theme_*(), for fades. */
 void theme_set_alpha(float alpha);

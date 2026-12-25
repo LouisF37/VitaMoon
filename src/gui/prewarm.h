@@ -1,5 +1,5 @@
 /*
- * Characters drawn once at start-up, in every face and size, so that no glyph
+ * Characters drawn once ahead (theme_prewarm), in every face and size, so that no glyph
  * has to be rendered in the middle of an animation or by the stream's display
  * thread: ASCII and what the French and Spanish translations use.
  * tools/tests/test_ui.c checks that every character of src/i18n.c is here.

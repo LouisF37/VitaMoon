@@ -549,7 +549,10 @@ static void set_value(int id, int value) {
       config.theme = value;
       theme_select(value);
       break;
-    case S_TEXT: config.large_text = value != 0; break;
+    case S_TEXT:
+      config.large_text = value != 0;
+      theme_text_size_changed();
+      break;
     case S_SKY:
       config.sky_speed = value;
       theme_select(config.theme);   /* still: the picture with its stars; moving: without */

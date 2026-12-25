@@ -214,11 +214,15 @@ void guilib_init_display(void) {
   /* 4x multisampling smooths rounded shapes and diagonal strokes (VitaRPS5
    * initialises vita2d the same way). The game's picture has no edge of ours to
    * smooth: its frames are drawn without it (vita2d_set_smoothing, video/vita.c). */
+  SceUInt64 began = sceKernelGetProcessTimeWide();
   msaa_active = config.ui_msaa;
   vita2d_init_advanced_with_msaa(1 * 1024 * 1024,
                                  msaa_active ? SCE_GXM_MULTISAMPLE_4X : SCE_GXM_MULTISAMPLE_NONE);
   vita2d_set_clear_color(0xff000000);
+  SceUInt64 graphics = sceKernelGetProcessTimeWide();
   theme_init_display();
+  LOGI("app", "display: started at %u ms, graphics %u ms, sky and mark %u ms", (unsigned)(began / 1000),
+       (unsigned)((graphics - began) / 1000), (unsigned)((sceKernelGetProcessTimeWide() - graphics) / 1000));
 }
 
 bool guilib_display_ready(void) {
@@ -230,7 +234,7 @@ void guilib_load_icons(void) {
   if (done)
     return;
   done = true;
-  font = vita2d_load_font_file(ASSET_PREFIX "nerdfont.ttf");
+  font = vita2d_load_font_file(ASSET_PREFIX "icons.ttf");
   if (font) {
     // The stream's two icons (draw_indicators), rendered now rather than by the
     // display thread the first time the Wi-Fi weakens.
@@ -250,6 +254,5 @@ void guilib_init(void) {
   guilib_init_display();
   guilib_load_icons();
   theme_load_fonts();
-  while (!theme_prewarm((SceUInt64)-1, NULL))
-    ;
+  theme_prewarm((SceUInt64)-1, NULL);
 }

@@ -7,7 +7,7 @@
 #define WIDTH 960
 #define HEIGHT 544
 
-/* The icon font (nerdfont.ttf, Font Awesome's drawings). It draws them at about
+/* The icon font (icons.ttf: only the icons below, tools/art/make_icons.py). It draws them at about
  * 0.6 of its size: 28 gives icons of about 17 px. vita2d keeps each icon at
  * the first size it is drawn with, so each is only used at one. */
 #define ICON_SIZE         28

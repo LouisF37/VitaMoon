@@ -503,6 +503,7 @@ static outcome start_stream(int id, bool visible) {
   LiSetVideoReorderWaitUs((uint32_t)(config.video_reorder_wait_ms > 0 ? config.video_reorder_wait_ms : 0) * 1000);
   if (visible)
     games_covers_free();   /* the stream needs the memory */
+  theme_prewarm_rest((SceUInt64)-1);   /* nothing, unless the game is started within a second of opening */
   settings_probe_wait();   /* the decoder probe of the start-up uses the decoder too */
   if (visible) {
     start_step(STEP_STREAM, 0.5f);

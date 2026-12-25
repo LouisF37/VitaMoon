@@ -210,6 +210,19 @@ void theme_init_display(void) {
   make_star_dot();
 }
 
+/* The smallest size is only drawn with Text size: Normal (theme_text_px). */
+static bool face_used(const th_face *f) {
+  return f->size != TS_MICRO || !config.large_text;
+}
+
+static void load_faces(void) {
+  for (int i = 0; i < FACE_COUNT; i++) {
+    int file = font_data[faces[i].file] ? faces[i].file : FONT_TEXT;
+    if (!faces[i].font && face_used(&faces[i]) && font_data[file])
+      faces[i].font = vita2d_load_font_mem(font_data[file], font_size[file]);
+  }
+}
+
 void theme_load_fonts(void) {
   static bool done = false;
   if (done)
@@ -218,54 +231,71 @@ void theme_load_fonts(void) {
   /* The font files are read once and kept: every size shares the same data. */
   for (int i = 0; i < FONT_FILES; i++)
     font_data[i] = read_file(k_font_files[i], &font_size[i]);
-  for (int i = 0; i < FACE_COUNT; i++) {
-    int file = font_data[faces[i].file] ? faces[i].file : FONT_TEXT;
-    if (font_data[file])
-      faces[i].font = vita2d_load_font_mem(font_data[file], font_size[file]);
-  }
+  load_faces();
 }
 
-/* Next character of k_prewarm to render, in each face in turn. */
-static int prewarm_face = 0;
-static int prewarm_pos = 0;
+/* ---- characters rendered ahead (prewarm.h) ---- */
+
+/* The sizes that every section is written in: ready before the menus show. */
+static bool face_first(const th_face *f) {
+  return f->size == TS_HINT || f->size == TS_BODY || f->size == TS_LEAD || (f->size == TS_SMALL && !config.large_text);
+}
+
+/* The next character to render. */
+typedef struct {
+  int face, pos;
+} warm_place;
+static warm_place warm_first, warm_all;
 
 static int utf8_length(unsigned char lead) {
   return lead < 0x80 ? 1 : (lead >= 0xF0 ? 4 : (lead >= 0xE0 ? 3 : (lead >= 0xC0 ? 2 : 1)));
 }
 
-static int prewarm_total(void) {
-  int chars = 0;
-  for (int pos = 0; k_prewarm[pos]; pos += utf8_length((unsigned char)k_prewarm[pos]))
-    chars++;
-  return chars * FACE_COUNT;
-}
-
-bool theme_prewarm(SceUInt64 budget_us, float *part) {
-  static int total = 0, done_count = 0;
-  if (!total)
-    total = prewarm_total();
+/* Goes on from a place for about budget_us; true at the end. */
+static bool warm(warm_place *at, bool first_only, SceUInt64 budget_us, int *count) {
   SceUInt64 start = sceKernelGetProcessTimeWide();
-  while (prewarm_face < FACE_COUNT) {
-    if (!faces[prewarm_face].font || !k_prewarm[prewarm_pos]) {
-      if (!faces[prewarm_face].font)
-        done_count += total / FACE_COUNT;   /* nothing to render in a face that is missing */
-      prewarm_face++;
-      prewarm_pos = 0;
+  while (at->face < FACE_COUNT) {
+    th_face *f = &faces[at->face];
+    if (!f->font || (first_only && !face_first(f)) || !k_prewarm[at->pos]) {
+      at->face++;
+      at->pos = 0;
       continue;
     }
     char one[5] = {0};
-    int len = utf8_length((unsigned char)k_prewarm[prewarm_pos]);
-    memcpy(one, k_prewarm + prewarm_pos, len);
-    prewarm_pos += len;
-    vita2d_font_text_width(faces[prewarm_face].font, faces[prewarm_face].size, one);
-    done_count++;
+    int len = utf8_length((unsigned char)k_prewarm[at->pos]);
+    memcpy(one, k_prewarm + at->pos, len);
+    at->pos += len;
+    vita2d_font_text_width(f->font, f->size, one);
+    if (count)
+      (*count)++;
     if (sceKernelGetProcessTimeWide() - start >= budget_us)
       break;
   }
-  bool finished = prewarm_face >= FACE_COUNT;
+  return at->face >= FACE_COUNT;
+}
+
+bool theme_prewarm(SceUInt64 budget_us, float *part) {
+  static int total = 0, count = 0;
+  if (!total) {
+    int chars = 0;
+    for (int pos = 0; k_prewarm[pos]; pos += utf8_length((unsigned char)k_prewarm[pos]))
+      chars++;
+    for (int i = 0; i < FACE_COUNT; i++)
+      total += faces[i].font && face_first(&faces[i]) ? chars : 0;
+  }
+  bool finished = warm(&warm_first, true, budget_us, &count);
   if (part)
-    *part = finished || total <= 0 ? 1.0f : (float)done_count / (float)total;
+    *part = finished || total <= 0 ? 1.0f : (float)count / (float)total;
   return finished;
+}
+
+bool theme_prewarm_rest(SceUInt64 budget_us) {
+  return warm_all.face >= FACE_COUNT || warm(&warm_all, false, budget_us, NULL);
+}
+
+void theme_text_size_changed(void) {
+  load_faces();
+  warm_all = (warm_place){0, 0};   /* what is rendered already takes no time */
 }
 
 int theme_text_px(int size) {
