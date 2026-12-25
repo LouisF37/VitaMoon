@@ -37,6 +37,7 @@
 #include "gui/add_pc.h"
 #include "gui/settings.h"
 #include "gui/say.h"
+#include "report.h"
 #include "gui/moon.h"
 #include "gui/splash.h"
 #include "gui/boxart.h"
@@ -126,6 +127,7 @@ static int fake_wifi_power_save = 0;
 int vitapower_wifi_power_save(void) { return fake_wifi_power_save; }
 static int fake_bluetooth = 0;
 int vitapower_bluetooth(void) { return fake_bluetooth; }
+int sceKernelPowerTick(int type) { return 0; }
 void vitapower_busy_begin(void) {}
 void vitapower_busy_end(void) {}
 void LiSetVideoReorderWaitUs(uint32_t wait_us) {}
@@ -139,6 +141,22 @@ void ui_sound(ui_sound_kind kind) {
     fprintf(stderr, "sound %d\n", kind);
 }
 void ui_sound_stop(void) {}
+/* The report given to a phone (src/report.c, tested by tools/tests/test_report.c):
+ * its states follow each other, a second each. PREVIEW_REPORT_GONE: no files left. */
+static SceUInt64 report_began;
+bool report_start(const session_entry *s, const char *next, const char *ip) {
+  report_began = sceKernelGetProcessTimeWide();
+  return true;
+}
+report_state report_get_state(void) {
+  SceUInt64 since = (sceKernelGetProcessTimeWide() - report_began) / 1000000;
+  if (getenv("PREVIEW_REPORT_GONE"))
+    return REPORT_NO_FILES;
+  return since < 1 ? REPORT_PREPARING : since < 3 ? REPORT_WAITING : since < 5 ? REPORT_OPENED : REPORT_SENT;
+}
+const char *report_address(void) { return "http://192.168.1.50:8080/k7f3qx"; }
+size_t report_size(void) { return 912000; }
+void report_stop(void) {}
 /* A stream counts as a session of 42 minutes, without a cut. */
 void stream_stats_set_app(int app_id, const char *name, const char *pc, int kbps) {
   session_entry e;
@@ -551,6 +569,12 @@ static void scenario_sessions(void) {
   snap("sessions_4_weak_signal");
   PRESS(TRI);
   snap("sessions_4_weak_signal_options");
+  PRESS(DN, DN, DN, X);
+  preview_wait(70);
+  preview_snap("sessions_9_report");
+  preview_wait(300);
+  preview_snap("sessions_9_report_sent");
+  PRESS(O, TRI);
   PRESS(O, SQ);
   snap("sessions_4_weak_signal_lowered");
   PRESS(DN);

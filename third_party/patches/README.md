@@ -45,6 +45,13 @@ there.
 To move to a newer upstream version: copy the new sources over, copy nanors
 again, and apply the patches in order (`patch -p1`).
 
+## qrcodegen
+
+`third_party/qrcodegen` is an unchanged copy of the C version of
+https://github.com/nayuki/QR-Code-generator at commit 9a217d4 (3 Nov 2026), under
+the MIT licence written at the top of its files: the QR code of a session's
+report (`src/gui/report_screen.c`).
+
 ## mdnsniff
 
 `third_party/mdnsniff` is a copy of the two files the build uses from

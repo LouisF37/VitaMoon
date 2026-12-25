@@ -180,7 +180,7 @@ static void draw(bool on) {
     draw_card(selected());
 }
 
-enum { OPT_AGAIN = 1, OPT_BITRATE, OPT_ONLY, OPT_ALL, OPT_REMOVE };
+enum { OPT_AGAIN = 1, OPT_BITRATE, OPT_REPORT, OPT_ONLY, OPT_ALL, OPT_REMOVE };
 
 static void play_again(const session_entry *s) {
   const game_entry *g = games_find(s->id);
@@ -214,11 +214,18 @@ static void options(const session_entry *s) {
     rows[n++] = (sheet_row){.id = OPT_ALL, .label = tr("See all the sessions")};
   else
     rows[n++] = (sheet_row){.id = OPT_ONLY, .label = tr("Only this game")};
+  rows[n++] = (sheet_row){.id = OPT_REPORT, .label = tr("Report on a phone")};
   rows[n++] = (sheet_row){.kind = SHEET_GAP};
   rows[n++] = (sheet_row){.id = OPT_REMOVE, .kind = SHEET_DANGER, .label = tr("Remove from the list")};
   switch (kit_sheet(s->name, when, rows, n, 0, false)) {
     case OPT_AGAIN: play_again(s); break;
     case OPT_BITRATE: lower_bitrate(s, to); break;
+    case OPT_REPORT: {
+      int count, place = shown[list.at];
+      const session_entry *all = sessions_list(&count);
+      report_screen(s, place + 1 < count ? all[place + 1].when : "");
+      break;
+    }
     case OPT_ONLY:
       snprintf(only_name, sizeof(only_name), "%s", s->name);
       only_game = s->id;

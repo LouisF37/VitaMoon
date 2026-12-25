@@ -98,6 +98,7 @@ include_directories(
 	third_party/enet/include/
 	third_party/inih/
 	third_party/mdnsniff/
+	third_party/qrcodegen/
 	third_party/libvita2d/
 )
 
@@ -132,6 +133,9 @@ add_executable(${PROJECT_NAME}.elf
 	src/gui/kit.c
 	src/gui/say.c
 	src/gui/sound.c
+	src/gui/report_screen.c
+	src/report.c
+	third_party/qrcodegen/qrcodegen.c
 	src/gui/shell.c
 	src/gui/games.c
 	src/gui/sec_games.c

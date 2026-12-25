@@ -12,6 +12,7 @@
 #pragma once
 
 #include "kit.h"
+#include "../sessions_logic.h"
 #include "sound.h"
 
 enum { SECTION_GAMES, SECTION_PCS, SECTION_SESSIONS, SECTION_SETTINGS, SECTION_HELP, SECTION_COUNT };
@@ -39,6 +40,9 @@ void shell_go(int which);
 void shell_stale(void);
 /* Shows it all until the user quits. */
 void shell_run(void);
+
+/* Gives the files of a session to a phone (report_screen.c). */
+void report_screen(const session_entry *s, const char *next);
 
 /* The sessions of one game only (its options, in Games). */
 void sessions_show_game(int id);
