@@ -982,7 +982,7 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
 [frames after a loss] 21 checks, 0 failed
 
 [start of a stream]
-  ok    a PC that closes 1.2 s after its answer: the exchange takes 10 ms
+  ok    a PC that closes 1.2 s after its answer: the exchange takes 6 ms
   ok    and the answer is whole
   ok    its time is in the log
   ok    a PC that answers late is waited for
@@ -1023,7 +1023,7 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
 [pairing with a PC] 9 checks, 0 failed
 
 translations: 598 texts shown, 609 in the table, 0 unused, 0 errors
-private details: 265 files, 0 errors
+private details: 266 files, 0 errors
 history: 29 versions, 0 errors
 [release pages] OK
 all tests passed
