@@ -1,0 +1,52 @@
+name: Tidy up
+
+# Run once: puts the tags of the versions on the branches as they are now, and
+# removes the runs of commits that are no longer part of any branch.
+on:
+  push:
+    branches: [ tidy-up ]
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  tidy:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      R: repos/${{ github.repository }}
+    steps:
+      - name: Tags
+        run: |
+          set -eo pipefail
+          while read -r tag sha; do
+            [ -n "$tag" ] || continue
+            gh api -X PATCH "$R/git/refs/tags/$tag" -f sha="$sha" -F force=true > /dev/null
+            echo "$tag: in place"
+          done <<'LIST'
+          v1.6.0-beta.1 6ef3d83bc2409f8252ba71fe1be1564659c9ad54
+          v1.6.0-beta.2 fdfcfd696b85cb148583d11ad0e128cb7f2514ee
+          v1.6.0-beta.3 7fcc85dd3c6aaebd42fe686a2917247013954fe8
+          v1.6.0-beta.4 d68c0b6cc67207071a11e627c80ed928b3728d60
+          v1.7.0-beta.1 072ee638e753c264de78a6af6e6c1185c5e8c640
+          v1.7.0-beta.2 b78482668be374ec2d4299ddf7a1e0882490670b
+          v1.7.0-beta.3 2a0ebb639202bcd8473f29b7e01718d39aa7f283
+          v1.7.0-beta.4 0a716250d19dff6fa159e9cf2b5f71751fa91769
+          v1.7.0-rc.1 84bf097e16ef09c26472753e30623d5758e18512
+          v2.0.0-beta.1 f44e4f7d7cbc72f0f28204e066067b793a87de7f
+          v2.0.0-beta.2 11e47d2f7bba4879904438a49619142e80b8f2b8
+          LIST
+      - name: Runs
+        run: |
+          set -eo pipefail
+          git clone -q --mirror "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" all.git
+          git -C all.git rev-list --all | sort > part.txt
+          gh api --paginate "$R/actions/runs?per_page=100" --jq '.workflow_runs[] | select(.status == "completed") | "\(.head_sha) \(.id)"' | sort > runs.txt
+          join -v 1 runs.txt part.txt | cut -d' ' -f2 | grep -vx "$GITHUB_RUN_ID" > old.txt || true
+          echo "runs: $(wc -l < runs.txt), to remove: $(wc -l < old.txt)"
+          removed=0
+          while read -r id; do
+            gh api -X DELETE "$R/actions/runs/$id" > /dev/null && removed=$((removed + 1))
+          done < old.txt
+          echo "removed: $removed"
