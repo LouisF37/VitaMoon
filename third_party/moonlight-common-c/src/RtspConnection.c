@@ -384,7 +384,30 @@ Exit:
 }
 
 // Send RTSP message and get response over TCP
-static bool transactRtspMessageTcp(PRTSP_MESSAGE request, PRTSP_MESSAGE response, int* error) {
+// How many bytes the response makes in all, as far as what was received can tell:
+// 0 when it cannot be known yet, or at all (the end is then the closed connection).
+static size_t rtspResponseSize(const char* data, size_t received, bool expectingPayload) {
+    if (encryptedRtspEnabled) {
+        uint32_t typeAndLen;
+
+        // Each encrypted message starts with its length
+        if (received < sizeof(ENC_RTSP_HEADER)) {
+            return 0;
+        }
+
+        memcpy(&typeAndLen, data, sizeof(typeAndLen));
+        return sizeof(ENC_RTSP_HEADER) + (BE32(typeAndLen) & ~ENCRYPTED_RTSP_BIT);
+    }
+
+    // In clear, only a response without a payload has an end: its empty line
+    if (!expectingPayload && received >= 4 && memcmp(&data[received - 4], "\r\n\r\n", 4) == 0) {
+        return received;
+    }
+
+    return 0;
+}
+
+static bool transactRtspMessageTcp(PRTSP_MESSAGE request, PRTSP_MESSAGE response, bool expectingPayload, int* error) {
     SOCK_RET err;
     bool ret;
     int offset;
@@ -393,6 +416,7 @@ static bool transactRtspMessageTcp(PRTSP_MESSAGE request, PRTSP_MESSAGE response
     char* responseBuffer;
     int responseBufferSize;
     int connectRetries;
+    uint64_t startMs = PltGetMillis(), connectedMs, firstByteMs = 0;
 
     *error = -1;
     ret = false;
@@ -425,6 +449,8 @@ static bool transactRtspMessageTcp(PRTSP_MESSAGE request, PRTSP_MESSAGE response
         return ret;
     }
 
+    connectedMs = PltGetMillis();
+
     serializedMessage = sealRtspMessage(request, &messageLen);
     if (serializedMessage == NULL) {
         closeSocket(sock);
@@ -442,7 +468,9 @@ static bool transactRtspMessageTcp(PRTSP_MESSAGE request, PRTSP_MESSAGE response
         goto Exit;
     }
 
-    // Read the response until the server closes the connection
+    // Read the response until it is whole. Upstream reads until the server closes the
+    // connection, one more wait in an exchange that takes 0.02 to 2.8 s on the Vita (65
+    // starts measured): the times logged below tell which part of it is long.
     offset = 0;
     responseBufferSize = 0;
     for (;;) {
@@ -496,9 +524,26 @@ static bool transactRtspMessageTcp(PRTSP_MESSAGE request, PRTSP_MESSAGE response
                 goto Exit;
             }
       
+            size_t size;
+
+            if (firstByteMs == 0) {
+                firstByteMs = PltGetMillis();
+            }
+
             offset += err;
+            size = rtspResponseSize(responseBuffer, offset, expectingPayload);
+            if (size != 0 && (size_t)offset >= size) {
+                // Done reading: the connection is not waited for
+                break;
+            }
         }
     }
+
+    Limelog("RTSP %s: connected in %u ms, answered after %u ms, read in %u ms\n",
+            request->message.request.command,
+            (unsigned int)(connectedMs - startMs),
+            (unsigned int)((firstByteMs != 0 ? firstByteMs : PltGetMillis()) - connectedMs),
+            (unsigned int)(firstByteMs != 0 ? PltGetMillis() - firstByteMs : 0));
 
     // Decrypt (if necessary) and deserialize the RTSP response
     ret = unsealRtspMessage(responseBuffer, offset, response);
@@ -527,7 +572,7 @@ static bool transactRtspMessage(PRTSP_MESSAGE request, PRTSP_MESSAGE response, b
         return transactRtspMessageEnet(request, response, expectingPayload, error);
     }
     else {
-        return transactRtspMessageTcp(request, response, error);
+        return transactRtspMessageTcp(request, response, expectingPayload, error);
     }
 }
 

@@ -697,7 +697,8 @@ static void minute_log(const char *what) {
  * Excel in a French locale opens it with a double click) and session-<date>.txt
  * (settings of the session + column legend). */
 /* Deletes the session files of all but the newest STATS_KEEP_SESSIONS streams
- * (stats_prune.h). The per-game summaries (last_<app>.txt) are not touched. */
+ * (stats_prune.h), the running one included. The per-game summaries
+ * (last_<app>.txt) are not touched. */
 static void prune_session_files(const char *dir) {
   enum { MAX_NAMES = 512 };
   static char names[MAX_NAMES][64];
@@ -730,25 +731,36 @@ static void prune_session_files(const char *dir) {
     LOGI("stats", "%d old statistics files deleted (the last %d streams are kept)", marked, STATS_KEEP_SESSIONS);
 }
 
-static void open_session_files(void) {
-  char dir[512];
-  char path[640];
-  SceDateTime t;
+/* The names of this stream's files, known at once: opening them waits for the
+ * memory card (0.3 s, and 0.3 s more to look for old ones), so the statistics
+ * thread does it once the stream runs. */
+static char s_dir[512];
+static char s_stamp[32];
 
-  snprintf(dir, sizeof(dir), "%.400s/stats", config.key_dir);
-  sceIoMkdir(dir, 0777); /* ignore "already exists" */
-  prune_session_files(dir);
-
-  sceRtcGetCurrentClockLocalTime(&t);
-  char stamp[32];
-  snprintf(stamp, sizeof(stamp), "%04d%02d%02d-%02d%02d%02d",
+static void name_session_files(void) {
+  SceDateTime t = s_start_time;
+  snprintf(s_dir, sizeof(s_dir), "%.400s/stats", config.key_dir);
+  snprintf(s_stamp, sizeof(s_stamp), "%04d%02d%02d-%02d%02d%02d",
            t.year, t.month, t.day, t.hour, t.minute, t.second);
+  snprintf(s_info_path, sizeof(s_info_path), "%s/session-%s.txt", s_dir, s_stamp);
+  // The in-game presses file: its name only, opened at the first measured press.
+  snprintf(s_press_path, sizeof(s_press_path), "%s/session-%s-presses.csv", s_dir, s_stamp);
+  // Frame traces (Quick menu): "-trace.csv" and so on, opened when one starts.
+  snprintf(s_trace_base, sizeof(s_trace_base), "%s/session-%s", s_dir, s_stamp);
+}
+
+/* Statistics thread. */
+static void open_session_files(void) {
+  char path[640];
+  SceDateTime t = s_start_time;
+
+  sceIoMkdir(s_dir, 0777); /* ignore "already exists" */
 
   /* Session description */
-  snprintf(path, sizeof(path), "%s/session-%s.txt", dir, stamp);
-  SceUID info = sceIoOpen(path, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
-  snprintf(s_info_path, sizeof(s_info_path), "%s", info >= 0 ? path : "");
-  if (info >= 0) {
+  SceUID info = sceIoOpen(s_info_path, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
+  if (info < 0) {
+    LOGW("stats", "cannot open %s (0x%08x)", s_info_path, (unsigned)info);
+  } else {
     float refresh = 0.0f;
     sceDisplayGetRefreshRate(&refresh);
     char line[768];
@@ -801,7 +813,7 @@ static void open_session_files(void) {
   }
 
   /* Per-second data */
-  snprintf(path, sizeof(path), "%s/session-%s.csv", dir, stamp);
+  snprintf(path, sizeof(path), "%s/session-%s.csv", s_dir, s_stamp);
   s_fd = sceIoOpen(path, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
   if (s_fd < 0) {
     vita_debug_log("stream_stats: cannot open %s (0x%08x)\n", path, s_fd);
@@ -832,11 +844,6 @@ static void open_session_files(void) {
   }
   write_fd(s_fd, cols);
   write_fd(s_fd, "mark;clock\n");
-  memset(&rtp_prev, 0, sizeof(rtp_prev));
-  // The in-game presses file: its name only, opened at the first measured press.
-  snprintf(s_press_path, sizeof(s_press_path), "%s/session-%s-presses.csv", dir, stamp);
-  // Frame traces (Quick menu): "-trace.csv" and so on, opened when one starts.
-  snprintf(s_trace_base, sizeof(s_trace_base), "%s/session-%s", dir, stamp);
 }
 
 /* Writes the presses measured since the previous second (press_meter.h) to
@@ -1236,6 +1243,9 @@ static void *stats_thread_main(void *argp) {
   uint64_t t_prev = t_start;
   int vc_prev = sceDisplayGetVcount();
 
+  open_session_files();        /* here and not at the start of the stream, which would wait for them */
+  prune_session_files(s_dir);
+
   while (s_running) {
     uint64_t target = t_prev + 1000000;
     while (s_running) {
@@ -1317,12 +1327,10 @@ void stream_stats_session_start(int width, int height, int fps, uint32_t refresh
   s_fps = fps;
   memset(&s_min, 0, sizeof(s_min));
   s_min.wifi_min = 100;
-  s_press_path[0] = 0;
-  s_trace_base[0] = 0;
-  open_session_files();
+  memset(&rtp_prev, 0, sizeof(rtp_prev));
+  name_session_files();
   frame_trace_session_start(s_trace_base, fps, refresh_us);
-  if (s_info_path[0])
-    LOGI("stats", "this stream's statistics: %s and .csv", s_info_path);
+  LOGI("stats", "this stream's statistics: %s and .csv", s_info_path);
 
   s_running = true;
   pthread_attr_t attr;

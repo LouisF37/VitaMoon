@@ -4,7 +4,8 @@
 # percentiles, quick menu (buttons and fingers), log ring, title font coverage, waiting moon,
 # start-up screen, order of the games, what the Games section says, sessions and their rating,
 # connection test, version numbers, touch zones, rounded and empty covers, twinkling stars, trackpad tap and
-# the Home and Away connections (addresses of a PC), what follows a lost frame, the pairing key.
+# the Home and Away connections (addresses of a PC), what follows a lost frame, the exchanges that start
+# a stream, the pairing key.
 # Built with AddressSanitizer and UBSan.
 #   VITASDK=/path/to/vitasdk tools/tests/run.sh
 set -e
@@ -56,6 +57,10 @@ $cc -w -I"$here" -I"$root/libgamestream" -I"$hb" -I"$root/third_party/moonlight-
 
 $cc -w -D__vita__ -I"$here" -I"$out/inc" -I"$root/third_party/moonlight-common-c/src" -I"$root/third_party/enet/include" \
     "$here/test_loss.c" -o "$out/test_loss"
+mcc="$root/third_party/moonlight-common-c/src"
+$cc -w -DHAS_SOCKLEN_T -DLC_POSIX -I"$here" -I"$mcc" -I"$root/third_party/enet/include" "$here/test_rtsp.c" \
+    "$mcc/RtspParser.c" "$mcc/Platform.c" "$mcc/PlatformSockets.c" "$mcc/PlatformCrypto.c" \
+    "$root"/third_party/enet/*.c -lcrypto -lpthread -o "$out/test_rtsp"
 $cc -D__vita__ -I"$here" -I"$out/inc" -I"$root/libgamestream" "$here/test_identity.c" "$root/libgamestream/identity.c" \
     "$root/libgamestream/mkcert.c" -lcrypto -o "$out/test_identity"
 $cc -w -fcommon -D__vita__ -I"$here" -I"$out/inc" -I"$root/libgamestream" -I"$root/src" \
@@ -65,7 +70,7 @@ $cc -w -fcommon -D__vita__ -I"$here" -I"$out/inc" -I"$root/libgamestream" -I"$ro
     -lssl -lcrypto -lexpat -o "$out/test_pair"
 
 status=0
-for t in test_pacing test_latency test_press test_trace test_netind test_adaptive test_misc test_config test_sps test_quickmenu test_log test_ui test_mdns test_splash test_library test_games test_sessions test_conn_test test_version test_touch_zones test_cover test_route test_loss test_identity test_pair; do
+for t in test_pacing test_latency test_press test_trace test_netind test_adaptive test_misc test_config test_sps test_quickmenu test_log test_ui test_mdns test_splash test_library test_games test_sessions test_conn_test test_version test_touch_zones test_cover test_route test_loss test_rtsp test_identity test_pair; do
   "$out/$t" || status=1
 done
 python3 "$root/tools/i18n/check.py" || status=1
