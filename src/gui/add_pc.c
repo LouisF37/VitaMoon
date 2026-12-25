@@ -540,6 +540,7 @@ static bool test_step(const device_info_t *pc, int step, bool choose) {
       if (part >= 1.0f) {
         testing.running = false;
         test_over(choose);
+        ui_sound(testing.result.verdict == CONN_GOOD || testing.result.verdict == CONN_FAIR ? SOUND_DONE : SOUND_WARN);
         kit_select_jump();
       }
     }

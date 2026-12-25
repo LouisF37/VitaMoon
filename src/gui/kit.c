@@ -11,6 +11,7 @@
 #include "kit.h"
 #include "guilib.h"
 #include "preview_hooks.h"
+#include "sound.h"
 #include "../config.h"
 #include "../i18n.h"
 
@@ -30,11 +31,18 @@ typedef struct {
   float x, y, w, h;
 } zone;
 
+static unsigned frame_number = 2;
 static zone zones[ZONE_MAX];
 static int zone_count = 0;
 
+static bool ghost = false;
+
+void kit_ghost(bool on) {
+  ghost = on;
+}
+
 void kit_zone(int id, float x, float y, float w, float h) {
-  if (zone_count < ZONE_MAX)
+  if (!ghost && zone_count < ZONE_MAX)
     zones[zone_count++] = (zone){id, x, y, w, h};
 }
 
@@ -93,12 +101,34 @@ void kit_read(kit_input *in) {
   }
 }
 
+/* Asked several times for one press: heard once. */
+static void press_sound(ui_sound_kind kind) {
+  static unsigned heard = 0;
+  if (heard != frame_number)
+    ui_sound(kind);
+  heard = frame_number;
+}
+
 bool kit_confirm(const kit_input *in) {
-  return (in->pressed & config.btn_confirm) != 0;
+  bool yes = (in->pressed & config.btn_confirm) != 0;
+  if (yes)
+    press_sound(SOUND_OPEN);
+  return yes;
+}
+
+/* One of the `count` first zones was touched. */
+static bool tapped(const kit_input *in, int count) {
+  if (in->tap < 0 || in->tap >= count)
+    return false;
+  press_sound(SOUND_OPEN);
+  return true;
 }
 
 bool kit_cancel(const kit_input *in) {
-  return (in->pressed & config.btn_cancel) != 0;
+  bool yes = (in->pressed & config.btn_cancel) != 0;
+  if (yes)
+    press_sound(SOUND_BACK);
+  return yes;
 }
 
 /* ---------------- frames ---------------- */
@@ -129,9 +159,18 @@ void kit_select_jump(void) {
   have_shown = false;
 }
 
-static float near_to(float from, float to) {
+float kit_glide(float from, float to, float pace) {
   float d = to - from;
-  return d > -0.6f && d < 0.6f ? to : from + d * 0.38f;
+  return !config.transitions || (d > -0.6f && d < 0.6f) ? to : from + d * pace;
+}
+
+static float near_to(float from, float to) {
+  return kit_glide(from, to, 0.38f);
+}
+
+/* How far a sheet or a message has come in, from 0 to 1. */
+static float come_in(float in) {
+  return !config.transitions || in + 0.2f > 1.0f ? 1.0f : in + 0.2f;
 }
 
 static void draw_selection(void) {
@@ -161,7 +200,6 @@ static struct {
   float value;
   unsigned frame;
 } followed[FOLLOW_MAX];
-static unsigned frame_number = 2;
 
 float kit_follow(int key, float target) {
   int slot = 0;
@@ -169,7 +207,7 @@ float kit_follow(int key, float target) {
     if (followed[i].key == key && followed[i].frame + 1 >= frame_number) {
       followed[i].frame = frame_number;
       float d = target - followed[i].value;
-      followed[i].value = d > -0.01f && d < 0.01f ? target : followed[i].value + d * 0.34f;
+      followed[i].value = !config.transitions || (d > -0.01f && d < 0.01f) ? target : followed[i].value + d * 0.34f;
       return followed[i].value;
     }
     if (followed[i].frame < followed[slot].frame)
@@ -439,6 +477,8 @@ bool kit_list_move(kit_list *l, unsigned pressed) {
     l->at++;
   if ((pressed & SCE_CTRL_UP) && l->at > 0)
     l->at--;
+  if (l->at != before)
+    ui_sound(SOUND_MOVE);
   return l->at != before;
 }
 
@@ -548,12 +588,13 @@ int kit_sheet(const char *title, const char *sub, const sheet_row *rows, int cou
       i = (i + step + count) % count;
       if (sheet_takes(rows[i].kind)) {
         sel = i;
+        ui_sound(SOUND_MOVE);
         break;
       }
     }
     if (kit_cancel(&input))
       chosen = 0;
-    else if (input.tap >= 0 && input.tap < count)
+    else if (tapped(&input, count))
       chosen = rows[sel = input.tap].id;
     else if (kit_confirm(&input) && sel >= 0)
       chosen = rows[sel].id;
@@ -566,7 +607,7 @@ int kit_sheet(const char *title, const char *sub, const sheet_row *rows, int cou
     }
     if (want > room) want = room;
     scroll = near_to(scroll, want);
-    in = in + 0.2f > 1.0f ? 1.0f : in + 0.2f;
+    in = come_in(in);
 
     kit_begin();
     draw_covered(in);
@@ -613,11 +654,11 @@ int kit_pick(const char *title, const char *sub, const kit_choice *choices, int 
     kit_list_move(&list, input.pressed);
     if (kit_cancel(&input))
       chosen = -1;
-    else if (input.tap >= 0 && input.tap < count)
+    else if (tapped(&input, count))
       chosen = input.tap;
     else if (kit_confirm(&input))
       chosen = list.at;
-    in = in + 0.2f > 1.0f ? 1.0f : in + 0.2f;
+    in = come_in(in);
 
     kit_begin();
     draw_covered(in);
@@ -664,18 +705,23 @@ int kit_message(kit_msg kind, const char *title, const char *text, const char *c
   int chosen = -2;
   gui_touch_reset();
   kit_select_jump();
+  if (kind == MSG_WARNING)
+    ui_sound(SOUND_WARN);
   while (chosen == -2) {
     kit_input input;
     kit_read(&input);
+    int was = at;
     if ((input.pressed & SCE_CTRL_LEFT) && at > 0) at--;
     if ((input.pressed & SCE_CTRL_RIGHT) && at < count - 1) at++;
+    if (at != was)
+      ui_sound(SOUND_MOVE);
     if (kit_cancel(&input))
       chosen = -1;
-    else if (input.tap >= 0 && input.tap < count)
+    else if (tapped(&input, count))
       chosen = input.tap;
     else if (kit_confirm(&input))
       chosen = at;
-    in = in + 0.2f > 1.0f ? 1.0f : in + 0.2f;
+    in = come_in(in);
 
     kit_begin();
     draw_covered(in);

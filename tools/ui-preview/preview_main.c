@@ -133,6 +133,12 @@ void vitainput_config(CONFIGURATION c) {}
 void touchabsolute_enable(bool enable) {}
 void keyboardsystem_set_layout(int layout) {}
 void keyboardsystem_open_keyboard(void) {}
+/* The sounds of the menus: src/gui/sound.c needs the Vita's audio output. */
+void ui_sound(ui_sound_kind kind) {
+  if (getenv("PREVIEW_SOUNDS"))
+    fprintf(stderr, "sound %d\n", kind);
+}
+void ui_sound_stop(void) {}
 /* A stream counts as a session of 42 minutes, without a cut. */
 void stream_stats_set_app(int app_id, const char *name, const char *pc, int kbps) {
   session_entry e;

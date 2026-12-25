@@ -17,6 +17,7 @@
 #include "preview_hooks.h"
 #include "settings.h"
 #include "splash.h"
+#include "../config.h"
 #include "../i18n.h"
 #include "../log.h"
 #include "../new_version.h"
@@ -37,7 +38,8 @@ static const char *const k_names[SECTION_COUNT + 1] = {N_("Games"), N_("PC"), N_
 static int at = SECTION_GAMES;       /* the entry of the menu; the section shown, except on Quit */
 static bool inside = true;           /* the selection is in the section */
 static bool stale = true;            /* its data must be read again */
-static float seen = 1.0f;            /* the section fades in when it changes */
+static float seen = 1.0f;            /* the section fades in when it changes... */
+static int before = -1;              /* ... over this one, which fades away; -1: none */
 static float intro = 1.0f;           /* all of it, after the start-up screen */
 
 static float menu_y(int entry) {
@@ -66,16 +68,31 @@ static void draw_quit(void) {
   kit_text(K_X, 128, TS_BODY, TH_TEXT2, text, 520, 3, 26);
 }
 
+static void draw_entry(int entry, bool on) {
+  if (entry == MENU_QUIT)
+    draw_quit();
+  else
+    k_sections[entry]->draw(on);
+}
+
 /* All of it, the selection shown or not (a sheet or a message is over it). */
 static void draw_all(bool on) {
   theme_topbar(NULL);
   theme_set_alpha(intro);
   draw_menu(on && !inside);
-  theme_set_alpha(intro * seen);
-  if (at == MENU_QUIT)
-    draw_quit();
-  else
-    k_sections[at]->draw(on && inside);
+  float in = seen;
+  if (before >= 0 && seen < 1.0f) {
+    /* the one that goes away leaves first: two texts are hardly read over each other */
+    if (seen < 0.5f) {
+      theme_set_alpha(intro * (1.0f - seen / 0.5f));
+      kit_ghost(true);
+      draw_entry(before, false);
+      kit_ghost(false);
+    }
+    in = seen < 0.3f ? 0.0f : (seen - 0.3f) / 0.7f;
+  }
+  theme_set_alpha(intro * in);
+  draw_entry(at, on && inside);
   theme_set_alpha(intro);
 }
 
@@ -99,9 +116,10 @@ static void draw_hints(void) {
 static void show(int entry) {
   if (entry == at)
     return;
+  before = config.transitions ? at : -1;
   at = entry;
   stale = true;
-  seen = 0.0f;
+  seen = config.transitions ? 0.0f : 1.0f;
 }
 
 void shell_go(int which) {
@@ -119,14 +137,18 @@ static void quit(void) {
 }
 
 static void act_menu(const kit_input *in) {
+  int was = at;
   if ((in->pressed & SCE_CTRL_DOWN) && at < MENU_QUIT)
     show(at + 1);
   if ((in->pressed & SCE_CTRL_UP) && at > 0)
     show(at - 1);
+  if (at != was)
+    ui_sound(SOUND_MOVE);
   if (at == MENU_QUIT) {
     if (kit_confirm(in))
       quit();
   } else if (kit_confirm(in) || (in->pressed & SCE_CTRL_RIGHT)) {
+    ui_sound(SOUND_OPEN);
     inside = true;
   }
 }
@@ -136,6 +158,7 @@ static void act(const kit_input *in) {
     int entry = in->tap - K_ZONE_MENU;
     if (entry == MENU_QUIT && at == MENU_QUIT)
       quit();
+    ui_sound(SOUND_OPEN);
     show(entry);
     inside = entry != MENU_QUIT;
     return;
@@ -148,15 +171,17 @@ static void act(const kit_input *in) {
     }
     inside = first = true;
   }
-  if (k_sections[at]->act(in, first))
+  if (k_sections[at]->act(in, first)) {
+    ui_sound(SOUND_BACK);
     inside = false;
+  }
 }
 
 void shell_run(void) {
   kit_set_page(draw_under);
   if (!games_pc())
     add_pc();   /* the first launch: the guided way in */
-  intro = splash_take_intro() ? 0.0f : 1.0f;
+  intro = splash_take_intro() && config.transitions ? 0.0f : 1.0f;
   gui_touch_reset();
   new_version_check();
   for (;;) {
@@ -171,7 +196,7 @@ void shell_run(void) {
         k_sections[at]->tick();
     }
     pcs_tick();
-    seen = seen + 0.14f > 1.0f ? 1.0f : seen + 0.14f;
+    seen = seen + 0.12f > 1.0f ? 1.0f : seen + 0.12f;
     intro = intro + 0.08f > 1.0f ? 1.0f : intro + 0.08f;
     kit_begin();
     draw_all(true);

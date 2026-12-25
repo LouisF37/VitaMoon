@@ -128,6 +128,8 @@ typedef struct _CONFIGURATION {
   int controller_type; // 1: Xbox, 2: PS (default), 3: Nintendo, 4: Generic
   bool swap_shoulder_buttons; // swap R1/L1 <-> R2/L2
   bool large_text;      // the small text of the menus and over the game two pixels larger (theme_text_px)
+  bool transitions;     // the menus fade and glide; false: they change at once
+  bool menu_sounds;     // src/gui/sound.h
   bool twinkle_stars;   // the stars of the menus' background twinkle
   int sky_speed;        // the stars of the menus' background turn around the moon: SKY_STILL or a speed
   bool sky_anticlockwise;   // ... the other way round

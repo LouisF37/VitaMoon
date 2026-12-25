@@ -20,6 +20,7 @@
 #include "play.h"
 #include "say.h"
 #include "shell.h"
+#include "sound.h"
 #include "../config.h"
 #include "../i18n.h"
 #include "../input/keyboardkeys.h"
@@ -49,7 +50,7 @@ enum {
   S_CONNECTION, S_LANGUAGE, S_STATS, S_WARNING, S_RECONNECT,
   S_DISPLAY, S_RESOLUTION, S_FPS, S_BITRATE, S_ON_LOSS, S_FILL,
   S_CONTROLLER, S_TOUCH, S_REAR, S_CORNERS, S_MOTION, S_KEYBOARD,
-  S_THEME, S_TEXT, S_TWINKLE, S_SKY, S_SKY_WAY, S_CIRCLE,
+  S_THEME, S_TEXT, S_TWINKLE, S_SKY, S_SKY_WAY, S_FADES, S_SOUNDS, S_CIRCLE,
   S_AUDIO, S_PC_SOUND, S_REORDER, S_PACKET, S_AT_ONCE, S_REPAIR, S_SPEED, S_PC_SCREEN, S_SHOULDER, S_MAPPING, S_PS,
   S_SPRINT, S_TAP, S_ACCEL, S_EDGES, S_AWAKE, S_LOG, S_VERSIONS
 };
@@ -103,6 +104,10 @@ static const setting k_settings[] = {
   {S_TWINKLE, TAB_LOOK, ROW_SWITCH, N_("Twinkling stars"), N_("The stars of the menus shine in turn.")},
   {S_SKY, TAB_LOOK, ROW_LIST, N_("Moving sky"), N_("The stars turn around the moon, in the menus only.")},
   {S_SKY_WAY, TAB_LOOK, ROW_LIST, N_("Direction of the sky"), N_("Which way the stars turn.")},
+  {S_FADES, TAB_LOOK, ROW_SWITCH, N_("Transitions"),
+   N_("The sections fade into each other and the frame of the selection glides. Off: everything changes at once.")},
+  {S_SOUNDS, TAB_LOOK, ROW_SWITCH, N_("Menu sounds"),
+   N_("A soft sound when you move, open or go back. Never during a game.")},
   {S_CIRCLE, TAB_LOOK, ROW_SWITCH, N_("Confirm with circle"),
    N_("Circle confirms and cross goes back, as on Japanese consoles. In the menus only.")},
 
@@ -253,6 +258,8 @@ static bool *switch_of(int id) {
     case S_ON_LOSS: return &config.continue_on_loss;
     case S_FILL: return &config.center_region_only;
     case S_MOTION: return &config.enable_motion_controls;
+    case S_FADES: return &config.transitions;
+    case S_SOUNDS: return &config.menu_sounds;
     case S_TWINKLE: return &config.twinkle_stars;
     case S_CIRCLE: return &config.jp_layout;
     case S_AUDIO: return &config.low_latency_audio;
@@ -1006,6 +1013,8 @@ static bool act(const kit_input *in, bool first) {
       shown_page = PAGE_TABS;
     return false;
   }
+  if ((in->pressed & (SCE_CTRL_LTRIGGER | SCE_CTRL_RTRIGGER)) || (in->tap >= ZONE_TAB && in->tap < ZONE_TAB + TAB_COUNT))
+    ui_sound(SOUND_MOVE);
   if (in->pressed & SCE_CTRL_RTRIGGER)
     open_tab((tab + 1) % TAB_COUNT);
   else if (in->pressed & SCE_CTRL_LTRIGGER)

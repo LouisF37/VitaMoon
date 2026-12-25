@@ -1687,6 +1687,18 @@ static const tr_entry table[] = {
   {"Lower to %s",
    "Passer à %s",
    "Bajar a %s"},
+  {"Transitions",
+   "Transitions",
+   "Transiciones"},
+  {"The sections fade into each other and the frame of the selection glides. Off: everything changes at once.",
+   "Les pages se fondent l'une dans l'autre et le cadre de la sélection glisse. Sans : tout change d'un coup.",
+   "Las secciones se funden entre sí y el marco de la selección se desliza. Sin ellas, todo cambia de golpe."},
+  {"Menu sounds",
+   "Sons des menus",
+   "Sonidos de los menús"},
+  {"A soft sound when you move, open or go back. Never during a game.",
+   "Un son doux quand vous vous déplacez, ouvrez ou revenez. Jamais pendant un jeu.",
+   "Un sonido suave al moverte, abrir o volver. Nunca durante un juego."},
 };
 
 #define TABLE_SIZE (sizeof(table) / sizeof(table[0]))

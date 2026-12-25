@@ -12,6 +12,7 @@
 #pragma once
 
 #include "kit.h"
+#include "sound.h"
 
 enum { SECTION_GAMES, SECTION_PCS, SECTION_SESSIONS, SECTION_SETTINGS, SECTION_HELP, SECTION_COUNT };
 
@@ -48,6 +49,7 @@ static inline bool shell_touch(const kit_input *in, bool first, int count, int *
   if (in->tap < 0 || in->tap >= count)
     return false;
   bool same = in->tap == *at && !first;
+  ui_sound(same ? SOUND_OPEN : SOUND_MOVE);
   *at = in->tap;
   return same;
 }

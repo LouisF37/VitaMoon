@@ -89,6 +89,14 @@ void kit_select(float x, float y, float w, float h, float r);
 /* The next frame of the selection appears where it is, without gliding. */
 void kit_select_jump(void);
 
+/* What is drawn from here on cannot be touched (the section that fades away),
+ * until it is called with false. */
+void kit_ghost(bool on);
+
+/* A value on its way to another, at this pace a frame (0.38: a third of the way
+ * and more); there at once when the transitions are turned off. */
+float kit_glide(float from, float to, float pace);
+
 /* A value that follows its target, frame after frame, by key. */
 float kit_follow(int key, float target);
 

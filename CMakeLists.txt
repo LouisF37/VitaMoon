@@ -131,6 +131,7 @@ add_executable(${PROJECT_NAME}.elf
 	src/gui/cover_shape.c
 	src/gui/kit.c
 	src/gui/say.c
+	src/gui/sound.c
 	src/gui/shell.c
 	src/gui/games.c
 	src/gui/sec_games.c

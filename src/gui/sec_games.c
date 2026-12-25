@@ -21,6 +21,7 @@
 #include "play.h"
 #include "say.h"
 #include "settings.h"
+#include "sound.h"
 #include "../config.h"
 #include "../i18n.h"
 #include "../log.h"
@@ -216,8 +217,7 @@ static void draw_line(void) {
 
 static void draw_games(bool on) {
   float want = top_row < 0 ? 0 : (GRID_Y - GRID_TOP) + top_row * ROW_STEP;
-  float d = want - scroll;
-  scroll = !placed || (d > -0.6f && d < 0.6f) ? want : scroll + d * 0.3f;
+  scroll = placed ? kit_glide(scroll, want, 0.3f) : want;
   placed = true;
 
   vita2d_set_clip_rectangle(K_X - 8, VIEW_Y, 960, K_BOTTOM);
@@ -482,13 +482,17 @@ static bool act(const kit_input *in, bool first) {
         games_set_hidden(games()->game[i].id, false);
     return kit_cancel(in) || (in->pressed & SCE_CTRL_LEFT);
   }
+  int was = at;
   if (move(in->pressed))
     return true;
+  if (at != was)
+    ui_sound(SOUND_MOVE);
   bool open = kit_confirm(in);
   if (in->tap >= 0) {
     int place = in->tap == ZONE_HERO ? -1 : in->tap;
     open = place == at && !first;
     at = place;
+    ui_sound(open ? SOUND_OPEN : SOUND_MOVE);
   }
   follow();
   const game_entry *g = selected();
