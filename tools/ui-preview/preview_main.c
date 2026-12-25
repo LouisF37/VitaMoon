@@ -650,6 +650,22 @@ static void scenario_start(void) {
   play_preview_reconnect("MINI-PC", 24);
 }
 
+/* A walk through the five sections at a human pace, for a film (PREVIEW_FRAMES). */
+static void scenario_tour(void) {
+  static const struct { unsigned button; int frames; } k[] = {
+    {0, 50}, {DN, 22}, {RT, 14}, {RT, 14}, {RT, 40}, {TRI, 60}, {DN, 16}, {DN, 16}, {X, 70}, {O, 26}, {O, 26},
+    {O, 26}, {DN, 60}, {DN, 26}, {X, 26}, {DN, 20}, {DN, 20}, {DN, 80}, {O, 22}, {DN, 22}, {X, 30}, {RTR, 26},
+    {X, 60}, {DN, 26}, {O, 22}, {RTR, 40}, {RTR, 40}, {RTR, 40}, {O, 22}, {DN, 22}, {X, 26}, {DN, 26}, {DN, 60},
+    {O, 20}, {UP, 12}, {UP, 12}, {UP, 12}, {UP, 12}, {X, 70}};
+  fake_all();
+  for (unsigned i = 0; i < sizeof(k) / sizeof(k[0]); i++) {
+    if (k[i].button)
+      preview_press(k[i].button);
+    preview_wait(k[i].frames);
+  }
+  shell_run();
+}
+
 /* The messages of a game that does not start. */
 static void scenario_messages(void) {
   fake_all();
@@ -862,7 +878,7 @@ static const struct {
   {"start", scenario_start}, {"messages", scenario_messages}, {"messages_start", scenario_messages_start},
   {"messages_other", scenario_messages_other}, {"first_launch", scenario_first_launch},
   {"add_pc", scenario_add_pc_screens}, {"quickmenu", scenario_quickmenu}, {"net_warning", scenario_net_warning},
-  {"sky", scenario_sky},
+  {"sky", scenario_sky}, {"tour", scenario_tour},
 };
 
 int main(int argc, char **argv) {

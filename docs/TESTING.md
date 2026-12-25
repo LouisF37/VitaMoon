@@ -87,6 +87,8 @@ The `sky` scenario shows 12 s of the moving sky (Slow, clockwise;
 `PREVIEW_SKY_SPEED=1..4`, `PREVIEW_SKY_ANTICLOCKWISE=1`). `PREVIEW_TIME_SCALE=<n>` makes time run
 n times faster, to see the stars' path in a short video (twinkling is then turned off).
 
+The `tour` scenario walks through the five sections at a human pace, for a film made the same way.
+
 ### Journeys
 
 The screens alone do not show whether a press does what it should: Play started nothing until 1.0.0-beta.8,
