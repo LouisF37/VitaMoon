@@ -982,7 +982,7 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
 [frames after a loss] 21 checks, 0 failed
 
 [start of a stream]
-  ok    a PC that closes 1.2 s after its answer: the exchange takes 6 ms
+  ok    a PC that closes 1.2 s after its answer: the exchange takes 8 ms
   ok    and the answer is whole
   ok    its time is in the log
   ok    a PC that answers late is waited for
@@ -997,18 +997,34 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
 
 [pairing key]
   ok    made when the folder is empty
-  ok    the key on the card is encrypted
-  ok    in memory it is ready for the requests
-  ok    read again: the same pair, the PC stays paired
-  ok    a key in clear of 1.x is taken over
-  ok    then encrypted, and the unused copy in clear removed
-  ok    a replacement cut short is finished
-  ok    no identifier: a key in clear stays usable, in clear
-  ok    encrypted once the identifier is back
-  ok    another Vita: a new pair, not the old one
-  ok    a damaged certificate is made again
+  ok    the key is in clear, as in 1.x
+  ok    1.7 can read what 2.0 made
+  ok    nothing else is left
+  ok    the same text as 1.x would have written
+  ok    a pairing of 1.7: the same pair, the PC stays paired
+  ok    its files are not written
+  ok    nor is anything removed
+  ok    the console's identifier is not needed
+  ok    nor does the card have to stay in the same Vita
+  ok    (the key of rc.1 is encrypted)
+  ok    (which 1.7 cannot read)
+  ok    a key encrypted by rc.1 is read
+  ok    and put in clear: 1.7 reads it again
+  ok    cut in the middle, it is finished
+  ok    not written in clear: the encrypted one stays, and serves
+  ok    a key encrypted on another Vita: said, not replaced
+  ok    its files are as they were
+  ok    encrypted, and no identifier: the same
+  ok    a damaged key: the same
+  ok    a key that is missing: the same
+  ok    a damaged certificate: the same
+  ok    put right again, it serves again
+  ok    no certificate, so never paired: a new pair
+  ok    the key found alone is set aside, not lost
+  ok    empty files: a new pair
+  ok    a pair that cannot be written is not used
   ok    nothing else is left in the folder
-[pairing key] 12 checks, 0 failed
+[pairing key] 28 checks, 0 failed
 
 [pairing with a PC]
   ok    the PC answers
@@ -1022,8 +1038,8 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
   ok    only the certificate, the key and the identifier were written
 [pairing with a PC] 9 checks, 0 failed
 
-translations: 598 texts shown, 609 in the table, 0 unused, 0 errors
+translations: 600 texts shown, 611 in the table, 0 unused, 0 errors
 private details: 266 files, 0 errors
-history: 29 versions, 0 errors
+history: 30 versions, 0 errors
 [release pages] OK
 all tests passed
