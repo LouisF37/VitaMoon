@@ -29,19 +29,25 @@
 #include "platform.h"
 #include "gui/guilib.h"
 #include "gui/theme.h"
-#include "gui/ui_home.h"
-#include "gui/home_data.h"
-#include <sys/stat.h>
-#include "gui/ui_settings.h"
-#include "gui/ui_library.h"
-#include "gui/ui_connect.h"
+#include "gui/kit.h"
+#include "gui/shell.h"
+#include "gui/games.h"
+#include "gui/pcs.h"
+#include "gui/play.h"
+#include "gui/add_pc.h"
+#include "gui/settings.h"
+#include "gui/say.h"
 #include "gui/moon.h"
 #include "gui/splash.h"
-#include "reconnect.h"
 #include "gui/boxart.h"
 #include "gui/cover_shape.h"
+#include "conn_test.h"
+#include "new_version.h"
+#include "sessions.h"
+#include "udp_sniffer_vita.h"
 #include "video/stream_stats.h"
 #include "input/vita.h"
+#include <sys/stat.h>
 
 /* ---------------- stand-ins for the rest of the app ---------------- */
 
@@ -72,8 +78,21 @@ void vitavideo_request_display_mode(int mode) {}
 void stream_stats_on_conn_status(bool poor) {}
 void save_device_info(const device_info_t *info) {}
 bool update_device(device_info_t *info) { return true; }
-bool remove_device(const char *name) { return true; }
-bool rename_device(device_info_t *info, const char *new_name) { return true; }
+bool remove_device(const char *name) {
+  for (int i = 0; i < known_devices.count; i++) {
+    if (strcmp(known_devices.devices[i].name, name) != 0)
+      continue;
+    for (int k = i; k + 1 < known_devices.count; k++)
+      known_devices.devices[k] = known_devices.devices[k + 1];
+    known_devices.count--;
+    return true;
+  }
+  return false;
+}
+bool rename_device(device_info_t *info, const char *new_name) {
+  snprintf(info->name, sizeof(info->name), "%s", new_name);
+  return true;
+}
 device_info_t *find_device(const char *name) {
   for (int i = 0; i < known_devices.count; i++)
     if (!strcmp(known_devices.devices[i].name, name))
@@ -92,7 +111,12 @@ bool net_resolve_ipv4(const char *host, char *out, size_t n) {
 bool net_find_public_ipv4(char *out, size_t n) { snprintf(out, n, "%s", "203.0.113.7"); return true; }
 static char fake_public_ip[16] = "";
 bool host_scan_public_ip(char *out, size_t n) { snprintf(out, n, "%s", fake_public_ip); return out[0] != 0; }
-device_info_t *append_device(device_info_t *info) { return info; }
+device_info_t *append_device(device_info_t *info) {
+  if (find_device(info->name) || known_devices.count >= 4)
+    return NULL;
+  known_devices.devices[known_devices.count] = *info;
+  return &known_devices.devices[known_devices.count++];
+}
 int ime_dialog_string(char *text, const char *title, const char *def) { return -1; }
 int ime_dialog_number(char *text, const char *title, const char *def) { return -1; }
 bool vitavideo_initialized(void) { return false; }
@@ -106,12 +130,29 @@ void vitapower_busy_begin(void) {}
 void vitapower_busy_end(void) {}
 void LiSetVideoReorderWaitUs(uint32_t wait_us) {}
 void vitainput_config(CONFIGURATION c) {}
-void ui_search_device(void) {}
-int ui_check_ip_update(device_info_t *info, const char *new_ip) { return 0; }
 void touchabsolute_enable(bool enable) {}
 void keyboardsystem_set_layout(int layout) {}
 void keyboardsystem_open_keyboard(void) {}
-void stream_stats_set_app(int app_id) {}
+/* A stream counts as a session of 42 minutes, without a cut. */
+void stream_stats_set_app(int app_id, const char *name, const char *pc) {
+  session_entry e;
+  memset(&e, 0, sizeof(e));
+  snprintf(e.when, sizeof(e.when), "%s", "2026-11-15 20:58");
+  e.id = app_id;
+  e.seconds = 42 * 60;
+  e.fps_x10 = 586;
+  e.asked_fps = 60;
+  e.delay_x10 = 412;
+  e.kbps = 5900;
+  e.signal = 64;
+  memset(e.marks, '.', SESSION_MARKS);
+  snprintf(e.pc, sizeof(e.pc), "%s", pc);
+  snprintf(e.name, sizeof(e.name), "%s", name);
+  sessions_stream_begin();
+  sessions_stream_save(&e);
+}
+void stream_stats_on_resume(void) {}
+session_rating stream_stats_rating(void) { return SESSION_GOOD; }
 uint32_t stream_stats_elapsed_s(void) { return 34 * 60; }
 void stream_stats_mark(uint64_t t_us) {}
 void stream_stats_on_pause(void) {}
@@ -172,29 +213,45 @@ static vita2d_texture *fake_cover(int app_id) {
   cover_round_corners(data, BOXART_W, BOXART_H, stride, COVER_RADIUS_TEX);
   return tex;
 }
-vita2d_texture *boxart_load_texture(PSERVER_DATA server, int app_id) { return fake_cover(app_id); }
 void boxart_cover_dir(PSERVER_DATA server, char *out, size_t len) { snprintf(out, len, "%s", "ux0:data/vitamoon/boxart/AA-BB-CC-DD-EE-FF"); }
-vita2d_texture *boxart_load_texture_from(const char *dir, int app_id) { return fake_cover(app_id); }
-/* Sessions already played, for the library (the preview's clock says
- * 2026-11-15 21:42): Final Fantasy IX today, Chrono Cross yesterday, Hollow
- * Knight five days ago. */
-bool stream_stats_read_last(int app_id, stream_last_session *out) {
-  const char *when;
-  unsigned int seconds;
-  switch (app_id) {
-    case 1000: when = "2026-11-15 19:46"; seconds = 390; break;
-    case 1002: when = "2026-11-14 21:10"; seconds = 72 * 60; break;
-    case 1006: when = "2026-11-10 18:05"; seconds = 41 * 60; break;
-    default: return false;
+vita2d_texture *boxart_load_texture(const char *dir, int app_id, bool *blank) { *blank = false; return fake_cover(app_id); }
+bool stream_stats_read_last(int app_id, stream_last_session *out) { return false; }
+
+/* The search of the network finds two PCs at once. */
+static moonlight_found_cb found_cb = NULL;
+void udp_sniffer_vita_init(void) {}
+void udp_sniffer_vita_deinit(void) {}
+void udp_sniffer_vita_set_callback(moonlight_found_cb cb) { found_cb = cb; }
+void udp_sniffer_vita_poll(void) {
+  if (found_cb && !getenv("PREVIEW_FIND_NONE")) {
+    found_cb(0, "mini", "MINI-PC", "192.168.1.24", 47989);
+    found_cb(1, "bureau", "DESKTOP-BUREAU", "192.168.1.31", 47989);
   }
+  found_cb = NULL;
+}
+
+/* The connection test takes thirty frames, and says what `test_result` says. */
+static conn_result test_result = {"2026-11-15 21:40", false, 52, 18, 0, 64, CONN_GOOD};
+static int test_frames = 0;
+bool conn_test_start(const char *address, uint16_t port, bool away) { test_frames = 0; return address[0] != 0; }
+float conn_test_progress(conn_result *out) {
+  if (++test_frames < 30)
+    return test_frames / 30.0f;
+  *out = test_result;
+  return 1.0f;
+}
+void conn_test_stop(void) {}
+bool conn_test_load(const char *pc, conn_result *out) {
   memset(out, 0, sizeof(*out));
-  out->shown_fps_x10 = 580;
-  out->r2p_ms_x10 = 996;
-  out->lost = app_id == 1002 ? 3 : 0;
-  out->seconds = seconds;
-  snprintf(out->when, sizeof(out->when), "%s", when);
+  if (strcmp(pc, "MINI-PC") != 0)
+    return false;
+  *out = test_result;
   return true;
 }
+void conn_test_save(const char *pc, const conn_result *r) {}
+
+void new_version_check(void) {}
+const char *new_version_available(void) { return getenv("PREVIEW_NEW_VERSION"); }
 
 /* ---------------- scenarios ---------------- */
 
@@ -205,7 +262,7 @@ static void fake_hosts(void) {
   for (int i = 0; i < 3; i++) {
     snprintf(fake_devices[i].name, sizeof(fake_devices[i].name), "%s", names[i]);
     snprintf(fake_devices[i].internal, sizeof(fake_devices[i].internal), "%s", ips[i]);
-    fake_devices[i].port = 47989;
+    fake_devices[i].port = i == 1 ? 48989 : 47989;
     fake_devices[i].paired = true;
   }
   snprintf(fake_devices[0].mac, sizeof(fake_devices[0].mac), "AA:BB:CC:DD:EE:FF");
@@ -215,21 +272,535 @@ static void fake_hosts(void) {
   snprintf(g_host_status[2].current_ip, sizeof(g_host_status[2].current_ip), "192.168.1.90");
 }
 
-/* Five seconds of the home screen left alone: the stars twinkle
- * (PREVIEW_FRAMES=<folder> to see every frame). */
-static void scenario_stars(void) {
-  fake_hosts();
-  preview_wait(150);
-  preview_snap("stars_1");
-  preview_wait(150);
-  preview_snap("stars_2");
-  ui_home();
+/* What the Vita remembers of MINI-PC (games.txt), and the last sessions (the
+ * preview's clock says 2026-11-15 21:42). */
+static void fake_games(void) {
+  static const struct { int id; const char *name; } k_games[] = {
+    {1005, "Desktop"}, {1004, "Steam Big Picture"}, {1000, "Final Fantasy IX"}, {1001, "Final Fantasy VIII"},
+    {1002, "Chrono Cross"}, {1003, "DuckStation"}, {1006, "Hollow Knight"}, {1007, "Celeste"},
+  };
+  mkdir(PREVIEW_KEY_DIR, 0777);
+  mkdir(PREVIEW_KEY_DIR "/MINI-PC", 0777);
+  FILE *f = fopen(PREVIEW_KEY_DIR "/MINI-PC/games.txt", "w");
+  fprintf(f, "%s\ncovers\tux0:data/vitamoon/boxart/AA-BB-CC-DD-EE-FF\n", GAMES_HEADER);
+  for (int i = 0; i < 8; i++)
+    fprintf(f, "game\t%d\t%s\n", k_games[i].id, k_games[i].name);
+  fclose(f);
 }
 
-/* The moving sky (Settings > General), 12 s on the home screen: the stars turn
- * around the moon (PREVIEW_FRAMES=<folder> for a video, PREVIEW_TIME_SCALE to
- * see their path faster, PREVIEW_SKY_SPEED=1..4 and PREVIEW_SKY_ANTICLOCKWISE=1
- * for the other speeds and the other way; Slow and clockwise otherwise). */
+typedef struct {
+  const char *when;
+  int id;
+  const char *name;
+  unsigned seconds;
+  int fps_x10, delay_x10, kbps, lost, cuts, frozen_ms, signal;
+  bool away;
+  const char *marks;
+} fake_session;
+
+static void fake_sessions(void) {
+  static const fake_session k_sessions[] = {
+    {"2026-10-02 18:00", 1003, "DuckStation", 540, 571, 980, 0, 12, -1, 0, -1, false, ""},
+    {"2026-11-10 18:05", 1006, "Hollow Knight", 2460, 430, 402, 6100, 4, 0, 0, 71, false, ""},
+    {"2026-11-12 21:15", 1007, "Celeste", 1500, 566, 455, 4900, 81, 9, 5200, 38, false, "cc...c........c......c.....c"},
+    {"2026-11-13 23:13", 1000, "Final Fantasy IX", 720, 412, 581, 4100, 212, 14, 21400, 66, false,
+     "..c..C.c.C...cC..c.C.CC..c...C..c"},
+    {"2026-11-14 21:10", 1002, "Chrono Cross", 4320, 581, 433, 5200, 31, 8, 6900, 70, true, "....c...c.....c...c"},
+    {"2026-11-14 22:40", 1001, "Final Fantasy VIII", 3900, 584, 409, 5900, 3, 0, 0, 64, false, ""},
+    {"2026-11-15 19:46", 1000, "Final Fantasy IX", 2520, 586, 412, 5900, 3, 1, 420, 64, false, ".........................c"},
+  };
+  for (int i = 0; i < (int)(sizeof(k_sessions) / sizeof(k_sessions[0])); i++) {
+    const fake_session *k = &k_sessions[i];
+    session_entry e;
+    memset(&e, 0, sizeof(e));
+    snprintf(e.when, sizeof(e.when), "%s", k->when);
+    e.id = k->id;
+    e.seconds = k->seconds;
+    e.fps_x10 = k->fps_x10;
+    e.asked_fps = k->cuts < 0 ? 0 : 60;
+    e.delay_x10 = k->delay_x10;
+    e.kbps = (unsigned)k->kbps;
+    e.lost = (unsigned)k->lost;
+    e.cuts = k->cuts;
+    e.frozen_ms = (unsigned)k->frozen_ms;
+    e.signal = k->signal;
+    e.away = k->away;
+    if (k->cuts >= 0) {
+      memset(e.marks, '.', SESSION_MARKS);
+      memcpy(e.marks, k->marks, strlen(k->marks));
+    }
+    snprintf(e.pc, sizeof(e.pc), "MINI-PC");
+    snprintf(e.name, sizeof(e.name), "%s", k->name);
+    sessions_import(&e);
+  }
+  sessions_import_end();
+}
+
+void preview_fake_games(void) {
+  fake_games();
+  fake_sessions();
+}
+
+static void fake_all(void) {
+  preview_wait(6);   /* the first frames, before the first button */
+  fake_hosts();
+  fake_games();
+  fake_sessions();
+}
+
+#define X   SCE_CTRL_CROSS
+#define O   SCE_CTRL_CIRCLE
+#define SQ  SCE_CTRL_SQUARE
+#define TRI SCE_CTRL_TRIANGLE
+#define UP  SCE_CTRL_UP
+#define DN  SCE_CTRL_DOWN
+#define LT  SCE_CTRL_LEFT
+#define RT  SCE_CTRL_RIGHT
+#define LTR SCE_CTRL_LTRIGGER
+#define RTR SCE_CTRL_RTRIGGER
+
+static void press_all(const unsigned *buttons) {
+  for (; *buttons; buttons++)
+    preview_press(*buttons);
+}
+#define PRESS(...) press_all((const unsigned[]){__VA_ARGS__, 0})
+/* Lets the movements end, then takes the picture. */
+static void snap(const char *name) {
+  preview_wait(24);
+  preview_snap(name);
+}
+
+/* Games: the large card, the covers, the options of a game. */
+static void scenario_games(void) {
+  fake_all();
+  FILE *f = fopen(PREVIEW_KEY_DIR "/favorites.txt", "w");
+  fprintf(f, "1000\n1001\n");
+  fclose(f);
+  snap("games_1_continue");
+  PRESS(DN);
+  snap("games_2_first_row");
+  PRESS(DN, RT, RT);
+  snap("games_3_second_row");
+  PRESS(O);
+  snap("games_4_menu");
+  PRESS(X, UP, UP);
+  PRESS(TRI);
+  snap("games_5_options");
+  PRESS(DN, X, DN, X);
+  snap("games_6_own_display");
+  PRESS(DN, X);
+  snap("games_7_own_display_chosen");
+  PRESS(DN, X);
+  snap("games_8_own_bitrate");
+  PRESS(O, O);
+  snap("games_9_back");
+  /* the same with the finger: a touch selects, a touch on it acts */
+  preview_tap(440, 380);
+  snap("games_10_touched");
+  preview_tap(400, 518);   /* "Options", at the bottom */
+  snap("games_11_options_touched");
+  preview_tap(200, 300);   /* out of the sheet: nothing */
+  PRESS(O);
+  preview_tap(100, 200);
+  snap("games_12_sessions_touched");
+  preview_wait(2);
+  shell_run();
+}
+
+/* A game open on the PC and paused here. */
+static void scenario_games_open(void) {
+  fake_all();
+  preview_pc.running = 1000;
+  connection_reset();
+  connection_paired();
+  extern CONNECTION_LISTENER_CALLBACKS connection_callbacks;
+  connection_callbacks.connectionStarted();
+  connection_minimize();
+  play_preview_paused("MINI-PC", 1000, "Final Fantasy IX");
+  snap("open_1_games");
+  PRESS(DN);
+  snap("open_2_first_row");
+  PRESS(TRI);
+  snap("open_3_options");
+  PRESS(UP);
+  snap("open_4_options_quit");
+  PRESS(X);
+  snap("open_5_quit_question");
+  PRESS(O);
+  PRESS(RT, X);
+  snap("open_6_other_game");
+  PRESS(O);
+  PRESS(LT, LT);
+  PRESS(DN, DN, DN, DN, DN, DN);
+  snap("open_7_quit_vitamoon");
+  preview_wait(2);
+  shell_run();
+}
+
+static void scenario_games_states(void) {
+  fake_all();
+  const char *which = getenv("PREVIEW_STATE");
+  if (!which) which = "off";
+  char name[48];
+  snprintf(name, sizeof(name), "games_state_%s", which);
+  if (!strcmp(which, "off")) {
+    g_host_status[0].status = HOST_OFFLINE;
+    preview_wait(500);
+  } else if (!strcmp(which, "none") || !strcmp(which, "none_off")) {
+    remove(PREVIEW_KEY_DIR "/MINI-PC/games.txt");
+    preview_pc.answers = false;
+    g_host_status[0].status = !strcmp(which, "none") ? HOST_ONLINE : HOST_OFFLINE;
+    preview_wait(500);
+  } else if (!strcmp(which, "version")) {
+    setenv("PREVIEW_NEW_VERSION", "2.1.0", 1);
+  } else if (!strcmp(which, "away")) {
+    config.away = true;
+    snprintf(fake_devices[0].external, sizeof(fake_devices[0].external), "%s", "203.0.113.7");
+  } else if (!strcmp(which, "away_only")) {
+    snprintf(fake_devices[0].external, sizeof(fake_devices[0].external), "%s", "203.0.113.7");
+    g_host_status[0].status = HOST_OFFLINE;
+    g_host_status[0].via_internet = true;
+    PRESS(X);
+  } else if (!strcmp(which, "at_home")) {
+    config.away = true;
+    snprintf(fake_devices[0].external, sizeof(fake_devices[0].external), "%s", "203.0.113.7");
+    g_host_status[0].on_lan = true;
+    g_host_status[0].status = HOST_OFFLINE;
+    PRESS(X);
+  } else if (!strcmp(which, "no_pc")) {
+    known_devices.count = 0;
+    PRESS(O);   /* out of the guided way in */
+  }
+  snap(name);
+  preview_wait(2);
+  shell_run();
+}
+
+/* The PC section, its options and its questions. */
+static void scenario_pcs(void) {
+  fake_all();
+  PRESS(O, DN);
+  snap("pc_1_from_menu");
+  PRESS(X);
+  snap("pc_2_online");
+  PRESS(DN);
+  snap("pc_3_offline");
+  PRESS(DN);
+  snap("pc_4_new_address");
+  PRESS(DN);
+  snap("pc_5_add");
+  PRESS(UP, UP, TRI);
+  snap("pc_6_options_offline");
+  PRESS(O, UP, TRI);
+  snap("pc_7_options");
+  PRESS(DN, DN, X);
+  snap("pc_8_connection");
+  PRESS(DN, X);
+  snap("pc_9_away_chosen");
+  PRESS(DN, DN, DN);
+  snap("pc_10_options_end");
+  PRESS(X);
+  snap("pc_11_forget_question");
+  PRESS(O, O);
+  snap("pc_12_away");
+  preview_wait(2);
+  shell_run();
+}
+
+static void scenario_sessions(void) {
+  fake_all();
+  PRESS(O, DN, DN, X);
+  snap("sessions_1_good");
+  PRESS(DN, DN);
+  snap("sessions_2_away");
+  PRESS(DN);
+  snap("sessions_3_bad");
+  PRESS(DN);
+  snap("sessions_4_weak_signal");
+  PRESS(DN);
+  snap("sessions_5_slow_pc");
+  PRESS(DN);
+  snap("sessions_6_older");
+  PRESS(UP, UP, UP, TRI);
+  snap("sessions_7_options");
+  PRESS(DN, X);
+  snap("sessions_8_one_game");
+  preview_wait(2);
+  shell_run();
+}
+
+static void scenario_sessions_none(void) {
+  preview_wait(6);
+  fake_hosts();
+  fake_games();
+  PRESS(O, DN, DN, X);
+  snap("sessions_none");
+  preview_wait(2);
+  shell_run();
+}
+
+/* The five tabs, a few lists of values, the two pages with a drawing. */
+static void scenario_settings(void) {
+  fake_all();
+  PRESS(O, DN, DN, DN, X);
+  snap("settings_1_general");
+  PRESS(DN, DN, X);
+  snap("settings_2_statistics");
+  PRESS(DN, X);
+  snap("settings_3_statistics_light");
+  PRESS(RTR);
+  snap("settings_4_picture");
+  PRESS(X);
+  snap("settings_5_display");
+  PRESS(O, DN, X);
+  snap("settings_6_resolution");
+  PRESS(O, DN, DN, X);
+  snap("settings_7_bitrate");
+  PRESS(O, DN, X);
+  snap("settings_8_after_a_loss");
+  PRESS(RTR);
+  snap("settings_9_controls");
+  PRESS(DN, DN, DN, X);
+  snap("settings_10_corners_off");
+  PRESS(X, DN);
+  snap("settings_11_corners_on");
+  PRESS(X);
+  snap("settings_12_corner_action");
+  PRESS(O, O, RTR);
+  snap("settings_13_look");
+  PRESS(X);
+  snap("settings_14_theme");
+  PRESS(O, RTR);
+  snap("settings_15_advanced");
+  for (int i = 0; i < 14; i++) preview_press(DN);
+  snap("settings_16_advanced_end");
+  PRESS(X, X, DN, DN, X);
+  snap("settings_17_edges");
+  preview_wait(2);
+  shell_run();
+}
+
+/* Every row of every tab, its card, then its list of values: the texts that do
+ * not fit are reported (kit_text, theme_text_fit). */
+static void scenario_settings_all(void) {
+  extern int settings_preview_rows(int tab);
+  extern void settings_preview_all_sizes(void);
+  settings_preview_all_sizes();
+  config.enable_motion_controls = true;
+  fake_all();
+  PRESS(O, DN, DN, DN, X);
+  for (int t = 0; t < 5; t++) {
+    int n = settings_preview_rows(t);
+    for (int r = 0; r < n; r++) {
+      preview_wait(3);
+      if (t != 0 || r != 1) {   /* not the language */
+        preview_press(X);       /* a switch, or the list of its values */
+        for (int k = 0; k < 11; k++) preview_press(DN);
+        preview_press(O);
+        for (int k = 0; k < 24; k++) preview_press(UP);
+        preview_press(X);       /* back as it was, whatever it was */
+        preview_press(O);
+        preview_press(X);
+        for (int k = 0; k < 24; k++) preview_press(UP);
+      }
+      for (int k = 0; k <= r; k++) preview_press(DN);
+    }
+    preview_press(RTR);
+  }
+  settings_preview_rows(0);
+  preview_wait(2);
+  shell_run();
+}
+
+static void scenario_help(void) {
+  static const char *names[] = {"help_1_pc", "help_2_games", "help_3_during", "help_4_away", "help_5_stutter", "help_6_about"};
+  fake_all();
+  if (getenv("PREVIEW_VITA_WIFI")) {
+    fake_wifi_power_save = 1;
+    PRESS(O, DN, DN, DN, DN, X, DN, DN, DN, DN);
+    snap("help_5_stutter_warning");
+  } else {
+    PRESS(O, DN, DN, DN, DN, X);
+    for (int i = 0; i < 6; i++) {
+      snap(names[i]);
+      PRESS(DN);
+    }
+  }
+  preview_wait(2);
+  shell_run();
+}
+
+/* The start of a game, step by step, then a lost connection. */
+static void scenario_start(void) {
+  static const struct { int step; float part; const char *note; } k[] = {
+    {0, 0.06f, NULL}, {0, 0.14f, "wake"}, {1, 0.3f, NULL}, {2, 0.62f, NULL}, {3, 1.0f, NULL}};
+  /* the pictures to take first: the preview ends with its last step */
+  for (int i = 0; i < 5; i++) {
+    char name[32];
+    snprintf(name, sizeof(name), "start_%d", i + 1);
+    preview_wait(1);   /* start_begin draws a first frame */
+    preview_snap(name);
+  }
+  preview_snap("reconnect");
+  for (int i = 0; i < 5; i++) {
+    char note[128];
+    snprintf(note, sizeof(note), tr("The PC is asleep: waking it up (%u s)"), 24u);
+    play_preview_steps("Final Fantasy IX", "MINI-PC", k[i].step, k[i].part, k[i].note ? note : NULL);
+  }
+  play_preview_reconnect("MINI-PC", 24);
+}
+
+/* The messages of a game that does not start. */
+static void scenario_messages(void) {
+  fake_all();
+  preview_pc.answers = false;
+  snprintf(fake_devices[0].external, sizeof(fake_devices[0].external), "%s", "203.0.113.7");
+  fake_devices[0].mac[0] = 0;
+  PRESS(X);
+  preview_wait(20);
+  snap("message_1_no_answer");
+  PRESS(LT);
+  snap("message_2_no_answer_away");
+  PRESS(X);
+  preview_wait(20);
+  snap("message_3_no_answer_over_internet");
+  PRESS(O);
+  preview_wait(2);
+  shell_run();
+}
+
+static void scenario_messages_start(void) {
+  fake_all();
+  preview_pc.refuse_start = 1;
+  preview_pc.fail_connect = 1;
+  PRESS(X);
+  preview_wait(40);
+  snap("message_4_refused");
+  PRESS(X);
+  preview_wait(40);
+  snap("message_5_stream");
+  PRESS(O);
+  preview_wait(2);
+  shell_run();
+}
+
+static void scenario_messages_other(void) {
+  fake_all();
+  preview_pc.running = 1002;
+  PRESS(X);
+  preview_wait(40);
+  snap("message_6_other_game");
+  PRESS(O);
+  preview_wait(2);
+  shell_run();
+}
+
+/* The first launch: find, pair, test. */
+static void scenario_first_launch(void) {
+  known_devices.count = 0;
+  preview_pc.paired = false;
+  snap("first_1_find");
+  PRESS(DN);
+  snap("first_2_find_other");
+  PRESS(UP, X);
+  preview_snap("first_3_pairing");
+  preview_wait(60);
+  snap("first_4_tested");
+  PRESS(X);
+  preview_wait(30);
+  snap("first_5_games");
+  preview_wait(2);
+  shell_run();
+}
+
+static void scenario_add_pc_screens(void) {
+  extern void add_pc_preview_found(const char *const names[], const char *const addresses[], int count, bool over);
+  extern void add_pc_preview_pair(const char *name, const char *address, const char *code);
+  extern void add_pc_preview_test(const conn_result *r, float part, bool for_you, int lower_kbps);
+  static const char *const names[] = {"MINI-PC", "DESKTOP-BUREAU"}, *const ips[] = {"192.168.1.24", "192.168.1.31"};
+  conn_result fair = {"2026-11-15 21:40", false, 184, 71, 1, 52, CONN_FAIR}, poor = {"2026-11-15 21:40", true, 1440, 262, 5, 31, CONN_POOR},
+              none = {"2026-11-15 21:40", false, 0, 0, 3, 70, CONN_NO_ANSWER};
+  const char *shots[] = {"add_1_looking", "add_2_none", "add_3_found", "add_4_code", "add_5_testing", "add_6_good", "add_7_fair",
+                         "add_8_poor", "add_9_no_answer"};
+  for (int i = 0; i < 9; i++)
+    preview_snap(shots[i]);
+  preview_wait(1);
+  add_pc_preview_found(names, ips, 0, false);
+  add_pc_preview_found(names, ips, 0, true);
+  add_pc_preview_found(names, ips, 2, true);
+  add_pc_preview_pair("MINI-PC", "192.168.1.24", "4817");
+  add_pc_preview_test(NULL, 0.45f, false, 0);
+  add_pc_preview_test(&test_result, 1, true, 0);
+  add_pc_preview_test(&fair, 1, false, 6000);
+  add_pc_preview_test(&poor, 1, false, 4000);
+  add_pc_preview_test(&none, 1, false, 0);
+}
+
+static vita2d_texture *game_picture(void) {
+  return vita2d_load_PNG_file(ASSET_PREFIX "../sce_sys/livearea/contents/bg.png");
+}
+
+/* The in-game menu over a picture (the display thread's side of it). */
+static void scenario_quickmenu(void) {
+  static const char *names[] = {"ingame_1_menu", "ingame_2_quit", "ingame_3_quit_again", "ingame_4_tools", "ingame_5_touched"};
+  const quickmenu_touch none = {0, 0, 0}, on_stats = {1, 120, 200};
+  static const unsigned combo = SCE_CTRL_SELECT | SCE_CTRL_L1 | SCE_CTRL_R1;
+  vita2d_texture *game = game_picture();
+  for (int i = 0; i < 5; i++)
+    preview_snap(names[i]);
+  preview_wait(1);
+  quickmenu_set_context("MINI-PC", "Final Fantasy IX");
+  quickmenu_reset();
+  config.stats_level = STATS_LIGHT;
+  quickmenu_handle_input(combo, none);
+  quickmenu_handle_input(0, none);
+  for (int i = 0; i < 6; i++) {
+    if (i == 1) quickmenu_handle_input(UP, none);
+    if (i == 2) quickmenu_handle_input(X, none);
+    if (i == 3) {
+      quickmenu_handle_input(UP, none); quickmenu_handle_input(0, none);
+      quickmenu_handle_input(UP, none); quickmenu_handle_input(0, none);
+      quickmenu_handle_input(X, none);
+    }
+    if (i == 4) {
+      quickmenu_handle_input(0, none);
+      quickmenu_handle_input(O, none);
+      quickmenu_handle_input(0, none);
+      quickmenu_handle_input(0, on_stats);
+    }
+    quickmenu_handle_input(0, none);
+    ui_start();
+    if (game)
+      vita2d_draw_texture_scale(game, 0, 0, 960.0f / 840.0f, 544.0f / 500.0f);
+    quickmenu_draw();
+    ui_end();
+  }
+  config.stats_level = STATS_NONE;
+}
+
+static void scenario_net_warning(void) {
+  static const char *names[] = {"netwarn_1_weak", "netwarn_2_weak_sign", "netwarn_3_lost", "netwarn_4_lost_sign",
+                                "netwarn_5_line"};
+  for (int i = 0; i < 5; i++)
+    preview_snap(names[i]);
+  preview_wait(1);
+  vita2d_texture *game = game_picture();
+  static const int level[5] = {1, 1, 2, 2, 2};
+  static const bool phrase[5] = {true, false, true, false, false};
+  netwarn_prepare_text();
+  for (int f = 0; f < 6; f++) {
+    int k = f < 5 ? f : 4;
+    ui_start();
+    if (game)
+      vita2d_draw_texture_scale(game, 0, 0, 960.0f / 840.0f, 544.0f / 500.0f);
+    netwarn_draw(level[k], phrase[k], k == 4 ? NET_INDICATOR_LINE : NET_INDICATOR_PILL, 0);
+    ui_end();
+  }
+}
+
+/* The moving sky, 12 s on Games (PREVIEW_FRAMES=<folder> for a video,
+ * PREVIEW_TIME_SCALE to see the path of the stars faster, PREVIEW_SKY_SPEED=1..4
+ * and PREVIEW_SKY_ANTICLOCKWISE=1 for the other speeds and the other way). */
 static void scenario_sky(void) {
   const char *speed = getenv("PREVIEW_SKY_SPEED");
   config.sky_speed = speed && atoi(speed) > SKY_STILL && atoi(speed) < SKY_SPEED_COUNT ? atoi(speed) : 2;
@@ -237,687 +808,30 @@ static void scenario_sky(void) {
   if (getenv("PREVIEW_TIME_SCALE"))
     config.twinkle_stars = false;   /* sped up, it would flicker: the path only */
   theme_select(config.theme);
-  fake_hosts();
+  fake_all();
   preview_wait(12);
   preview_snap("sky_1");
   preview_wait(708);
   preview_snap("sky_2");
-  ui_home();
+  shell_run();
 }
 
-/* The moving sky in Settings > General: its speeds, then its direction. */
-static void scenario_sky_setting(void) {
-  preview_wait(12);
-  preview_press(SCE_CTRL_RIGHT);
-  for (int i = 0; i < 4; i++) preview_press(SCE_CTRL_DOWN);   /* Connection, Language, Theme, Twinkle, Sky */
-  preview_snap("sky_setting_1_off");
-  preview_press(SCE_CTRL_DOWN);
-  preview_snap("sky_setting_2_direction_blocked");
-  preview_press(SCE_CTRL_UP);
-  preview_press(SCE_CTRL_RIGHT);
-  preview_snap("sky_setting_3_very_slow");
-  preview_press(SCE_CTRL_RIGHT);
-  preview_snap("sky_setting_4_slow");
-  preview_press(SCE_CTRL_RIGHT);
-  preview_snap("sky_setting_5_medium");
-  preview_press(SCE_CTRL_RIGHT);
-  preview_snap("sky_setting_6_fast");
-  preview_press(SCE_CTRL_DOWN);
-  preview_snap("sky_setting_7_clockwise");
-  preview_press(SCE_CTRL_RIGHT);
-  preview_snap("sky_setting_8_anticlockwise");
-  preview_press(SCE_CTRL_UP);
-  preview_press(SCE_CTRL_RIGHT);
-  preview_snap("sky_setting_9_off_again");
-  ui_settings_menu();
-}
-
-/* What the library of MINI-PC leaves for the home screen when it is left
- * (home.txt), with the sessions of stream_stats_read_last() above. */
-static void fake_home_file(void) {
-  static home_games g;
-  memset(&g, 0, sizeof(g));
-  snprintf(g.covers, sizeof(g.covers), "%s", "ux0:data/vitamoon/boxart/AA-BB-CC-DD-EE-FF");
-  snprintf(g.opened, sizeof(g.opened), "%s", "2026-11-15 21:40");
-  static const struct { int id; const char *name, *when; } shelf[] = {
-    {1000, "Final Fantasy IX", "2026-11-15 19:46"}, {1002, "Chrono Cross", "2026-11-14 21:10"},
-    {1006, "Hollow Knight", "2026-11-10 18:05"},    {1007, "Celeste", ""},
-    {1005, "Desktop", ""},                          {1004, "Steam Big Picture", ""},
-    {1003, "DuckStation", ""},                      {1001, "Final Fantasy VIII", ""},
-  };
-  g.total = 8;
-  for (int i = 0; i < 8; i++) {
-    home_game *x = &g.shelf[g.shelf_count++];
-    x->id = shelf[i].id;
-    x->favourite = shelf[i].id == 1007 || shelf[i].id == 1001;   /* Celeste, Final Fantasy VIII */
-    snprintf(x->when, sizeof(x->when), "%s", shelf[i].when);
-    snprintf(x->name, sizeof(x->name), "%s", shelf[i].name);
-    home_add_recent(&g, shelf[i].id, shelf[i].when, shelf[i].name);
-  }
-  mkdir(PREVIEW_KEY_DIR, 0777);
-  mkdir(PREVIEW_KEY_DIR "/MINI-PC", 0777);
-  home_data_save("MINI-PC", &g);
-}
-
-/* Home: the large card, the row of games, then the side menu and each entry's
- * preview, entered with the right arrow; a settings card opens its category,
- * the help card its page; then the Computers page and a PC's own menu. */
-static void scenario_home(void) {
-  fake_hosts();
-  fake_home_file();
-  preview_wait(12);
-  preview_snap("home_1_dashboard");
-  preview_press(SCE_CTRL_DOWN);
-  preview_snap("home_2_row_game");
-  preview_press(SCE_CTRL_RIGHT); preview_press(SCE_CTRL_RIGHT);
-  preview_snap("home_3_row_favourite");
-  preview_press(SCE_CTRL_RIGHT); preview_press(SCE_CTRL_RIGHT); preview_press(SCE_CTRL_RIGHT);
-  preview_snap("home_4_see_all");
-  preview_press(SCE_CTRL_CIRCLE);
-  preview_snap("home_5_menu");
-  preview_press(SCE_CTRL_DOWN);
-  preview_snap("home_6_library");
-  preview_press(SCE_CTRL_RIGHT); preview_press(SCE_CTRL_RIGHT); preview_press(SCE_CTRL_DOWN);
-  preview_snap("home_7_library_game");
-  preview_press(SCE_CTRL_LEFT); preview_press(SCE_CTRL_LEFT);
-  preview_press(SCE_CTRL_DOWN);
-  preview_snap("home_8_computers");
-  preview_press(SCE_CTRL_RIGHT);
-  preview_snap("home_9_computers_pc");
-  preview_press(SCE_CTRL_DOWN); preview_press(SCE_CTRL_DOWN); preview_press(SCE_CTRL_DOWN);
-  preview_snap("home_10_computers_search");
-  preview_press(SCE_CTRL_CIRCLE);
-  preview_press(SCE_CTRL_DOWN);
-  preview_snap("home_11_settings");
-  preview_press(SCE_CTRL_RIGHT); preview_press(SCE_CTRL_RIGHT);
-  preview_snap("home_12_settings_video");
-  preview_press(SCE_CTRL_CROSS);
-  preview_snap("settings_from_home_video");
-  preview_press(SCE_CTRL_CIRCLE); preview_press(SCE_CTRL_CIRCLE);
-  preview_snap("home_13_back_from_settings");
-  preview_press(SCE_CTRL_CIRCLE);
-  preview_press(SCE_CTRL_DOWN);
-  preview_snap("home_14_help");
-  preview_press(SCE_CTRL_RIGHT);
-  preview_snap("home_15_help_card");
-  preview_press(SCE_CTRL_CROSS);
-  preview_snap("help_1_stream");
-  preview_press(SCE_CTRL_DOWN);
-  preview_snap("help_2_touch");
-  preview_press(SCE_CTRL_DOWN);
-  preview_snap("help_3_games");
-  preview_press(SCE_CTRL_DOWN);
-  preview_snap("help_4_wifi");
-  preview_press(SCE_CTRL_CIRCLE);
-  preview_press(SCE_CTRL_CIRCLE);
-  preview_press(SCE_CTRL_DOWN);
-  preview_snap("home_16_quit");
-  preview_press(SCE_CTRL_UP); preview_press(SCE_CTRL_UP); preview_press(SCE_CTRL_UP);
-  preview_press(SCE_CTRL_CROSS);
-  preview_snap("computers_1_host_online");
-  preview_press(SCE_CTRL_DOWN);
-  preview_snap("computers_2_host_offline");
-  preview_press(SCE_CTRL_DOWN);
-  preview_snap("computers_3_host_moved");
-  preview_press(SCE_CTRL_DOWN);
-  preview_snap("computers_4_search");
-  /* the host's own menu */
-  preview_press(SCE_CTRL_UP); preview_press(SCE_CTRL_UP); preview_press(SCE_CTRL_UP);
-  preview_press(SCE_CTRL_SQUARE);
-  preview_snap("host_menu");
-  preview_press(SCE_CTRL_DOWN); preview_press(SCE_CTRL_DOWN); preview_press(SCE_CTRL_DOWN);
-  preview_press(SCE_CTRL_DOWN);
-  preview_press(SCE_CTRL_CROSS);
-  preview_snap("dialog_confirm");
-  preview_wait(4);
-  ui_home();
-}
-
-/* The PC shown is off, once the scan has looked: the large card wakes it. */
-static void scenario_home_pc_off(void) {
-  fake_hosts();
-  fake_home_file();
-  g_host_status[0].status = HOST_OFFLINE;
-  preview_wait(500);   /* the first scan takes up to 7 s with three PCs */
-  preview_snap("home_pc_off");
-  preview_wait(2);
-  ui_home();
-}
-
-/* Wi-Fi power save and Bluetooth on: the help's Wi-Fi card and page warn. */
-static void scenario_help_wifi(void) {
-  fake_hosts();
-  fake_wifi_power_save = 1;
-  fake_bluetooth = 1;
-  preview_wait(12);
-  preview_press(SCE_CTRL_LEFT);
-  for (int i = 0; i < 4; i++) preview_press(SCE_CTRL_DOWN);
-  preview_snap("help_wifi_card_warning");
-  preview_press(SCE_CTRL_CROSS);
-  preview_press(SCE_CTRL_DOWN); preview_press(SCE_CTRL_DOWN); preview_press(SCE_CTRL_DOWN);
-  preview_snap("help_wifi_warning");
-  preview_wait(2);
-  ui_home();
-}
-
-/* Wi-Fi power save reported on by the Vita: the advice line of the Computers
- * page turns into a warning. */
-static void scenario_home_wifi(void) {
-  fake_hosts();
-  fake_wifi_power_save = 1;
-  preview_wait(12);
-  preview_snap("computers_5_wifi_power_save");
-  preview_wait(2);
-  ui_computers_page();
-}
-
-/* Bluetooth on: the advice line warns about the Wi-Fi. */
-static void scenario_home_bt(void) {
-  fake_hosts();
-  fake_bluetooth = 1;
-  preview_wait(12);
-  preview_snap("computers_6_bluetooth");
-  preview_wait(2);
-  ui_computers_page();
-}
-
-/* No PC yet: the dashboard is one card that leads to the Computers page; the
- * previews say what will be there. */
-static void scenario_home_empty(void) {
-  known_devices.count = 0;
-  preview_wait(12);
-  preview_snap("home_empty");
-  preview_press(SCE_CTRL_LEFT);
-  preview_press(SCE_CTRL_DOWN);
-  preview_snap("home_empty_library");
-  preview_press(SCE_CTRL_DOWN);
-  preview_snap("home_empty_computers");
-  preview_wait(2);
-  ui_home();
-}
-
-/* A PC whose library was never left on this version: no games known yet. */
-static void scenario_home_no_games(void) {
-  fake_hosts();
-  remove(PREVIEW_KEY_DIR "/MINI-PC/home.txt");
-  preview_wait(12);
-  preview_snap("home_no_games");
-  preview_wait(2);
-  ui_home();
-}
-
-/* A stream paused: the dashboard is about it. */
-static void scenario_home_paused(void) {
-  static PAPP_LIST apps;
-  extern SERVER_DATA server;
-  extern PAPP_LIST server_applist;
-  fake_hosts();
-  fake_home_file();
-  config.library_stats = true;
-  gs_init(&server, "192.168.1.24", 47989, PREVIEW_KEY_DIR "/MINI-PC", 0, true);
-  gs_applist(&server, &apps);
-  server_applist = apps;
-  server.currentGame = 1000;
-  connection_reset();
-  connection_paired();
-  ui_connect_preview_host("MINI-PC");
-  preview_wait(12);
-  preview_snap("home_paused");
-  preview_press(SCE_CTRL_LEFT);
-  preview_press(SCE_CTRL_DOWN);
-  preview_press(SCE_CTRL_DOWN);
-  preview_snap("home_paused_computers");
-  preview_wait(2);
-  ui_home();
-}
-
-/* The Away connection: MINI-PC answers over the Internet, DESKTOP-BUREAU has
- * no Internet address yet, the third one (a DynDNS name) does not answer.
- * Addresses are RFC 5737 examples. */
-static void fake_away(void) {
-  fake_hosts();
-  fake_home_file();
-  config.away = true;
-  config.away_auto_bitrate = true;
-  config_apply_auto_bitrate(&config);
-  snprintf(fake_devices[0].external, sizeof(fake_devices[0].external), "%s", "203.0.113.7");
-  fake_devices[1].external[0] = 0;
-  snprintf(fake_devices[2].external, sizeof(fake_devices[2].external), "%s", "example.duckdns.org");
-  for (int i = 0; i < 3; i++) {
-    g_host_status[i].status = i == 0 ? HOST_ONLINE : HOST_OFFLINE;
-    g_host_status[i].on_lan = false;
-    g_host_status[i].via_internet = false;
-    g_host_status[i].current_ip[0] = 0;
-  }
-}
-
-/* Away: the dashboard and the Computers preview. */
-static void scenario_away(void) {
-  fake_away();
-  preview_wait(12);
-  preview_snap("away_1_home");
-  preview_press(SCE_CTRL_LEFT);
-  preview_press(SCE_CTRL_DOWN); preview_press(SCE_CTRL_DOWN);
-  preview_snap("away_2_computers_preview");
-  preview_press(SCE_CTRL_DOWN);
-  preview_snap("away_3_settings_card");
-  preview_wait(2);
-  ui_home();
-}
-
-/* Away: the Computers page, one PC per state, then MINI-PC's own menu. */
-static void scenario_away_pcs(void) {
-  fake_away();
-  preview_wait(12);
-  preview_snap("away_pcs_1_online");
-  preview_press(SCE_CTRL_DOWN);
-  preview_snap("away_pcs_2_no_address");
-  preview_press(SCE_CTRL_DOWN);
-  preview_snap("away_pcs_3_unreachable");
-  preview_press(SCE_CTRL_UP); preview_press(SCE_CTRL_UP);
-  preview_press(SCE_CTRL_SQUARE);
-  preview_snap("away_pcs_4_menu");
-  preview_press(SCE_CTRL_CIRCLE);
-  preview_wait(2);
-  ui_computers_page();
-}
-
-/* Away while the Vita is back home: the scan hears MINI-PC on the network. */
-static void scenario_away_at_home(void) {
-  fake_away();
-  g_host_status[0].on_lan = true;
-  snprintf(g_host_status[0].current_ip, sizeof(g_host_status[0].current_ip), "%s", "192.168.1.24");
-  preview_wait(500);   /* the first scan takes up to 7 s with three PCs */
-  preview_snap("away_at_home_1_home");
-  preview_wait(2);
-  ui_home();
-}
-
-static void scenario_away_at_home_pcs(void) {
-  fake_away();
-  g_host_status[0].on_lan = true;
-  snprintf(g_host_status[0].current_ip, sizeof(g_host_status[0].current_ip), "%s", "192.168.1.24");
-  preview_wait(12);
-  preview_snap("away_at_home_2_computers");
-  preview_press(SCE_CTRL_CROSS);
-  preview_wait(4);
-  preview_snap("away_at_home_3_question");
-  preview_press(SCE_CTRL_CIRCLE);
-  preview_wait(2);
-  ui_computers_page();
-}
-
-/* Away: the settings that differ (General, Video, Advanced). */
-static void scenario_away_settings(void) {
-  fake_away();
-  preview_wait(12);
-  preview_press(SCE_CTRL_RIGHT);
-  preview_snap("away_settings_1_connection");
-  preview_press(SCE_CTRL_CIRCLE);
-  preview_press(SCE_CTRL_RTRIGGER);
-  preview_press(SCE_CTRL_RIGHT);
-  preview_press(SCE_CTRL_DOWN); preview_press(SCE_CTRL_DOWN);
-  preview_snap("away_settings_2_bitrate");
-  preview_press(SCE_CTRL_CIRCLE);
-  for (int i = 0; i < 4; i++) preview_press(SCE_CTRL_RTRIGGER);
-  preview_press(SCE_CTRL_RIGHT);
-  preview_snap("away_settings_3_optimise");
-  preview_press(SCE_CTRL_CIRCLE);
-  preview_wait(2);
-  ui_settings_menu();
-}
-
-/* Home, but the Vita is away: MINI-PC is silent at home and answers at its
- * Internet address (the scan tries it): the large card offers Away, and X on
- * the PC asks. */
-static void fake_home_away_only(void) {
-  fake_hosts();
-  fake_home_file();
-  snprintf(fake_devices[0].external, sizeof(fake_devices[0].external), "%s", "203.0.113.7");
-  g_host_status[0].status = HOST_OFFLINE;
-  g_host_status[0].via_internet = true;
-  snprintf(g_host_status[0].current_ip, sizeof(g_host_status[0].current_ip), "%s", "192.168.1.24");
-}
-
-/* Away, the large card for the PC last used: no Internet address; no answer
- * over the Internet. (The script runs after this set-up: one state each.) */
-static void scenario_away_hero_no_address(void) {
-  fake_away();
-  fake_devices[0].external[0] = 0;
-  g_host_status[0].status = HOST_OFFLINE;
-  preview_wait(500);
-  preview_snap("away_hero_1_no_address");
-  preview_wait(2);
-  ui_home();
-}
-
-static void scenario_away_hero_unreachable(void) {
-  fake_away();
-  g_host_status[0].status = HOST_OFFLINE;
-  preview_wait(500);
-  preview_snap("away_hero_2_unreachable");
-  preview_wait(2);
-  ui_home();
-}
-
-static void scenario_home_away_only(void) {
-  fake_home_away_only();
-  preview_wait(500);   /* the first scan takes up to 7 s with three PCs */
-  preview_snap("home_away_only_1_home");
-  preview_wait(2);
-  ui_home();
-}
-
-static void scenario_home_away_only_pcs(void) {
-  fake_home_away_only();
-  preview_wait(12);
-  preview_snap("home_away_only_2_computers");
-  preview_press(SCE_CTRL_CROSS);
-  preview_wait(4);
-  preview_snap("home_away_only_3_question");
-  preview_press(SCE_CTRL_CIRCLE);
-  preview_wait(2);
-  ui_computers_page();
-}
-
-/* At home, the PC does not answer: the error offers the Away connection. */
-static void scenario_home_no_answer(void) {
-  fake_hosts();
-  preview_pc.answers = false;
-  preview_wait(12);
-  preview_press(SCE_CTRL_CROSS);
-  preview_wait(6);
-  preview_snap("home_no_answer_offer_away");
-  preview_press(SCE_CTRL_CIRCLE);
-  preview_wait(2);
-  ui_computers_page();
-}
-
-static void scenario_settings(void) {
-  preview_wait(12);
-  preview_snap("settings_1_categories");
-  for (int c = 0; c < 6; c++) {   /* six categories since 1.7.0-rc.1 (no Tests (beta)) */
-    char name[64];
-    preview_press(SCE_CTRL_RIGHT);          /* enter the rows */
-    snprintf(name, sizeof(name), "settings_cat%d_a", c + 1);
-    preview_snap(name);
-    preview_press(SCE_CTRL_DOWN); preview_press(SCE_CTRL_DOWN);
-    snprintf(name, sizeof(name), "settings_cat%d_b", c + 1);
-    preview_snap(name);
-    for (int i = 0; i < 8; i++) preview_press(SCE_CTRL_DOWN);
-    snprintf(name, sizeof(name), "settings_cat%d_c_end", c + 1);
-    preview_snap(name);
-    preview_press(SCE_CTRL_CIRCLE);         /* back to the categories */
-    preview_press(SCE_CTRL_DOWN);
-  }
-  preview_wait(4);
-  ui_settings_menu();
-}
-
-static void scenario_settings_change(void) {
-  /* Performance: switch profile and watch the dependent rows follow */
-  preview_wait(12);
-  preview_press(SCE_CTRL_RTRIGGER); preview_press(SCE_CTRL_RTRIGGER);
-  preview_press(SCE_CTRL_RIGHT);
-  preview_snap("settings_profile_smooth");
-  preview_press(SCE_CTRL_RIGHT);
-  preview_snap("settings_profile_paced");
-  preview_press(SCE_CTRL_RIGHT);
-  preview_snap("settings_profile_latency");
-  preview_press(SCE_CTRL_RIGHT);
-  preview_snap("settings_profile_wraps_to_smooth");   /* three profiles since 1.6.0-beta.4 */
-  preview_press(SCE_CTRL_LEFT);
-  preview_press(SCE_CTRL_DOWN); preview_press(SCE_CTRL_DOWN);
-  preview_press(SCE_CTRL_CROSS);
-  preview_snap("settings_profile_custom");
-  preview_press(SCE_CTRL_RTRIGGER); preview_press(SCE_CTRL_RTRIGGER); preview_press(SCE_CTRL_RTRIGGER);
-  preview_press(SCE_CTRL_RIGHT);
-  preview_press(SCE_CTRL_DOWN); preview_press(SCE_CTRL_DOWN); preview_press(SCE_CTRL_DOWN);
-  preview_snap("settings_advanced_rows");
-  /* General: change the theme twice. The setting is applied in the middle of a
-   * frame that has already drawn the old background (it froze beta.5 on a
-   * Vita); fake_vita2d.c breaks the preview if that background is freed too
-   * early. */
-  preview_press(SCE_CTRL_CIRCLE);
-  for (int i = 0; i < 5; i++) preview_press(SCE_CTRL_LTRIGGER);   /* Advanced back to General */
-  preview_press(SCE_CTRL_RIGHT);
-  preview_press(SCE_CTRL_DOWN); preview_press(SCE_CTRL_DOWN);   /* Connection, Language, Theme */
-  preview_press(SCE_CTRL_RIGHT);
-  preview_snap("settings_theme_changed");
-  preview_press(SCE_CTRL_LEFT);
-  preview_snap("settings_theme_back");
-  preview_wait(4);
-  ui_settings_menu();
-}
-
-static void scenario_settings_pages(void) {
-  /* Touch: the two pages opened from the settings */
-  preview_wait(12);
-  for (int i = 0; i < 4; i++) preview_press(SCE_CTRL_RTRIGGER);
-  preview_press(SCE_CTRL_RIGHT);
-  for (int i = 0; i < 6; i++) preview_press(SCE_CTRL_DOWN);   /* to the rear dead zone */
-  preview_press(SCE_CTRL_CROSS);
-  preview_snap("settings_page_dead_zone");
-  preview_press(SCE_CTRL_DOWN);
-  preview_press(SCE_CTRL_CIRCLE);
-  preview_press(SCE_CTRL_UP); preview_press(SCE_CTRL_UP); preview_press(SCE_CTRL_UP);
-  preview_press(SCE_CTRL_CROSS);          /* corner shortcuts on */
-  preview_press(SCE_CTRL_DOWN);
-  preview_press(SCE_CTRL_CROSS);
-  preview_snap("settings_page_corners");
-  for (int i = 0; i < 9; i++) preview_press(SCE_CTRL_DOWN);
-  preview_snap("settings_page_corners_end");
-  preview_press(SCE_CTRL_CIRCLE);
-  preview_wait(4);
-  ui_settings_menu();
-}
-
-static void scenario_library(void) {
-  static SERVER_DATA server;   /* static: still referenced when the preview ends */
-  static PAPP_LIST apps;
-  int app_id = 0;
-  gs_init(&server, "192.168.1.24", 47989, PREVIEW_KEY_DIR "/MINI-PC", 0, true);
-  gs_applist(&server, &apps);
-  preview_wait(12);
-  preview_snap("library_1_today");
-  preview_press(SCE_CTRL_RIGHT);
-  preview_snap("library_2_yesterday");
-  preview_press(SCE_CTRL_RIGHT);
-  preview_snap("library_3_days_ago");
-  preview_press(SCE_CTRL_RIGHT);
-  preview_snap("library_4_never_played");
-  preview_press(SCE_CTRL_SELECT);   /* favourite: it moves to the front */
-  preview_wait(10);
-  preview_snap("library_5_favourite");
-  for (int i = 0; i < 5; i++) preview_press(SCE_CTRL_RIGHT);
-  preview_snap("library_6_end_of_shelf");
-  preview_wait(4);
-  connection_reset();
-  connection_paired();
-  ui_library(&server, apps, "MINI-PC", &app_id);
-}
-
-/* The same with "Statistics in the library" on. */
-static void scenario_library_stats(void) {
-  static SERVER_DATA server;
-  static PAPP_LIST apps;
-  int app_id = 0;
-  config.library_stats = true;
-  gs_init(&server, "192.168.1.24", 47989, PREVIEW_KEY_DIR "/MINI-PC", 0, true);
-  gs_applist(&server, &apps);
-  preview_wait(12);
-  preview_snap("library_stats_1");
-  preview_press(SCE_CTRL_RIGHT);
-  preview_snap("library_stats_2_losses");
-  preview_wait(4);
-  connection_reset();
-  connection_paired();
-  ui_library(&server, apps, "MINI-PC", &app_id);
-}
-
-static void scenario_library_running(void) {
-  static SERVER_DATA server;   /* static: still referenced when the preview ends */
-  static PAPP_LIST apps;
-  int app_id = 0;
-  preview_pc.running = 1000;
-  gs_init(&server, "192.168.1.24", 47989, PREVIEW_KEY_DIR "/MINI-PC", 0, true);
-  gs_applist(&server, &apps);
-  preview_wait(12);
-  preview_snap("library_running_1_resume");
-  preview_press(SCE_CTRL_RIGHT);
-  preview_snap("library_running_2_other");
-  preview_press(SCE_CTRL_CROSS);
-  preview_wait(8);
-  preview_snap("library_running_3_switch");
-  preview_press(SCE_CTRL_CIRCLE);
-  preview_wait(4);
-  connection_reset();
-  connection_paired();
-  ui_library(&server, apps, "MINI-PC", &app_id);
-}
-
-static void scenario_dialogs(void) {
-  preview_wait(6);
-  preview_snap("dialog_error");
-  preview_press(SCE_CTRL_CROSS);
-  preview_wait(4);
-  ui_start();
-  display_error(tr("No answer from %s.\nIs the PC on, with Sunshine running?"), "MINI-PC");
-  preview_snap("dialog_notice");
-  preview_wait(4);
-  display_notice(2000, "%s", tr("Wake-up signal sent. The PC needs a moment to start."));
-}
-
-/* Resume after a setting that needs a new stream was changed during the pause. */
-static void scenario_restart(void) {
-  preview_wait(6);
-  preview_snap("dialog_restart");
-  preview_press(SCE_CTRL_CIRCLE);
-  ui_start();
-  display_confirm(tr("Some settings you changed only apply to a new stream.\nRestart the stream now? The game keeps running on the PC."));
-}
-
-/* Automatic reconnection after a lost stream: the three states of its screen,
- * then the message when it gives up. Every step is queued first: the script
- * ends with its last step. */
-static void scenario_reconnect(void) {
-  preview_snap("reconnect_1_wifi");
-  preview_snap("reconnect_2_first");
-  preview_snap("reconnect_3_retry");
-  preview_wait(2);
-  preview_snap("reconnect_4_failed");
-  preview_press(SCE_CTRL_CROSS);
-
-  /* As reconnect_stream() draws them: the moon fills over the minute of tries. */
-  char message[256];
-  flash_moon(moon_phase(0, RECONNECT_GIVE_UP_MS), tr("Connection lost"), tr("Waiting for the Wi-Fi..."), true);
-  snprintf(message, sizeof(message), tr("Reconnecting to %s..."), "MINI-PC");
-  flash_moon(moon_phase(1500, RECONNECT_GIVE_UP_MS), tr("Connection lost"), message, true);
-  snprintf(message, sizeof(message), tr("Reconnecting to %s (try %d)..."), "MINI-PC", 3);
-  flash_moon(moon_phase(27000, RECONNECT_GIVE_UP_MS), tr("Connection lost"), message, true);
-  ui_start();
-  display_error(tr("Could not reconnect.\nThe game should still be running on the PC: connect again to resume it."));
-}
-
-/* In-game quick menu over a picture standing in for the game (the LiveArea
- * background): opened, statistics turned on, the question of Quit, the
- * measuring tools, then the frame trace's row while a trace runs. */
-static void scenario_quickmenu(void) {
-  preview_snap("quickmenu_1_open");
-  preview_snap("quickmenu_2_stats");
-  preview_snap("quickmenu_3_quit");
-  preview_snap("quickmenu_4_delay_test");
-  preview_snap("quickmenu_5_trace");
-  preview_wait(1);
-
-  vita2d_texture *game = vita2d_load_PNG_file(ASSET_PREFIX "../sce_sys/livearea/contents/bg.png");
-  const unsigned combo = SCE_CTRL_SELECT | SCE_CTRL_L1 | SCE_CTRL_R1;
-  static const unsigned script[5][10] = {
-    {combo, 0},
-    {SCE_CTRL_DOWN, 0, SCE_CTRL_DOWN, 0, SCE_CTRL_CROSS, 0},
-    {SCE_CTRL_UP, 0, SCE_CTRL_UP, 0, SCE_CTRL_UP, 0, SCE_CTRL_CROSS, 0},
-    {SCE_CTRL_UP, 0, SCE_CTRL_UP, 0, SCE_CTRL_CROSS, 0},
-    {SCE_CTRL_DOWN, 0, SCE_CTRL_DOWN, 0},
-  };
-  static const int lengths[5] = {2, 6, 8, 6, 4};
-  quickmenu_set_context("MINI-PC", "Final Fantasy IX");
-  quickmenu_reset();
-  config.show_fps = false;
-  fake_trace_running = false;
-  for (int f = 0; f < 6; f++) {
-    if (f == 4)
-      fake_trace_running = true;   /* a trace started earlier: its row counts down */
-    for (int i = 0; f < 5 && i < lengths[f]; i++)
-      quickmenu_handle_input(script[f][i]);
-    ui_start();
-    if (game)
-      vita2d_draw_texture_scale(game, 0, 0, 960.0f / 840.0f, 544.0f / 500.0f);
-    quickmenu_draw();
-    ui_end();
-  }
-}
-
-void ui_settings_preview_check_help(void);   /* ui_settings.c, UI_PREVIEW only */
-
-/* Connection warning over the game (netwarn.c): a weak connection in words
- * (statistics shown), then the sign; no picture in words, then the sign; the
- * Line style. */
-static void scenario_net_warning(void) {
-  static const char *names[] = {"netwarn_1_weak", "netwarn_2_weak_sign", "netwarn_3_lost", "netwarn_4_lost_sign",
-                                "netwarn_5_line"};
-  for (int i = 0; i < 5; i++)
-    preview_snap(names[i]);
-  preview_wait(1);
-  vita2d_texture *game = vita2d_load_PNG_file(ASSET_PREFIX "../sce_sys/livearea/contents/bg.png");
-  static const int level[5] = {1, 1, 2, 2, 2};
-  static const bool phrase[5] = {true, false, true, false, false};
-  static const int style[5] = {NET_INDICATOR_PILL, NET_INDICATOR_PILL, NET_INDICATOR_PILL, NET_INDICATOR_PILL,
-                               NET_INDICATOR_LINE};
-  netwarn_prepare_text();
-  for (int f = 0; f < 6; f++) {
-    int k = f < 5 ? f : 4;
-    ui_start();
-    if (game)
-      vita2d_draw_texture_scale(game, 0, 0, 960.0f / 840.0f, 544.0f / 500.0f);
-    config.show_fps = k == 0;
-    if (config.show_fps) {
-      theme_rounded_rect(8, 8, 380, 31, 10, TH_PANEL);   /* the statistics' place */
-      theme_text(19, 26, TH_TEXT, TS_SMALL, "60.0 fps  ·  92 ms  ·  8.0 Mbps");
-    }
-    netwarn_draw(level[k], phrase[k], style[k], config.show_fps);
-    ui_end();
-  }
-  config.show_fps = false;
-}
-
-/* Stream start: the moon before the PC is asked for the game, then at a few
- * stages (2: finding the PC, 4: RTSP, 7: controls, 9: video, the full moon). */
-static void scenario_connecting(void) {
-  static const int stages[] = {0, 2, 4, 7, 9};
-  char name[32];
-  for (int i = 0; i < 5; i++) {
-    snprintf(name, sizeof(name), "connecting_%d", stages[i]);
-    preview_snap(name);
-  }
-  for (int i = 0; i < 5; i++)
-    ui_connect_preview_moon("MINI-PC", stages[i]);
-}
-
-/* The start-up screen, from its first frame to Home. The steps of main.c run
+/* The start-up screen, from its first frame to Games. The steps of main.c run
  * on a thread of their own on the Vita, alongside the fonts; here threads run
  * when started, so they take no time, and each glyph rendered costs 0.5 ms of
  * the virtual clock, to play the screen at about a Vita's pace. */
 static const char *splash_fake_network(void) { return NULL; }
 static const char *splash_fake_controls(void) { return NULL; }
-static const char *splash_fake_probe(void) { ui_settings_probe_start(); return NULL; }
+static const char *splash_fake_probe(void) { settings_probe_start(); return NULL; }
 static const char *splash_fake_hosts(void) { return NULL; }
 
 static void scenario_splash(void) {
   static const int at[] = {0, 3, 12, 24, 36, 50, 56, 62, 68, 76, 92};
   static const char *names[] = {"splash_00_first_frame", "splash_01_name", "splash_02_waxing", "splash_03_waxing",
                                 "splash_04_full", "splash_05_glide", "splash_06_glide", "splash_07_glide",
-                                "splash_08_top_bar", "splash_09_home", "splash_10_home_settled"};
+                                "splash_08_top_bar", "splash_09_games", "splash_10_games_settled"};
   int frame = 0;
+  fake_all();
   for (int i = 0; i < (int)(sizeof(at) / sizeof(at[0])); i++) {
     preview_wait(at[i] - frame);
     preview_snap(names[i]);
@@ -934,15 +848,22 @@ static void scenario_splash(void) {
   preview_glyph_cost_us = 0;
   if (error)
     fprintf(stderr, "splash: %s\n", error);
-  extern void gui_init(void);
-  gui_init();
-  ui_home();
+  guilib_init();
+  shell_run();
 }
 
-static void scenario_pairing(void) {
-  preview_snap("pairing_code");   /* the screen is drawn once: capture that frame */
-  flash_pairing_code("MINI-PC", "4821", "https://192.168.1.24:47990");
-}
+static const struct {
+  const char *name;
+  void (*run)(void);
+} k_scenarios[] = {
+  {"games", scenario_games}, {"games_open", scenario_games_open}, {"games_states", scenario_games_states},
+  {"pcs", scenario_pcs}, {"sessions", scenario_sessions}, {"sessions_none", scenario_sessions_none},
+  {"settings", scenario_settings}, {"settings_all", scenario_settings_all}, {"help", scenario_help},
+  {"start", scenario_start}, {"messages", scenario_messages}, {"messages_start", scenario_messages_start},
+  {"messages_other", scenario_messages_other}, {"first_launch", scenario_first_launch},
+  {"add_pc", scenario_add_pc_screens}, {"quickmenu", scenario_quickmenu}, {"net_warning", scenario_net_warning},
+  {"sky", scenario_sky},
+};
 
 int main(int argc, char **argv) {
   if (argc < 4) {
@@ -956,8 +877,13 @@ int main(int argc, char **argv) {
   config_parse(1, no_args, &config);
   /* the pairing keys of the fake PCs (libgamestream makes them the first time) */
   snprintf(config.key_dir, sizeof(config.key_dir), "%s", PREVIEW_KEY_DIR);
-  /* every run starts without the favourites an earlier one left (library order) */
-  remove(PREVIEW_KEY_DIR "/favorites.txt");
+  /* every run starts from the same Vita */
+  static const char *const k_files[] = {"favorites.txt", "sessions.txt", "game_options.txt", "MINI-PC/games.txt", "MINI-PC/home.txt"};
+  for (int i = 0; i < 5; i++) {
+    char path[256];
+    snprintf(path, sizeof(path), "%s/%s", PREVIEW_KEY_DIR, k_files[i]);
+    remove(path);
+  }
   int lang = !strcmp(argv[2], "fr") ? LANG_FR : (!strcmp(argv[2], "es") ? LANG_ES : LANG_EN);
   config.language = lang;
   i18n_set_language(lang);
@@ -966,53 +892,20 @@ int main(int argc, char **argv) {
   if (theme)
     config.theme = atoi(theme);
 
-  extern void gui_init(void);
   const char *s = argv[1];
   if (!strcmp(s, "splash")) {   /* it brings the menus up itself */
     scenario_splash();
     return 0;
   }
-  gui_init();
-
-  if (!strcmp(s, "home")) scenario_home();
-  else if (!strcmp(s, "stars")) scenario_stars();
-  else if (!strcmp(s, "sky")) scenario_sky();
-  else if (!strcmp(s, "sky_setting")) scenario_sky_setting();
-  else if (!strcmp(s, "home_empty")) scenario_home_empty();
-  else if (!strcmp(s, "home_wifi")) scenario_home_wifi();
-  else if (!strcmp(s, "home_bt")) scenario_home_bt();
-  else if (!strcmp(s, "home_no_games")) scenario_home_no_games();
-  else if (!strcmp(s, "home_paused")) scenario_home_paused();
-  else if (!strcmp(s, "home_pc_off")) scenario_home_pc_off();
-  else if (!strcmp(s, "help_wifi")) scenario_help_wifi();
-  else if (!strcmp(s, "pairing")) scenario_pairing();
-  else if (!strcmp(s, "settings_pages")) scenario_settings_pages();
-  else if (!strcmp(s, "settings")) scenario_settings();
-  else if (!strcmp(s, "away")) scenario_away();
-  else if (!strcmp(s, "away_pcs")) scenario_away_pcs();
-  else if (!strcmp(s, "away_at_home")) scenario_away_at_home();
-  else if (!strcmp(s, "away_at_home_pcs")) scenario_away_at_home_pcs();
-  else if (!strcmp(s, "away_settings")) scenario_away_settings();
-  else if (!strcmp(s, "home_no_answer")) scenario_home_no_answer();
-  else if (!strcmp(s, "home_away_only")) scenario_home_away_only();
-  else if (!strcmp(s, "away_hero_no_address")) scenario_away_hero_no_address();
-  else if (!strcmp(s, "away_hero_unreachable")) scenario_away_hero_unreachable();
-  else if (!strcmp(s, "home_away_only_pcs")) scenario_home_away_only_pcs();
-  else if (!strcmp(s, "settings_change")) scenario_settings_change();
-  else if (!strcmp(s, "library")) scenario_library();
-  else if (!strcmp(s, "library_running")) scenario_library_running();
-  else if (!strcmp(s, "library_stats")) scenario_library_stats();
-  else if (journey_run(s)) {}
-  else if (!strcmp(s, "dialogs")) scenario_dialogs();
-  else if (!strcmp(s, "restart")) scenario_restart();
-  else if (!strcmp(s, "reconnect")) scenario_reconnect();
-  else if (!strcmp(s, "quickmenu")) scenario_quickmenu();
-  else if (!strcmp(s, "net_warning")) scenario_net_warning();
-  else if (!strcmp(s, "settings_help")) ui_settings_preview_check_help();
-  else if (!strcmp(s, "connecting")) scenario_connecting();
-  else {
-    fprintf(stderr, "unknown scenario %s\n", s);
-    return 2;
+  guilib_init();
+  for (int i = 0; i < (int)(sizeof(k_scenarios) / sizeof(k_scenarios[0])); i++) {
+    if (!strcmp(s, k_scenarios[i].name)) {
+      k_scenarios[i].run();
+      return 0;
+    }
   }
-  return 0;
+  if (journey_run(s))
+    return 0;
+  fprintf(stderr, "unknown scenario %s\n", s);
+  return 2;
 }

@@ -1,7 +1,6 @@
 /*
  * What stands in for a game's cover until it is downloaded: a coloured tile
- * with the game's initials. Shared by the library and the home screen, so a
- * game has the same colour on both.
+ * with the game's initials, always of the same colour for a game.
  */
 #pragma once
 

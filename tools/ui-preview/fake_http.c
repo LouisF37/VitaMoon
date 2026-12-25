@@ -165,8 +165,10 @@ static int serve(char *url, PHTTP_DATA data) {
   return GS_FAILED;
 }
 
+bool preview_http_cancelled(void);
+
 int http_request(char *url, PHTTP_DATA data) {
-  return serve(url, data);
+  return preview_http_cancelled() ? GS_CANCELLED : serve(url, data);
 }
 
 int http_request_timeout(char *url, PHTTP_DATA data, long timeout_s) {
@@ -176,3 +178,8 @@ int http_request_timeout(char *url, PHTTP_DATA data, long timeout_s) {
 int http_request_cancelable(char *url, PHTTP_DATA data, long timeout_s, bool (*cancel)(void)) {
   return serve(url, data);
 }
+
+/* Asked once per request, as curl asks at least once a second. */
+static bool (*cancel_asked)(void) = NULL;
+void http_set_cancel(bool (*cancel)(void)) { cancel_asked = cancel; }
+bool preview_http_cancelled(void) { return cancel_asked && cancel_asked(); }

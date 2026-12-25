@@ -6,6 +6,7 @@
  */
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 /* Corner radius in the 192 x 256 cover picture (BOXART_W x BOXART_H). Covers
@@ -20,3 +21,7 @@ static inline float cover_radius(float w) { return w / 12.0f; }
  * Done once when a cover is loaded: drawing it then costs nothing more, and it
  * looks right over any background. */
 void cover_round_corners(uint8_t *rgba, unsigned width, unsigned height, unsigned stride, float radius);
+
+/* Whether an RGBA picture is empty: one colour all over, give or take a shade.
+ * Some covers come back like that from the PC; the game's name is shown then. */
+bool cover_is_blank(const uint8_t *rgba, unsigned width, unsigned height, unsigned stride);

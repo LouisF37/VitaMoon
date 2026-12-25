@@ -21,7 +21,6 @@
 #include "../config.h"
 #include "../debug.h"
 #include "../gui/guilib.h"
-#include "../util.h"
 #include "../input/vita.h"
 #include "vita.h"
 #include "sps.h"
@@ -1827,10 +1826,8 @@ void draw_streaming(vita2d_texture *frame_texture) {
 }
 
 void draw_fps() {
-  // "Show FPS" now shows the full per-second statistics overlay.
-  if (config.show_fps) {
-    stream_stats_draw_overlay();
-  }
+  if (config.stats_level != STATS_NONE)
+    stream_stats_draw_overlay(config.stats_level == STATS_FULL);
 }
 
 /* General > Connection warning, over the picture (net_indicator_logic.h).
@@ -1847,7 +1844,7 @@ static void draw_net_warning(bool new_picture) {
   ni_view v = ni_update(&net_state, ni_cause(net_poor, last_picture_us, now), now);
   net_drawn = v;
   if (config.net_indicator != NET_INDICATOR_OFF)
-    netwarn_draw(v.level, v.phrase, config.net_indicator, config.show_fps && !quickmenu_is_open());
+    netwarn_draw(v.level, v.phrase, config.net_indicator, config.stats_level == STATS_NONE ? 0 : config.stats_level == STATS_LIGHT ? 40 : 108);
 }
 
 static void draw_indicators(bool new_picture) {

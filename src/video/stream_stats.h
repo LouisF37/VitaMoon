@@ -71,10 +71,13 @@ void stream_stats_on_audio_underrun(void);
 void stream_stats_on_audio_skip(uint32_t dropped_us);
 void stream_stats_on_audio_arrival(uint32_t since_previous_us);  /* time since the previous packet */
 
+/* How good the current stream has been so far (sessions_logic.h). */
+#include "../sessions_logic.h"
+session_rating stream_stats_rating(void);
 /* Seconds since the current stream started (0 when none). */
 uint32_t stream_stats_elapsed_s(void);
 
-/* Summary of the last session of an app, shown on the library screen. */
+/* The last session of a game, as versions 1.1 to 1.7 kept it. */
 typedef struct {
   int shown_fps_x10;     /* average frames shown per second, x10 */
   int r2p_ms_x10;        /* average first packet -> screen, ms x10 */
@@ -83,9 +86,12 @@ typedef struct {
   char when[20];         /* "YYYY-MM-DD HH:MM" */
 } stream_last_session;
 
-/* App being streamed: its session summary is saved when the stream ends. */
-void stream_stats_set_app(int app_id);
+/* The game being streamed and its PC: the session goes to the list of the
+ * sessions (src/sessions.h) when the stream ends or is paused. */
+void stream_stats_set_app(int app_id, const char *name, const char *pc);
+void stream_stats_on_resume(void);
 bool stream_stats_read_last(int app_id, stream_last_session *out);
 
-/* Draws the latest per-second summary; call between vita2d_start/end_drawing. */
-void stream_stats_draw_overlay(void);
+/* Draws the figures of the last second, in the top right corner: one line, or
+ * four with `full`. Between vita2d_start/end_drawing. */
+void stream_stats_draw_overlay(bool full);

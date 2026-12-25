@@ -10,7 +10,6 @@
 #include "check_host.h"
 #include "device.h"
 #include "config.h"
-#include "util.h"
 #include "route.h"
 #include "net_address.h"
 #include "log.h"

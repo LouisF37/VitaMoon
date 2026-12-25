@@ -42,4 +42,8 @@ int http_request_timeout(char* url, PHTTP_DATA data, long timeout_s);
 /* As http_request_timeout, and cancel() is asked at least once a second while the
  * request waits (on the calling thread): true stops it, GS_CANCELLED. */
 int http_request_cancelable(char* url, PHTTP_DATA data, long timeout_s, bool (*cancel)(void));
+/* The same for every request made from the calling thread, until it is set
+ * back to NULL: the start of a game, which the user can cancel at any time.
+ * cancel() may draw: it is called on this thread. */
+void http_set_cancel(bool (*cancel)(void));
 void http_free_data(PHTTP_DATA data);

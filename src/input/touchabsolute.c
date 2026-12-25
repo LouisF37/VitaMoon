@@ -42,10 +42,6 @@ void touchabsolute_enable(bool enable) {
   absolute_mouse_enabled = enable;
 }
 
-bool touchabsolute_is_enabled() {
-  return absolute_mouse_enabled;
-}
-
 void touchabsolute_reset(bool release_host_state) {
   if (release_host_state) {
     if (absolute_left_down) {

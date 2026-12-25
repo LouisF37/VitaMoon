@@ -106,12 +106,14 @@ add_executable(${PROJECT_NAME}.elf
 	src/config.c
 	src/input/mapping.c
 	src/connection.c
+	src/sessions.c
+	src/conn_test.c
+	src/new_version.c
 	src/debug.c
 	src/log.c
 	src/log_core.c
 	src/main.c
 	src/platform.c
-	src/util.c
 	src/device.c
 	src/route.c
 	src/net_address.c
@@ -127,10 +129,17 @@ add_executable(${PROJECT_NAME}.elf
 	src/video/thread_stats.c
 	src/gui/boxart.c
 	src/gui/cover_shape.c
-	src/gui/ui_library.c
-	src/gui/ui_home.c
-	src/gui/ui_help.c
-	src/gui/home_data.c
+	src/gui/kit.c
+	src/gui/say.c
+	src/gui/shell.c
+	src/gui/games.c
+	src/gui/sec_games.c
+	src/gui/pcs.c
+	src/gui/sec_sessions.c
+	src/gui/settings.c
+	src/gui/sec_help.c
+	src/gui/play.c
+	src/gui/add_pc.c
 	src/gui/quickmenu.c
 	src/gui/netwarn.c
 	src/input/vita.c
@@ -144,12 +153,7 @@ add_executable(${PROJECT_NAME}.elf
 	src/gui/theme.c
 	src/i18n.c
 	src/gui/ime.c
-	src/gui/ui.c
 	src/gui/splash.c
-	src/gui/ui_settings.c
-	src/gui/ui_connect.c
-	src/gui/ui_device.c
-	src/gui/ui_check.c
 
 	libgamestream/client.c
 	libgamestream/http.c

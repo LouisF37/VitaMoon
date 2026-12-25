@@ -25,6 +25,7 @@
 #include FT_FREETYPE_H
 
 #include <math.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -94,8 +95,18 @@ static void set_color(unsigned int c) {
                         ((c >> 16) & 0xFF) / 255.0, ((c >> 24) & 0xFF) / 255.0);
 }
 
+/* A frame nobody looks at is not painted (everything is cut away): a journey
+ * of some thousand frames takes a second instead of a minute. */
+bool preview_frame_shown(void);   /* preview_sys.c */
+static bool painted = true;
+
 static void apply_clip(void) {
   cairo_reset_clip(cr);
+  if (!painted) {
+    cairo_rectangle(cr, 0, 0, 0, 0);
+    cairo_clip(cr);
+    return;
+  }
   if (clip_on) {
     cairo_rectangle(cr, clip_x0, clip_y0, clip_x1 - clip_x0, clip_y1 - clip_y0);
     cairo_clip(cr);
@@ -127,6 +138,7 @@ void vita2d_wait_rendering_done(void) {
 static void pool_reset(void);
 void vita2d_start_drawing(void) {
   frame_open = 1;
+  painted = preview_frame_shown();
   frame_id++;
   pool_index = 0;
   pool_reset();
@@ -134,6 +146,8 @@ void vita2d_start_drawing(void) {
 }
 void vita2d_end_drawing(void) { frame_open = 0; }
 void vita2d_clear_screen(void) {
+  if (!painted)
+    return;
   cairo_save(cr);
   cairo_reset_clip(cr);
   cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
@@ -217,7 +231,24 @@ void vita2d_draw_array(SceGxmPrimitiveType mode, const vita2d_color_vertex *v, s
     return;
   }
   if (mode == SCE_GXM_PRIMITIVE_TRIANGLE_FAN) {
-    set_color(v[0].color);
+    /* one colour, or a gradient from the top to the bottom */
+    size_t hi = 1, lo = 1;
+    for (size_t i = 2; i < count; i++) {
+      if (v[i].y < v[hi].y) hi = i;
+      if (v[i].y > v[lo].y) lo = i;
+    }
+    cairo_pattern_t *fade = NULL;
+    if (v[hi].color != v[lo].color) {
+      const unsigned int c[2] = {v[hi].color, v[lo].color};
+      fade = cairo_pattern_create_linear(0, v[hi].y, 0, v[lo].y);
+      for (int i = 0; i < 2; i++)
+        cairo_pattern_add_color_stop_rgba(fade, i, (c[i] & 0xFF) / 255.0, ((c[i] >> 8) & 0xFF) / 255.0,
+                                          ((c[i] >> 16) & 0xFF) / 255.0, ((c[i] >> 24) & 0xFF) / 255.0);
+      cairo_set_source(cr, fade);
+      cairo_pattern_destroy(fade);
+    } else {
+      set_color(v[0].color);
+    }
     cairo_move_to(cr, v[1].x, v[1].y);
     for (size_t i = 2; i < count; i++)
       cairo_line_to(cr, v[i].x, v[i].y);
@@ -238,8 +269,8 @@ void vita2d_draw_array(SceGxmPrimitiveType mode, const vita2d_color_vertex *v, s
     }
     cairo_close_path(cr);
     if (count == 4 && v[0].color == v[1].color && v[2].color == v[3].color && v[0].color != v[2].color) {
-      /* two-colour quad: vertical gradient */
-      cairo_pattern_t *p = cairo_pattern_create_linear(0, v[0].y, 0, v[2].y);
+      /* two-colour quad: a gradient, down or across */
+      cairo_pattern_t *p = cairo_pattern_create_linear(v[0].x, v[0].y, v[2].x, v[2].y);
       unsigned int a = v[0].color, b = v[2].color;
       cairo_pattern_add_color_stop_rgba(p, 0, (a & 0xFF) / 255.0, ((a >> 8) & 0xFF) / 255.0,
                                         ((a >> 16) & 0xFF) / 255.0, ((a >> 24) & 0xFF) / 255.0);
@@ -360,6 +391,30 @@ void vita2d_draw_texture_part(const vita2d_texture *texture, float x, float y, f
   vita2d_draw_texture_part_scale(texture, x, y, tex_x, tex_y, tex_w, tex_h, 1, 1);
 }
 
+/* A fan whose picture follows its vertices: the picture is placed from the
+ * middle and two of the edges, then cut to the shape. */
+void vita2d_draw_array_textured(const vita2d_texture *texture, SceGxmPrimitiveType mode, const vita2d_texture_vertex *v,
+                                size_t count, unsigned int color) {
+  fake_tex *t = (fake_tex *)texture;
+  if (!t || mode != SCE_GXM_PRIMITIVE_TRIANGLE_FAN || count < 4)
+    return;
+  float x0 = v[1].x, x1 = v[1].x, y0 = v[1].y, y1 = v[1].y, u0 = v[1].u, u1 = v[1].u, v0 = v[1].v, v1 = v[1].v;
+  cairo_save(cr);
+  cairo_move_to(cr, v[1].x, v[1].y);
+  for (size_t i = 2; i < count; i++) {
+    cairo_line_to(cr, v[i].x, v[i].y);
+    if (v[i].x < x0) { x0 = v[i].x; u0 = v[i].u; }
+    if (v[i].x > x1) { x1 = v[i].x; u1 = v[i].u; }
+    if (v[i].y < y0) { y0 = v[i].y; v0 = v[i].v; }
+    if (v[i].y > y1) { y1 = v[i].y; v1 = v[i].v; }
+  }
+  cairo_close_path(cr);
+  cairo_clip(cr);
+  float w = (u1 - u0) * t->w, h = (v1 - v0) * t->h;
+  vita2d_draw_texture_tint_part_scale(texture, x0, y0, u0 * t->w, v0 * t->h, w, h, (x1 - x0) / w, (y1 - y0) / h, color);
+  cairo_restore(cr);
+}
+
 /* ---------------- fonts ---------------- */
 
 vita2d_font *vita2d_load_font_file(const char *filename) {
@@ -412,7 +467,7 @@ static int font_text(vita2d_font *font, int draw, int x, int y, unsigned int col
       continue;
     }
     FT_UInt gi = FT_Get_Char_Index(font->face, cp);
-    if (FT_Load_Glyph(font->face, gi, FT_LOAD_RENDER | FT_LOAD_TARGET_NORMAL))
+    if (FT_Load_Glyph(font->face, gi, (draw ? FT_LOAD_RENDER : 0) | FT_LOAD_TARGET_NORMAL))
       continue;
     FT_GlyphSlot g = font->face->glyph;
     if (draw)
@@ -436,6 +491,12 @@ static int font_text(vita2d_font *font, int draw, int x, int y, unsigned int col
 }
 
 int vita2d_font_draw_text(vita2d_font *font, int x, int y, unsigned int color, unsigned int size, const char *text) {
+  if (!painted) {   /* only the memory it takes */
+    for (const char *p = text; p && *p; p++)
+      if (((unsigned char)*p & 0xC0) != 0x80)
+        POOL_TINTED_QUAD();
+    return 0;
+  }
   return font_text(font, 1, x, y, color, size, text);
 }
 int vita2d_font_text_width(vita2d_font *font, unsigned int size, const char *text) {

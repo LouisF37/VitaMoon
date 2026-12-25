@@ -1,6 +1,6 @@
 /*
  * Home or Away (src/route.c): which address of a saved PC each connection
- * uses, how the two addresses are kept apart, and what the home screen says.
+ * uses, how the two addresses are kept apart, and what the menus say.
  */
 #include "test.h"
 #include "route.h"
@@ -82,7 +82,7 @@ int main(void) {
             !strcmp(d.internal, "192.168.1.24"),
         "an old copy of the home address (versions up to 1.5) is replaced");
 
-  /* ---- what the home screen says: Home ---- */
+  /* ---- what the menus say: Home ---- */
   d = pc("192.168.1.24", "198.51.100.20");
   CHECK(route_host_state(false, &d, HOST_ONLINE, "192.168.1.24", false, false, false) == HOST_STATE_ONLINE,
         "Home: answers at its home address");
@@ -143,6 +143,15 @@ int main(void) {
   CHECK(out[0] == '\0', "a port alone gives nothing");
   route_clean_address(NULL, out, sizeof(out));
   CHECK(out[0] == '\0', "NULL gives nothing");
+  /* a port typed after the address is the PC's own (2.0) */
+  CHECK(route_typed_port("192.168.1.20:48989") == 48989 && route_typed_port(" 192.168.1.20 : 48989 ") == 48989 &&
+            route_typed_port("pc.example.org:1") == 1,
+        "the port typed after an address");
+  CHECK(route_typed_port("192.168.1.20") == 0 && route_typed_port("192.168.1.20:") == 0 &&
+            route_typed_port("192.168.1.20:70000") == 0 && route_typed_port("192.168.1.20:0") == 0 &&
+            route_typed_port(":48989") == 0 && route_typed_port("") == 0 && route_typed_port(NULL) == 0,
+        "no port, or one that cannot be");
+
   d = pc("192.168.1.24", "198.51.100.20");
   route_set_internet_address(&d, " mypc.example.org : 47989");
   route_set_home_address(&d, "192.168.1.30 ");

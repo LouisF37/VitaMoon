@@ -59,7 +59,7 @@ BAYER = np.array([
     [63, 31, 55, 23, 61, 29, 53, 21],
 ]) / 64.0
 
-MOON_C = (858.0, 610.0)   # centre of the big moon, below the bottom-right corner
+MOON_C = (940.0, 632.0)   # centre of the big moon, on the bottom-right corner: its edge stays clear of the texts
 MOON_R = 300.0
 
 

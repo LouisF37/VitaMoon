@@ -44,7 +44,6 @@ extern char* strdup(const char*);
 #define write_config_int(fd, key, value) fprintf(fd, "%s = %d\n", key, value)
 #define write_config_hex(fd, key, value) fprintf(fd, "%s = %X\n", key, value)
 #define write_config_bool(fd, key, value) fprintf(fd, "%s = %s\n", key, value?"true":"false");
-#define write_config_float(fd, key, value) fprintf(fd, "%s = %f\n", key, value)
 #define write_config_section(fd, key) fprintf(fd, "\n[%s]\n", key)
 
 CONFIGURATION config;
@@ -60,7 +59,6 @@ static int ini_handle(void *out, const char *section, const char *name,
 #define INT(v) atoi((v))
 #define BOOL(v) strcmp((v), "true") == 0
 #define STR(v) strdup((v))
-#define FLT(v) atof((v))
 
   PCONFIGURATION config = (PCONFIGURATION)out;
   if (strcmp(section, "backtouchscreen_deadzone") == 0) {
@@ -133,8 +131,14 @@ static int ini_handle(void *out, const char *section, const char *name,
       config->disable_powersave = BOOL(value);
     } else if (strcmp(name, "jp_layout") == 0) {
       config->jp_layout = BOOL(value);
-    } else if (strcmp(name, "show_fps") == 0) {
-      config->show_fps = BOOL(value);
+    } else if (strcmp(name, "show_fps") == 0) {   // up to 1.7: shown or not
+      config->stats_level = BOOL(value) ? STATS_LIGHT : STATS_NONE;
+    } else if (strcmp(name, "stats_level") == 0) {
+      config->stats_level = INT(value);
+    } else if (strcmp(name, "active_pc") == 0) {
+      TEXT_SET(config->active_pc, value);
+    } else if (strcmp(name, "check_versions") == 0) {
+      config->check_versions = BOOL(value);
     } else if (strcmp(name, "save_debug_log") == 0) {
       config->save_debug_log = BOOL(value);
     } else if (strcmp(name, "mapping") == 0) {
@@ -143,33 +147,17 @@ static int ini_handle(void *out, const char *section, const char *name,
       config->mouse_acceleration = INT(value);
     } else if (strcmp(name, "enable_ref_frame_invalidation") == 0) {
       config->enable_ref_frame_invalidation = BOOL(value);
-    } else if (strcmp(name, "enable_remote_stream_optimization") == 0) {
-      config->stream.streamingRemotely = INT(value);
     } else if (strcmp(name, "boost_clocks") == 0) {
       config->boost_clocks = BOOL(value);
-    } else if (strcmp(name, "match_refresh_rate") == 0) {
-      config->match_refresh_rate = BOOL(value);
     } else if (strcmp(name, "low_latency_audio") == 0) {
       config->low_latency_audio = BOOL(value);
     } else if (strcmp(name, "display_mode") == 0) {
       config->display_mode = INT(value);
-    } else if (strcmp(name, "decoder_catchup") == 0) {
-      config->decoder_catchup = BOOL(value);
-    } else if (strcmp(name, "http_keepalive") == 0) {
-      config->http_keepalive = BOOL(value);
-    } else if (strcmp(name, "ui_msaa") == 0) {
-      config->ui_msaa = BOOL(value);
-    } else if (strcmp(name, "decode_yuv") == 0) {
-      config->decode_yuv = BOOL(value);
     } else if (strcmp(name, "video_reorder_wait_ms") == 0) {
       int wait = INT(value);
       config->video_reorder_wait_ms = wait < 0 ? 0 : (wait > 50 ? 50 : wait);
     } else if (strcmp(name, "continue_on_loss") == 0) {
       config->continue_on_loss = BOOL(value);
-    } else if (strcmp(name, "thread_pinning") == 0) {
-      config->thread_pinning = BOOL(value);
-    } else if (strcmp(name, "input_sync") == 0) {
-      config->input_sync = BOOL(value);
     } else if (strcmp(name, "auto_reconnect") == 0) {
       config->auto_reconnect = BOOL(value);
     } else if (strcmp(name, "enable_motion_controls") == 0) {
@@ -182,10 +170,6 @@ static int ini_handle(void *out, const char *section, const char *name,
       config->enable_double_tap_sprint = BOOL(value);
     } else if (strcmp(name, "double_tap_sprint_step_time") == 0) {
       config->double_tap_sprint_step_time = INT(value);
-    } else if (strcmp(name, "motion_controls_scalar_x") == 0) {
-      config->motion_controls_scalar_x = FLT(value);
-    } else if (strcmp(name, "motion_controls_scalar_y") == 0) {
-      config->motion_controls_scalar_y = FLT(value);
     } else if (strcmp(name, "keyboard_layout") == 0) {
       config->keyboard_layout = INT(value);
     } else if (strcmp(name, "language") == 0) {
@@ -198,8 +182,6 @@ static int ini_handle(void *out, const char *section, const char *name,
       config->controller_type = INT(value);
     } else if (strcmp(name, "swap_shoulder_buttons") == 0) {
       config->swap_shoulder_buttons = BOOL(value);
-    } else if (strcmp(name, "library_stats") == 0) {
-      config->library_stats = BOOL(value);
     } else if (strcmp(name, "twinkle_stars") == 0) {
       config->twinkle_stars = BOOL(value);
     } else if (strcmp(name, "sky_speed") == 0) {
@@ -222,7 +204,11 @@ static int ini_handle(void *out, const char *section, const char *name,
     // settings in Advanced, beta.2 to beta.4: always on since 1.7.0-rc.1,
     // config_decoder_tuned()), test_catchup_retry (beta.2 and beta.3, T5,
     // dropped in beta.4) and test_adaptive_smooth (beta.4, no effect
-    // measured, dropped in rc.1).
+    // measured, dropped in rc.1). Nor, since 2.0, what the tests had settled
+    // and is always as config_set_defaults() says: match_refresh_rate,
+    // decoder_catchup, decode_yuv, thread_pinning, input_sync, ui_msaa,
+    // http_keepalive, enable_remote_stream_optimization; library_stats is
+    // the Sessions screen now.
   }
   return 0;
 }
@@ -263,6 +249,8 @@ void config_sanitize(PCONFIGURATION config) {
     config->net_indicator = NET_INDICATOR_PILL;
   if (config->controller_type < 1 || config->controller_type > 4)
     config->controller_type = 2;
+  if (config->stats_level < STATS_NONE || config->stats_level > STATS_FULL)
+    config->stats_level = STATS_NONE;
   // 0 is "off" in the settings: it used to be reset to 150 at the next start.
   if (config->mouse_acceleration < 0 || config->mouse_acceleration > 300)
     config->mouse_acceleration = 150;
@@ -270,10 +258,6 @@ void config_sanitize(PCONFIGURATION config) {
     config->tap_time_ms = TAP_TIME_DEFAULT;
   if (config->sky_speed < SKY_STILL || config->sky_speed >= SKY_SPEED_COUNT)
     config->sky_speed = SKY_STILL;
-  if (!(config->motion_controls_scalar_x >= 0.1f && config->motion_controls_scalar_x <= 5.0f))
-    config->motion_controls_scalar_x = 1.2f;
-  if (!(config->motion_controls_scalar_y >= 0.1f && config->motion_controls_scalar_y <= 5.0f))
-    config->motion_controls_scalar_y = 0.8f;
   if (config->double_tap_sprint_step_time < 50 || config->double_tap_sprint_step_time > 1000)
     config->double_tap_sprint_step_time = 200;
   if (config->language < 0 || config->language > 2)
@@ -323,38 +307,30 @@ void config_save(const char* filename, PCONFIGURATION config) {
   write_config_bool(fd, "center_region_only", config->center_region_only);
   write_config_bool(fd, "disable_powersave", config->disable_powersave);
   write_config_bool(fd, "jp_layout", config->jp_layout);
-  write_config_bool(fd, "show_fps", config->show_fps);
+  write_config_int(fd, "stats_level", config->stats_level);
+  if (config->active_pc[0])
+    write_config_string(fd, "active_pc", config->active_pc);
+  write_config_bool(fd, "check_versions", config->check_versions);
   write_config_bool(fd, "save_debug_log", config->save_debug_log);
   write_config_bool(fd, "enable_front_touchzones", config->enable_front_touchzones);
 
   write_config_int(fd, "mouse_acceleration", config->mouse_acceleration);
   write_config_bool(fd, "enable_ref_frame_invalidation", config->enable_ref_frame_invalidation);
-  write_config_int(fd, "enable_remote_stream_optimization", config->stream.streamingRemotely);
   write_config_bool(fd, "boost_clocks", config->boost_clocks);
-  write_config_bool(fd, "match_refresh_rate", config->match_refresh_rate);
   write_config_bool(fd, "low_latency_audio", config->low_latency_audio);
   write_config_int(fd, "display_mode", config->display_mode);
-  write_config_bool(fd, "decoder_catchup", config->decoder_catchup);
-  write_config_bool(fd, "http_keepalive", config->http_keepalive);
-  write_config_bool(fd, "ui_msaa", config->ui_msaa);
-  write_config_bool(fd, "decode_yuv", config->decode_yuv);
   write_config_int(fd, "video_reorder_wait_ms", config->video_reorder_wait_ms);
   write_config_bool(fd, "continue_on_loss", config->continue_on_loss);
-  write_config_bool(fd, "thread_pinning", config->thread_pinning);
-  write_config_bool(fd, "input_sync", config->input_sync);
   write_config_bool(fd, "auto_reconnect", config->auto_reconnect);
   write_config_bool(fd, "enable_motion_controls", config->enable_motion_controls);
   write_config_bool(fd, "enable_psbutton_capture", config->enable_psbutton_capture);
   write_config_bool(fd, "enable_double_tap_sprint", config->enable_double_tap_sprint);
   write_config_int(fd, "double_tap_sprint_step_time", config->double_tap_sprint_step_time);
-  write_config_float(fd, "motion_controls_scalar_x", config->motion_controls_scalar_x);
-  write_config_float(fd, "motion_controls_scalar_y", config->motion_controls_scalar_y);
   write_config_int(fd, "keyboard_layout", config->keyboard_layout);
   write_config_int(fd, "language", config->language);
   write_config_int(fd, "theme", config->theme);
   write_config_int(fd, "touchscreen_mode", config->touchscreen_mode);
   write_config_bool(fd, "swap_shoulder_buttons", config->swap_shoulder_buttons); // top level
-  write_config_bool(fd, "library_stats", config->library_stats);
   write_config_bool(fd, "twinkle_stars", config->twinkle_stars);
   write_config_int(fd, "sky_speed", config->sky_speed);
   write_config_bool(fd, "sky_anticlockwise", config->sky_anticlockwise);
@@ -427,8 +403,7 @@ void update_layout() {
   }
 }
 
-/* The values VitaMoon starts with, before the config file is read. Also used
- * to tell which settings differ from them (the home screen's Advanced card). */
+/* The values VitaMoon starts with, before the config file is read. */
 void config_set_defaults(PCONFIGURATION config) {
   LiInitializeStreamConfiguration(&config->stream);
 
@@ -467,7 +442,9 @@ void config_set_defaults(PCONFIGURATION config) {
   config->save_debug_log = false;
   config->disable_powersave = true;
   config->jp_layout = false;
-  config->show_fps = false;
+  config->stats_level = STATS_NONE;
+  config->active_pc[0] = 0;
+  config->check_versions = true;
   config->center_region_only = false;
 
   config->enable_front_touchzones = false;
@@ -513,7 +490,6 @@ void config_set_defaults(PCONFIGURATION config) {
   // A trackpad tap may last 250 ms, as in Moonlight for Android
   // (RelativeTouchContext.TAP_TIME_THRESHOLD); it was 100 ms.
   config->tap_time_ms = TAP_TIME_DEFAULT;
-  config->library_stats = false;
   config->twinkle_stars = true;
   // The stars turn around the moon in the menus, one turn in 8 minutes.
   config->sky_speed = SKY_MEDIUM;
@@ -524,10 +500,7 @@ void config_set_defaults(PCONFIGURATION config) {
 
   config->double_tap_sprint_step_time = 200;
 
-  config->motion_controls_scalar_x = 1.2;
-  config->motion_controls_scalar_y = 0.8;
 
-  config->inputsCount = 0;
   config->mapping = NULL;
   // Do not overwrite key_dir if main.c already set it
   // config->key_dir[0] = 0;
@@ -547,7 +520,7 @@ void config_parse(int argc, char* argv[], PCONFIGURATION config) {
   if (config_file) {
     config_file_parse(config_file, config);
     config_sanitize(config);
-    vita_debug_log("[DEBUG] Config loaded: key_dir = %s, touchscreen_mode = %d, show_fps = %d", config->key_dir, config->touchscreen_mode, config->show_fps);
+    vita_debug_log("[DEBUG] Config loaded: key_dir = %s, touchscreen_mode = %d", config->key_dir, config->touchscreen_mode);
   }
 
   update_layout();

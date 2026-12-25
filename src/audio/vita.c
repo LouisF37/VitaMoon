@@ -47,7 +47,7 @@ enum {
  * not declare CAPABILITY_DIRECT_SUBMIT): the AudioRecv thread only reads the
  * network, as in dubleyu/vita-moonlight-relay and juanjsebgarcia/vita-moonlight.
  * CAPABILITY_SLOW_OPUS_DECODER makes the PC send 10 ms packets instead of 5
- * (Tests (beta) > 5 ms sound packets removes it, ui_connect.c).
+ * (tried in the 1.1 betas and in 1.6.0-beta.3: play.c says why not).
  *
  * Classic (original): packets are accumulated up to 20 ms, then handed to a
  * 20 ms audio port, which blocks until the previous 20 ms have played. Two

@@ -186,6 +186,7 @@ int connection_resume() {
   }
   start_output();
   connection_status = LI_CONNECTED;
+  stream_stats_on_resume();
   LOGI("stream", "resumed");
   return 0;
 }
@@ -233,10 +234,6 @@ void connection_stage_failed(int stage, int code) {
   connection_stage = stage;
   LOGE("stream", "stage %s failed after %u ms: error %d", LiGetStageName(stage),
        (unsigned)((sceKernelGetProcessTimeWide() - stage_started_us) / 1000), code);
-}
-
-bool connection_is_ready() {
-  return connection_status != LI_DISCONNECTED;
 }
 
 bool connection_is_connected() {

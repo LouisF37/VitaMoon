@@ -155,6 +155,7 @@ static int load_serverinfo(PSERVER_DATA server, bool https) {
   char *serverCodecModeSupportText = NULL;
   char *httpsPortText = NULL;
   char *macText = NULL;
+  char *hostnameText = NULL;
 
   uuid_generate_random(uuid);
   uuid_unparse(uuid, uuid_str);
@@ -221,6 +222,9 @@ static int load_serverinfo(PSERVER_DATA server, bool https) {
   } else {
     server->mac[0] = '\0';
   }
+  server->hostname[0] = '\0';
+  if (xml_search(data->memory, data->size, "hostname", &hostnameText) == GS_OK && hostnameText != NULL)
+    TEXT_SET(server->hostname, hostnameText);
 
   xml_free_modelist(server->modes);   /* the list of the previous request */
   server->modes = NULL;
@@ -268,6 +272,7 @@ static int load_serverinfo(PSERVER_DATA server, bool https) {
 
   if (macText != NULL)
     free(macText);
+  free(hostnameText);
 
   if (stateText != NULL)
     free(stateText);

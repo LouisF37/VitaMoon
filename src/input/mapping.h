@@ -41,4 +41,3 @@ struct mapping {
 };
 
 void mapping_load(char* fileName, struct mapping* map);
-void mapping_save(char* fileName, struct mapping* map);

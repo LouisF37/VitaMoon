@@ -110,7 +110,20 @@ int http_request(char* url, PHTTP_DATA data) {
   return http_request_timeout(url, data, HTTP_REQUEST_TIMEOUT);
 }
 
+/* What http_set_cancel() asked for, and the thread it is for: the covers are
+ * downloaded meanwhile from another one. */
+static bool (*thread_cancel)(void) = NULL;
+static pthread_t cancel_thread;
+
+void http_set_cancel(bool (*cancel)(void)) {
+  thread_cancel = NULL;
+  cancel_thread = pthread_self();
+  thread_cancel = cancel;
+}
+
 int http_request_timeout(char* url, PHTTP_DATA data, long timeout_s) {
+  if (thread_cancel && pthread_equal(pthread_self(), cancel_thread))
+    return http_request_cancelable(url, data, timeout_s, thread_cancel);
   pthread_mutex_lock(&curl_lock);
   int ret = http_request_unlocked(url, data, timeout_s);
   pthread_mutex_unlock(&curl_lock);
@@ -126,7 +139,13 @@ static int cancel_progress(void *clientp, curl_off_t dltotal, curl_off_t dlnow, 
 }
 
 int http_request_cancelable(char* url, PHTTP_DATA data, long timeout_s, bool (*cancel)(void)) {
-  pthread_mutex_lock(&curl_lock);
+  /* Another thread's request may hold the lock for a few seconds: the user
+   * can give up during that wait as well. */
+  while (pthread_mutex_trylock(&curl_lock) != 0) {
+    if (cancel && cancel())
+      return GS_CANCELLED;
+    sceKernelDelayThread(10 * 1000);
+  }
   if (curl) {
     curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, cancel_progress);
     curl_easy_setopt(curl, CURLOPT_XFERINFODATA, (void *)cancel);

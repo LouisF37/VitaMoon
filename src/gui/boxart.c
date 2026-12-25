@@ -236,13 +236,8 @@ void boxart_cover_dir(PSERVER_DATA server, char *out, size_t len) {
   host_dir(server, out, len);
 }
 
-vita2d_texture *boxart_load_texture(PSERVER_DATA server, int app_id) {
-  char dir[512];
-  host_dir(server, dir, sizeof(dir));
-  return boxart_load_texture_from(dir, app_id);
-}
-
-vita2d_texture *boxart_load_texture_from(const char *dir, int app_id) {
+vita2d_texture *boxart_load_texture(const char *dir, int app_id, bool *blank) {
+  *blank = false;
   char path[640];
   snprintf(path, sizeof(path), "%.500s/%d.cover", dir, app_id);
   SceUID fd = sceIoOpen(path, SCE_O_RDONLY, 0);
@@ -278,6 +273,10 @@ vita2d_texture *boxart_load_texture_from(const char *dir, int app_id) {
         for (int y = 0; ok && y < BOXART_H; y++)
           memcpy(data + (size_t)y * stride, buf + (size_t)y * row_bytes, row_bytes);
         free(buf);
+      }
+      if (ok && cover_is_blank(data, BOXART_W, BOXART_H, stride)) {
+        *blank = true;
+        ok = false;
       }
       if (ok) {
         cover_round_corners(data, BOXART_W, BOXART_H, stride, COVER_RADIUS_TEX);

@@ -6,7 +6,7 @@
  * the Free Software Foundation; either version 3 of the License, or
  * (at your option) any later version.
  *
- * Box art (game covers) for the new library screen.
+ * Box art (game covers) for Games.
  *
  * Covers are downloaded from the host in the background, decoded, cropped and
  * scaled to BOXART_W x BOXART_H, and stored ready to upload as raw RGBA in
@@ -24,16 +24,14 @@
 #define BOXART_W 192
 #define BOXART_H 256
 
-/* Games of one PC that the library shows and whose covers are kept. */
+/* Games of one PC that Games shows and whose covers are kept. */
 #define LIBRARY_MAX_GAMES 512
 
 /* Starts (or restarts) the background download of every app's cover not cached yet. */
 void boxart_prefetch(PSERVER_DATA server, PAPP_LIST apps);
 
-/* Texture of a cached cover, or NULL if it is not downloaded yet. Caller frees it. */
-vita2d_texture *boxart_load_texture(PSERVER_DATA server, int app_id);
-
-/* Folder of a PC's covers, for boxart_load_texture_from() when the PC is not
- * connected (the home screen keeps it in the PC's home.txt). */
+/* Folder of a PC's covers (games.h keeps it with the PC's games). */
 void boxart_cover_dir(PSERVER_DATA server, char *out, size_t len);
-vita2d_texture *boxart_load_texture_from(const char *dir, int app_id);
+/* Texture of a cover of that folder, which the caller frees. NULL if it is not
+ * there yet, or if it is empty (*blank: there is no use looking again). */
+vita2d_texture *boxart_load_texture(const char *dir, int app_id, bool *blank);

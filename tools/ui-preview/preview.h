@@ -42,3 +42,6 @@ void preview_inject(unsigned buttons);
 
 /* Journeys (journeys.c): returns false when name is not one. */
 bool journey_run(const char *name);
+
+/* The games and the sessions the Vita remembers of MINI-PC (preview_main.c). */
+void preview_fake_games(void);

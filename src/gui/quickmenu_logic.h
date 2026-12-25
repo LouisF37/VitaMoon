@@ -24,7 +24,7 @@ typedef enum {
 typedef enum {
   QM_ACT_NONE,
   QM_ACT_CLOSE,         /* back to the game */
-  QM_ACT_TOGGLE_STATS,  /* statistics on screen, on or off (the menu stays) */
+  QM_ACT_NEXT_STATS,    /* statistics on screen: none, light, full (the menu stays) */
   QM_ACT_TOGGLE_DISPLAY,/* display Smooth or Low latency, at once (the menu stays) */
   QM_ACT_KEYBOARD,      /* close, then open the keyboard */
   QM_ACT_RESTART,       /* close, then end this stream and start it again; the game keeps running */
@@ -42,7 +42,27 @@ typedef struct {
   qm_page page;
   int selected;         /* position in the page */
   uint32_t prev;        /* buttons of the previous sample, for presses */
+  bool touch_ready;     /* no finger left from before the menu opened */
+  bool touching;        /* a finger is down since touch_ready */
+  int touch_x, touch_y; /* where it is, or was lifted */
 } qm_state;
+
+/* The front panel, once per sample. */
+typedef struct {
+  int fingers;
+  int x, y;             /* the first finger, in pixels of the screen */
+  uint64_t now_us;
+} qm_touch;
+
+/* ---- where it is drawn, for the finger ---- */
+#define QM_X       16
+#define QM_Y       16
+#define QM_W       360
+#define QM_H       512
+#define QM_ROWS_Y  (QM_Y + 70)
+#define QM_ROW_H   42
+#define QM_STEP    48
+#define QM_GAP     8      /* before "Pause", which leaves the game */
 
 /* The rows of a page, top to bottom; returns how many. */
 static inline int qm_rows(qm_page page, const qm_row **rows) {
@@ -56,6 +76,57 @@ static inline qm_row qm_selected_row(const qm_state *s) {
   const qm_row *rows;
   int n = qm_rows(s->page, &rows);
   return rows[s->selected >= 0 && s->selected < n ? s->selected : 0];
+}
+
+/* Top of row i of a page. */
+static inline int qm_row_y(qm_page page, int i) {
+  return QM_ROWS_Y + i * QM_STEP + (page == QM_PAGE_MAIN && i >= 6 ? QM_GAP : 0);
+}
+
+/* The row under a finger: -1 elsewhere in the menu, -2 out of it. */
+static inline int qm_row_at(qm_page page, int x, int y) {
+  if (x < QM_X || x >= QM_X + QM_W || y < QM_Y || y >= QM_Y + QM_H)
+    return -2;
+  const qm_row *rows;
+  int n = qm_rows(page, &rows);
+  for (int i = 0; i < n; i++)
+    if (y >= qm_row_y(page, i) && y < qm_row_y(page, i) + QM_STEP)
+      return i;
+  return -1;
+}
+
+/* ---- three fingers on the screen open it too ---- */
+
+#define QM_FINGERS_WITHIN_US 250000   /* all three down this soon after the first */
+#define QM_FINGERS_HOLD_US   120000   /* and together for this long */
+
+typedef struct {
+  uint64_t first_us, three_us;   /* 0: not yet */
+  bool spent;                    /* opened, or too late: until every finger is lifted */
+} qm_fingers;
+
+static inline bool qm_three_fingers(qm_fingers *f, const qm_touch *t) {
+  if (t->fingers == 0) {
+    f->first_us = f->three_us = 0;
+    f->spent = false;
+    return false;
+  }
+  if (f->spent)
+    return false;
+  if (f->first_us == 0)
+    f->first_us = t->now_us;
+  if (t->fingers < 3) {
+    f->three_us = 0;
+    if (t->now_us - f->first_us > QM_FINGERS_WITHIN_US)
+      f->spent = true;           /* a finger that plays: two more do not count */
+    return false;
+  }
+  if (f->three_us == 0)
+    f->three_us = t->now_us;
+  if (t->now_us - f->three_us < QM_FINGERS_HOLD_US)
+    return false;
+  f->spent = true;
+  return true;
 }
 
 /* The sixteen buttons. The other bits of a sample are states, not presses
@@ -79,6 +150,7 @@ static inline void qm_open(qm_state *s, uint32_t held) {
   s->page = QM_PAGE_MAIN;
   s->selected = 0;
   s->prev = held & QM_BUTTONS;
+  s->touch_ready = s->touching = false;
 }
 
 static inline void qm_close(qm_state *s) {
@@ -102,7 +174,7 @@ static inline qm_action qm_confirm(qm_state *s) {
   qm_action action;
   switch (qm_selected_row(s)) {
     case QM_STATS:
-      return QM_ACT_TOGGLE_STATS;
+      return QM_ACT_NEXT_STATS;
     case QM_DISPLAY:
       return QM_ACT_TOGGLE_DISPLAY;
     case QM_TOOLS:
@@ -154,13 +226,43 @@ static inline qm_action qm_input(qm_state *s, uint32_t buttons, uint32_t confirm
   return (pressed & confirm) ? qm_confirm(s) : QM_ACT_NONE;
 }
 
+/* One sample of the front panel while the menu is open: a finger lifted on a
+ * row chooses it, out of the menu closes it. */
+static inline qm_action qm_touched(qm_state *s, const qm_touch *t) {
+  if (!s->open)
+    return QM_ACT_NONE;
+  if (t->fingers > 0) {
+    if (s->touch_ready) {
+      s->touching = true;
+      s->touch_x = t->x;
+      s->touch_y = t->y;
+    }
+    return QM_ACT_NONE;
+  }
+  s->touch_ready = true;
+  if (!s->touching)
+    return QM_ACT_NONE;
+  s->touching = false;
+  int row = qm_row_at(s->page, s->touch_x, s->touch_y);
+  if (row == -2) {
+    qm_close(s);
+    return QM_ACT_CLOSE;
+  }
+  if (row < 0)
+    return QM_ACT_NONE;
+  if (row != s->selected)
+    s->confirm_quit = false;
+  s->selected = row;
+  return qm_confirm(s);
+}
+
 /* True while the game must receive nothing: the menu is open, or it closed and
- * a button is still held (the press that closed it must not reach the game). */
-static inline bool qm_blocks(qm_state *s, uint32_t buttons) {
+ * a button or a finger is still down (what closed it must not reach the game). */
+static inline bool qm_blocks(qm_state *s, uint32_t buttons, int fingers) {
   if (s->open)
     return true;
   if (s->wait_release) {
-    if (buttons & QM_BUTTONS)
+    if ((buttons & QM_BUTTONS) || fingers > 0)
       return true;
     s->wait_release = false;
   }

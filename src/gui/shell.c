@@ -1,0 +1,189 @@
+/*
+ * This file is part of Moonlight Embedded.
+ *
+ * Moonlight is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * The menu and the section beside it; see shell.h.
+ */
+#include "shell.h"
+#include "add_pc.h"
+#include "games.h"
+#include "guilib.h"
+#include "pcs.h"
+#include "play.h"
+#include "preview_hooks.h"
+#include "settings.h"
+#include "splash.h"
+#include "../i18n.h"
+#include "../log.h"
+#include "../new_version.h"
+
+#include <psp2/ctrl.h>
+
+#include <stdio.h>
+#include <stdlib.h>
+
+static const section *const k_sections[SECTION_COUNT] = {&section_games, &section_pcs, &section_sessions, &section_settings,
+                                                          &section_help};
+#define MENU_QUIT SECTION_COUNT
+static const char *const k_icons[SECTION_COUNT + 1] = {ICON_GAMEPAD, ICON_DESKTOP, ICON_HISTORY, ICON_COG, ICON_HELP,
+                                                        ICON_POWER};
+static const char *const k_names[SECTION_COUNT + 1] = {N_("Games"), N_("PC"), N_("Sessions"), N_("Settings"), N_("Help"),
+                                                        N_("Quit")};
+
+static int at = SECTION_GAMES;       /* the entry of the menu; the section shown, except on Quit */
+static bool inside = true;           /* the selection is in the section */
+static bool stale = true;            /* its data must be read again */
+static float seen = 1.0f;            /* the section fades in when it changes */
+static float intro = 1.0f;           /* all of it, after the start-up screen */
+
+static float menu_y(int entry) {
+  return entry == MENU_QUIT ? K_BOTTOM - K_ROW_H : K_MENU_Y + entry * K_MENU_STEP;
+}
+
+static void draw_menu(bool on) {
+  for (int i = 0; i <= MENU_QUIT; i++) {
+    float y = menu_y(i), cy = y + K_ROW_H / 2.0f;
+    bool here = i == at;
+    if (here)
+      theme_rounded_rect(K_MENU_X, y, K_MENU_W, K_ROW_H, 10, RGBA8(255, 255, 255, 28));
+    kit_icon(k_icons[i], K_MENU_X + 28, cy, ICON_SIZE, here ? TH_ACCENT : TH_TEXT3);
+    theme_text_fit(K_MENU_X + 54, cy + TS_BODY * 0.36f, here ? TH_TEXT : TH_TEXT2, TS_BODY, tr(k_names[i]), K_MENU_W - 62);
+    kit_zone(K_ZONE_MENU + i, K_MENU_X, y, K_MENU_W, K_ROW_H);
+    if (here && on)
+      kit_select(K_MENU_X, y, K_MENU_W, K_ROW_H, 10);
+  }
+  theme_rect(K_RULE_X, K_MENU_Y, 1, K_BOTTOM - K_MENU_Y, KC_LINE);
+}
+
+static void draw_quit(void) {
+  kit_title(tr("Quit"));
+  const char *text = play_paused() ? tr("VitaMoon closes. The game stays open on the PC: you will find it where you left it.")
+                                   : tr("VitaMoon closes.");
+  kit_text(K_X, 128, TS_BODY, TH_TEXT2, text, 520, 3, 26);
+}
+
+/* All of it, the selection shown or not (a sheet or a message is over it). */
+static void draw_all(bool on) {
+  theme_topbar(NULL);
+  theme_set_alpha(intro);
+  draw_menu(on && !inside);
+  theme_set_alpha(intro * seen);
+  if (at == MENU_QUIT)
+    draw_quit();
+  else
+    k_sections[at]->draw(on && inside);
+  theme_set_alpha(intro);
+}
+
+static void draw_under(void) {
+  draw_all(false);
+  theme_set_alpha(1.0f);
+}
+
+static void draw_hints(void) {
+  theme_hint_item hints[5];
+  int n = 0;
+  if (inside && at != MENU_QUIT)
+    n = k_sections[at]->hints(hints);
+  else
+    hints[n++] = (theme_hint_item){theme_confirm_glyph(), at == MENU_QUIT ? tr("Quit") : tr("Open")};
+  kit_hints(hints, n, K_X);
+  if (!inside)
+    theme_text(K_MENU_X, K_HINT_BASE, TH_TEXT3, TS_MICRO, VERSION_TEXT);
+}
+
+static void show(int entry) {
+  if (entry == at)
+    return;
+  at = entry;
+  stale = true;
+  seen = 0.0f;
+}
+
+void shell_go(int which) {
+  show(which);
+  inside = true;
+}
+
+static void quit(void) {
+  LOGI("app", "quit from the menu");
+  kit_busy(tr("See you soon"));
+  gui_perf_page(NULL);
+  games_update_stop();
+  play_leave();
+  exit(0);
+}
+
+static void act_menu(const kit_input *in) {
+  if ((in->pressed & SCE_CTRL_DOWN) && at < MENU_QUIT)
+    show(at + 1);
+  if ((in->pressed & SCE_CTRL_UP) && at > 0)
+    show(at - 1);
+  if (at == MENU_QUIT) {
+    if (kit_confirm(in))
+      quit();
+  } else if (kit_confirm(in) || (in->pressed & SCE_CTRL_RIGHT)) {
+    inside = true;
+  }
+}
+
+static void act(const kit_input *in) {
+  if (in->tap >= K_ZONE_MENU && in->tap <= K_ZONE_MENU + MENU_QUIT) {
+    int entry = in->tap - K_ZONE_MENU;
+    if (entry == MENU_QUIT && at == MENU_QUIT)
+      quit();
+    show(entry);
+    inside = entry != MENU_QUIT;
+    return;
+  }
+  bool first = false;
+  if (!inside) {
+    if (in->tap < 0 || at == MENU_QUIT) {
+      act_menu(in);
+      return;
+    }
+    inside = first = true;
+  }
+  if (k_sections[at]->act(in, first))
+    inside = false;
+}
+
+void shell_run(void) {
+  kit_set_page(draw_under);
+  if (!games_pc())
+    add_pc();   /* the first launch: the guided way in */
+  intro = splash_take_intro() ? 0.0f : 1.0f;
+  gui_touch_reset();
+  new_version_check();
+  for (;;) {
+    if (at != MENU_QUIT) {
+      if (stale) {
+        stale = false;
+        gui_perf_page(k_sections[at]->key);
+        k_sections[at]->enter();
+        PREVIEW_SCREEN(k_sections[at]->key);
+      }
+      if (k_sections[at]->tick)
+        k_sections[at]->tick();
+    }
+    pcs_tick();
+    seen = seen + 0.14f > 1.0f ? 1.0f : seen + 0.14f;
+    intro = intro + 0.08f > 1.0f ? 1.0f : intro + 0.08f;
+    kit_begin();
+    draw_all(true);
+    draw_hints();
+    theme_set_alpha(1.0f);
+    kit_end();
+    kit_input in;
+    kit_read(&in);
+    act(&in);
+  }
+}
+
+void shell_stale(void) {
+  stale = true;
+}

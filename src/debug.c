@@ -22,13 +22,9 @@
 #include "debug.h"
 #include "log.h"
 
-/* Kept for the many detail lines of the original code and of libgamestream:
- * they go to the detailed log (src/log.c), written only when the setting
- * "Detailed log" is on. */
-bool vita_debug_init() {
-  return true;
-}
-
+/* The many detail lines of the original code and of libgamestream: they go to
+ * the detailed log (src/log.c), written only when the setting "Detailed log"
+ * is on. */
 void vita_debug_log(const char *s, ...) {
   va_list va;
   va_start(va, s);

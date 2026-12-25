@@ -21,4 +21,3 @@
 
 void vita_debug_log(const char *s, ...) __attribute__((format(__printf__, 1, 2)));
 
-bool vita_debug_init();

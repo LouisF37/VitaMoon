@@ -1,0 +1,229 @@
+/*
+ * This file is part of Moonlight Embedded.
+ *
+ * Moonlight is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Sessions: what was played, how good the connection was, where it was cut,
+ * and the one thing worth trying when it was not good.
+ */
+#include "shell.h"
+#include "games.h"
+#include "guilib.h"
+#include "pcs.h"
+#include "play.h"
+#include "say.h"
+#include "../i18n.h"
+#include "../sessions.h"
+
+#include <psp2/ctrl.h>
+
+#include <stdio.h>
+#include <string.h>
+
+static short shown[SESSIONS_KEPT];   /* places in sessions_list(), the latest first */
+static int only_game = 0;            /* the sessions of one game, 0: all of them */
+static char only_name[96];
+static char pill[160];
+static kit_list list = {.row_h = 60, .step = 68, .x = K_X, .y = K_TOP, .w = K_LIST_W, .h = K_CARD_H};
+
+static void enter(void) {
+  int count;
+  const session_entry *all = sessions_list(&count);
+  list.count = 0;
+  for (int i = count - 1; i >= 0; i--)
+    if (!only_game || all[i].id == only_game)
+      shown[list.count++] = (short)i;
+  char now[20], length[32];
+  unsigned played = say_now(now) ? sessions_played(all, count, now, 30, only_game) : 0;
+  say_length(played, length, sizeof(length));
+  pill[0] = 0;
+  if (only_game)
+    snprintf(pill, sizeof(pill), "%s \xC2\xB7 %s", only_name, played ? length : tr("not lately"));
+  else if (played)
+    snprintf(pill, sizeof(pill), tr("Last 30 days \xC2\xB7 %s"), length);
+}
+
+void sessions_show_game(int id) {
+  const game_entry *g = games_find(id);
+  only_game = id;
+  snprintf(only_name, sizeof(only_name), "%s", g ? g->name : "");
+  list.at = 0;
+  list.placed = false;
+  shell_go(SECTION_SESSIONS);
+  shell_stale();
+}
+
+static const session_entry *selected(void) {
+  int count;
+  const session_entry *all = sessions_list(&count);
+  return list.at < list.count && shown[list.at] < count ? &all[shown[list.at]] : NULL;
+}
+
+static const char *advice(const session_entry *s, char *buf, size_t n) {
+  switch (session_advice(s)) {
+    case SESSION_SAY_FINE: return tr("Nothing to report: the picture never stopped.");
+    case SESSION_SAY_FINE_CUTS: return tr("Nothing to worry about: only short cuts.");
+    case SESSION_SAY_FAR:
+      snprintf(buf, n, tr("The Wi-Fi signal was weak (%d %%). Play closer to the box."), s->signal);
+      return buf;
+    case SESSION_SAY_AWAY: return tr("The way to the PC was irregular. A lower bitrate often helps when away.");
+    case SESSION_SAY_WIFI: return tr("The Wi-Fi dropped although its signal was good. Try another channel on the box, in 2.4 GHz.");
+    case SESSION_SAY_PC: return tr("The connection held, but the PC sent few pictures. Close what else runs on it, or lower the game's settings.");
+    default: return tr("Played before version 2.0, which did not keep the detail of the cuts.");
+  }
+}
+
+static void draw_timeline(const session_entry *s, float x, float y, float w) {
+  theme_rounded_rect(x, y, w, 26, 6, theme_alpha(s->marks[0] ? TH_OK : TH_TEXT3, 56));
+  for (int i = 0; s->marks[i]; i++) {
+    if (s->marks[i] == '.')
+      continue;
+    bool long_one = s->marks[i] == 'C';
+    float cw = w / SESSION_MARKS;
+    theme_rect(x + i * cw, y, long_one ? cw + 1 : cw * 0.6f, 26, long_one ? TH_ERR : TH_WARN);
+  }
+}
+
+static void draw_card(const session_entry *s) {
+  const float x = K_CARD_X + 20, w = K_CARD_W - 40;
+  char text[200], length[32], value[48];
+  kit_panel(K_CARD_X, K_TOP, K_CARD_W, K_CARD_H, 14);
+  session_rating r = session_rate(s);
+  theme_text_fit(x, K_TOP + 38, TH_TEXT, TS_LEAD, say_connection(r), (int)w);
+  say_length(s->seconds, length, sizeof(length));
+  snprintf(text, sizeof(text), "%s \xC2\xB7 %s%s%s", s->name, length, s->away ? " \xC2\xB7 " : "", s->away ? tr("away") : "");
+  theme_text_fit(x, K_TOP + 62, TH_TEXT3, TS_SMALL, text, (int)w);
+  draw_timeline(s, x, K_TOP + 80, w);
+  theme_text(x, K_TOP + 126, TH_TEXT3, TS_SMALL, tr("Start"));
+  if (s->cuts >= 0) {
+    snprintf(text, sizeof(text), s->cuts == 0 ? tr("no cut") : i18n_plural((unsigned)s->cuts) ? tr("%d cuts") : tr("%d cut"),
+             s->cuts);
+    theme_text_right(x + w, K_TOP + 126, TH_TEXT3, TS_SMALL, text);
+  }
+  snprintf(value, sizeof(value), "%d ms", (s->delay_x10 + 5) / 10);
+  kit_pair(x, K_TOP + 138, w, tr("Delay on the Vita"), value);
+  snprintf(value, sizeof(value), "%d", (s->fps_x10 + 5) / 10);
+  kit_pair(x, K_TOP + 176, w, tr("Pictures a second"), value);
+  if (s->kbps) {
+    say_bitrate((int)s->kbps, value, sizeof(value));
+    kit_pair(x, K_TOP + 214, w, tr("Average bitrate"), value);
+  } else {
+    kit_pair(x, K_TOP + 214, w, tr("Average bitrate"), "-");
+  }
+  snprintf(value, sizeof(value), "%u", s->lost);
+  kit_pair(x, K_TOP + 252, w, tr("Pictures lost"), value);
+  char buf[200];
+  kit_text(x, K_TOP + 316, TS_SMALL, TH_TEXT2, advice(s, buf, sizeof(buf)), (int)w, 3, 21);
+}
+
+static void draw(bool on) {
+  kit_title(tr("Sessions"));
+  if (pill[0])
+    kit_pill(pill, 0);
+  if (list.count == 0) {
+    theme_text(K_X, 148, TH_TEXT, TS_LEAD, tr("Nothing played yet"));
+    kit_text(K_X, 180, TS_BODY, TH_TEXT2,
+             tr("After each game you will see here how good the connection was, and what to try when it was not."), 620, 3, 28);
+    return;
+  }
+  int count;
+  const session_entry *all = sessions_list(&count);
+  kit_list_begin(&list);
+  for (int i = 0; i < list.count; i++) {
+    if (!kit_list_seen(&list, i) || shown[i] >= count)
+      continue;
+    const session_entry *s = &all[shown[i]];
+    char when[64];
+    say_when(s->when, when, sizeof(when));
+    session_rating r = session_rate(s);
+    kit_row_look look = {.label = s->name, .sub = when, .dot = say_rating_color(r), .value = say_rating(r),
+                         .value_color = say_rating_color(r), .on = on && i == list.at};
+    kit_row(i, list.x, kit_list_y(&list, i), list.w, list.row_h, &look);
+  }
+  kit_list_end(&list);
+  if (selected())
+    draw_card(selected());
+}
+
+enum { OPT_AGAIN = 1, OPT_ONLY, OPT_ALL, OPT_REMOVE };
+
+static void play_again(const session_entry *s) {
+  const game_entry *g = games_find(s->id);
+  if (!g) {
+    kit_error(tr("This game is not on the PC in use"), "%s",
+              tr("Choose its PC in the PC section, or add the game in Sunshine."));
+    return;
+  }
+  char name[96];
+  int id = g->id;
+  snprintf(name, sizeof(name), "%s", g->name);
+  if (play_paused() || pcs_ready(games_pc_index()))
+    play_game(id, name);
+  pcs_look_again();
+}
+
+static void options(const session_entry *s) {
+  char when[64];
+  say_when(s->when, when, sizeof(when));
+  sheet_row rows[4];
+  int n = 0;
+  memset(rows, 0, sizeof(rows));
+  rows[n++] = (sheet_row){.id = OPT_AGAIN, .label = tr("Play again")};
+  if (only_game)
+    rows[n++] = (sheet_row){.id = OPT_ALL, .label = tr("See all the sessions")};
+  else
+    rows[n++] = (sheet_row){.id = OPT_ONLY, .label = tr("Only this game")};
+  rows[n++] = (sheet_row){.kind = SHEET_GAP};
+  rows[n++] = (sheet_row){.id = OPT_REMOVE, .kind = SHEET_DANGER, .label = tr("Remove from the list")};
+  switch (kit_sheet(s->name, when, rows, n, 0, false)) {
+    case OPT_AGAIN: play_again(s); break;
+    case OPT_ONLY:
+      snprintf(only_name, sizeof(only_name), "%s", s->name);
+      only_game = s->id;
+      list.at = 0;
+      enter();
+      break;
+    case OPT_ALL:
+      only_game = 0;
+      list.at = 0;
+      enter();
+      break;
+    case OPT_REMOVE:
+      sessions_remove(shown[list.at]);
+      enter();
+      break;
+    default: break;
+  }
+}
+
+static bool act(const kit_input *in, bool first) {
+  kit_list_move(&list, in->pressed);
+  const session_entry *s = selected();
+  if (shell_touch(in, first, list.count, &list.at) || kit_confirm(in)) {
+    if (s)
+      play_again(s);
+  } else if ((in->pressed & SCE_CTRL_TRIANGLE) && s) {
+    options(s);
+  } else if (kit_cancel(in) && only_game) {   /* back to all of them first */
+    only_game = 0;
+    list.at = 0;
+    enter();
+    return false;
+  }
+  return kit_cancel(in) || (in->pressed & SCE_CTRL_LEFT);
+}
+
+static int hints(theme_hint_item *out) {
+  int n = 0;
+  if (list.count) {
+    out[n++] = (theme_hint_item){theme_confirm_glyph(), tr("Play again")};
+    out[n++] = (theme_hint_item){GLYPH_TRIANGLE, tr("Options")};
+  }
+  out[n++] = (theme_hint_item){theme_cancel_glyph(), only_game ? tr("All the sessions") : tr("Menu")};
+  return n;
+}
+
+const section section_sessions = {"sessions", enter, NULL, draw, act, hints};

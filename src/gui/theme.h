@@ -64,30 +64,21 @@ unsigned int theme_alpha(unsigned int color, unsigned int alpha);
 #define TH_PANEL       (th_pal.panel)                    /* floating panels */
 #define TH_PANEL_EDGE  RGBA8(255, 255, 255, 36)
 #define TH_FILL_FOCUS  RGBA8(255, 255, 255, 30)
-#define TH_FILL_SOFT   RGBA8(255, 255, 255, 18)
 #define TH_DIVIDER     RGBA8(255, 255, 255, 38)
-#define TH_LINE_FAINT  TH_DIVIDER
-#define TH_SHADE       theme_alpha(th_pal.ink, 150)
 #define TH_GLYPH_X     RGBA8(0x9F, 0xD0, 0xFF, 0xFF)
 #define TH_GLYPH_O     RGBA8(0xFF, 0xA9, 0xC0, 0xFF)
 #define TH_GLYPH_TRI   RGBA8(0x8F, 0xE8, 0xB4, 0xFF)
 #define TH_GLYPH_SQ    RGBA8(0xF2, 0xB8, 0xE8, 0xFF)
 
 /* ---- layout grid (the screen is 960x544) ---- */
-#define TH_MARGIN        48    /* left edge of all content */
-#define TH_RIGHT         912   /* right edge of all content */
+#define TH_MARGIN        24    /* left edge of the top bar and of the menu */
+#define TH_RIGHT         936   /* right edge of all content */
 #define TH_TOPBAR_BASE   40    /* baseline of the top bar */
-#define TH_HEADER_BASE   100   /* baseline of a page title */
-#define TH_HEADER_LINE   120   /* divider under the page title */
-#define TH_CONTENT_Y     128   /* first row of a page with a title */
-#define TH_CONTENT_Y0    72    /* first row of a page without a title */
-#define TH_CONTENT_END   476   /* content never goes below this line */
-#define TH_HINTS_Y       524   /* baseline of the hint row */
 /* The top bar's mark (a square picture) and the name after it. */
-#define TH_MARK_X        (TH_MARGIN - 3)
+#define TH_MARK_X        (TH_MARGIN - 1)
 #define TH_MARK_Y        (TH_TOPBAR_BASE - 23)
 #define TH_MARK_SIZE     28.0f
-#define TH_NAME_X        (TH_MARGIN + 30)
+#define TH_NAME_X        (TH_MARGIN + 34)
 
 /* ---- type scale: use only these sizes ---- */
 #define TS_MICRO   12
@@ -109,8 +100,6 @@ typedef struct {
   const char *label;
 } theme_hint_item;
 
-/* Everything at once (the start-up screen does the same in steps): */
-void theme_init(void);
 /* What the first frame needs: the colour theme, its background, the mark. */
 void theme_init_display(void);
 /* The fonts, one instance per size, nothing rendered yet. */
@@ -123,8 +112,6 @@ bool theme_prewarm(SceUInt64 budget_us, float *part);
 void theme_set_alpha(float alpha);
 unsigned int theme_color(unsigned int color);
 
-/* Moves current towards target, a fraction of the way per frame. */
-float theme_approach(float current, float target);
 
 /* ---- text (y is the baseline) ---- */
 void theme_text(float x, float y, unsigned int color, int size, const char *text);
@@ -134,13 +121,10 @@ void theme_text_center(float cx, float y, unsigned int color, int size, const ch
 void theme_text_fit(float x, float y, unsigned int color, int size, const char *text, int max_w);
 /* Right-aligned at `right`, cut with an ellipsis if wider than max_w. */
 void theme_text_fit_right(float right, float y, unsigned int color, int size, const char *text, int max_w);
-/* Centred on cx, cut with an ellipsis if wider than max_w. */
-void theme_text_fit_center(float cx, float y, unsigned int color, int size, const char *text, int max_w);
 int theme_text_width(int size, const char *text);
 /* Text of the size-`face_size` font drawn at another size (scaled, for a
  * movement: never rendered again at that size). */
 void theme_text_scaled(float x, float y, unsigned int color, int face_size, float size, const char *text);
-int theme_text_width_scaled(int face_size, float size, const char *text);
 /* Gets text ready to be drawn at `size` (its glyphs rasterised, the title
  * fallback font made if it needs one): for text that another thread will draw
  * later, so that nothing is prepared while a game is streaming. */
@@ -155,16 +139,19 @@ int theme_wrap(int size, const char *text, int max_w, char lines[][256], int max
 void theme_draw_background(void);
 void theme_rect(float x, float y, float w, float h, unsigned int color);
 void theme_rounded_rect(float x, float y, float w, float h, float r, unsigned int color);
+/* The same, from one colour at the top to another at the bottom. */
+void theme_rounded_vgradient(float x, float y, float w, float h, float r, unsigned int top, unsigned int bottom);
 void theme_rounded_outline(float x, float y, float w, float h, float r, unsigned int color);
-/* The frame of the selected cover, drawn before the cover (x, y, w, h, r are
- * the cover's): a thin dark line against the cover, then a light ring, so it
- * shows on light covers as well as dark ones. Reaches THEME_COVER_RING px out. */
-#define THEME_COVER_RING 5.0f
-void theme_cover_ring(float x, float y, float w, float h, float r);
+/* An outline `t` px thick, inside the rectangle: the frame of what is selected. */
+void theme_rounded_frame(float x, float y, float w, float h, float r, float t, unsigned int color);
 void theme_circle(float cx, float cy, float r, unsigned int color);
 void theme_ring(float cx, float cy, float r, float thickness, unsigned int color);
 void theme_stroke(float x0, float y0, float x1, float y1, float thickness, unsigned int color);
 void theme_vgradient(float x, float y, float w, float h, unsigned int top, unsigned int bottom);
+void theme_hgradient(float x, float y, float w, float h, unsigned int left, unsigned int right);
+/* Part of a picture (u, v: 0 to 1) in a rounded rectangle. */
+void theme_rounded_texture(const vita2d_texture *tex, float x, float y, float w, float h, float r, float u0, float v0,
+                           float u1, float v1, unsigned int tint);
 /* Floating panel: shadow, dark translucent fill, thin edge. */
 void theme_glass(float x, float y, float w, float h, float r);
 
@@ -173,17 +160,13 @@ void theme_glass(float x, float y, float w, float h, float r);
 void theme_chevron(float cx, float cy, float size, int dir, unsigned int color);
 /* On/off switch, 44x24, left edge at x, centred on cy. knob: 0 = off ... 1 = on. */
 void theme_toggle(float x, float cy, float knob);
-/* Focus highlight of a row: soft rounded fill with an accent bar on the left. */
-void theme_focus(float x, float y, float w, float h);
 /* Wi-Fi style signal bars (0-4 lit), bottom-left corner at (x, y). */
 void theme_signal(float x, float y, int bars, unsigned int color);
 
 /* PlayStation symbol centred on (cx, cy); returns its width. */
 int theme_glyph(int glyph, float cx, float cy);
 int theme_glyph_width(int glyph);
-/* Hint row centred at the bottom of the screen. */
-void theme_hints(const theme_hint_item *items, int count);
-/* Same, centred on cx with the baseline at y (dialogs). */
+/* Hint row centred on cx, with its baseline at y. */
 void theme_hints_at(const theme_hint_item *items, int count, float cx, float y);
 /* Confirm / cancel glyphs, following the "Swap X & O" setting. */
 int theme_confirm_glyph(void);
@@ -196,5 +179,3 @@ void theme_topbar(const char *section);
 void theme_topbar_status(void);
 /* Whether the top bar has its mark (assets/logo_mark.png loaded). */
 bool theme_has_mark(void);
-/* Page title with a back chevron and the divider under it. */
-void theme_header(const char *title);

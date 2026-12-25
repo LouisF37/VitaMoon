@@ -34,3 +34,22 @@ void cover_round_corners(uint8_t *rgba, unsigned width, unsigned height, unsigne
     }
   }
 }
+
+bool cover_is_blank(const uint8_t *rgba, unsigned width, unsigned height, unsigned stride) {
+  uint8_t low[3] = {255, 255, 255}, high[3] = {0, 0, 0};
+  /* away from the corners, which are cut; one pixel in 16 says enough */
+  for (unsigned y = height / 8; y < height - height / 8; y += 4) {
+    const uint8_t *row = rgba + (size_t)y * stride;
+    for (unsigned x = width / 8; x < width - width / 8; x += 4) {
+      for (int c = 0; c < 3; c++) {
+        uint8_t v = row[x * 4 + c];
+        if (v < low[c]) low[c] = v;
+        if (v > high[c]) high[c] = v;
+      }
+    }
+  }
+  for (int c = 0; c < 3; c++)
+    if (high[c] - low[c] > 10)
+      return false;
+  return true;
+}

@@ -1,9 +1,8 @@
 #ifndef LIBRARY_LOGIC_H
 #define LIBRARY_LOGIC_H
 
-/* Library: when a game was last played, said simply, and the order of the
- * shelf. Kept free of Vita calls: tested on a PC (tools/tests/test_library.c).
- * The drawing is in ui_library.c. */
+/* When a game was last played, said simply, and the order of the games. Kept free of Vita calls: tested on a PC (tools/tests/test_library.c).
+ * The drawing is in sec_games.c. */
 
 #include <stdbool.h>
 #include <stdio.h>

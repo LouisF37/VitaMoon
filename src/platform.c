@@ -26,24 +26,12 @@
 #include <unistd.h>
 
 
-typedef bool(*ImxInit)();
-
-enum platform platform_check(char* name) {
-  if (strcmp(name, "vita") == 0)
-    return VITA;
-  return 0;
-}
-
 DECODER_RENDERER_CALLBACKS* platform_get_video(enum platform system) {
   return &decoder_callbacks_vita;
 }
 
 AUDIO_RENDERER_CALLBACKS* platform_get_audio(enum platform system) {
   return &audio_callbacks_vita;
-}
-
-bool platform_supports_hevc(enum platform system) {
-  return false;
 }
 
 uid_t getuid(void) {

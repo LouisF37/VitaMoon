@@ -4,7 +4,7 @@
 /* Automatic reconnection after a lost stream (Wi-Fi drop, Vita put to sleep):
  * the decisions, kept free of Vita calls so that they are tested on a PC
  * (tools/tests/test_misc.c). The screen and the retries are in
- * src/gui/ui_connect.c. */
+ * src/gui/play.c. */
 
 #include <stdbool.h>
 #include <Limelight.h>

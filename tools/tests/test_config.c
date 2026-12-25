@@ -46,11 +46,12 @@ static CONFIGURATION sample(void) {
   c.center_region_only = true;
   c.disable_powersave = true;
   c.jp_layout = true;
-  c.show_fps = true;
+  c.stats_level = STATS_FULL;
+  snprintf(c.active_pc, sizeof(c.active_pc), "MINI-PC");
+  c.check_versions = false;
   c.save_debug_log = true;
   c.enable_front_touchzones = true;
   c.mouse_acceleration = 175;
-  c.library_stats = true;
   c.twinkle_stars = false;
   c.sky_speed = 3;
   c.sky_anticlockwise = true;
@@ -59,26 +60,16 @@ static CONFIGURATION sample(void) {
   c.test_immediate_flip = true;
   c.net_indicator = NET_INDICATOR_LINE;
   c.enable_ref_frame_invalidation = true;
-  c.stream.streamingRemotely = 1;
   c.boost_clocks = true;
-  c.match_refresh_rate = true;
   c.low_latency_audio = true;
   c.display_mode = DISPLAY_MODE_PACED;
-  c.decoder_catchup = true;
-  c.http_keepalive = true;
-  c.ui_msaa = true;
-  c.decode_yuv = true;
   c.video_reorder_wait_ms = 30;
   c.continue_on_loss = true;
-  c.thread_pinning = true;
-  c.input_sync = true;
   c.auto_reconnect = false;   /* not the default: the file must carry it */
   c.enable_motion_controls = true;
   c.enable_psbutton_capture = true;
   c.enable_double_tap_sprint = true;
   c.double_tap_sprint_step_time = 250;
-  c.motion_controls_scalar_x = 1.5f;
-  c.motion_controls_scalar_y = 0.75f;
   c.keyboard_layout = 1;
   c.language = 2;
   c.theme = 3;
@@ -110,24 +101,22 @@ int main(void) {
 
 #define SAME(field) CHECK(a.field == b.field, "round trip: " #field)
   SAME(rear_touch); SAME(test_immediate_flip); SAME(net_indicator);
-  SAME(library_stats); SAME(twinkle_stars); SAME(sky_speed); SAME(sky_anticlockwise); SAME(tap_time_ms);
+  SAME(twinkle_stars); SAME(sky_speed); SAME(sky_anticlockwise); SAME(tap_time_ms);
   SAME(stream.width); SAME(stream.height); SAME(stream.fps); SAME(stream.bitrate);
   SAME(auto_bitrate); SAME(away); SAME(away_bitrate); SAME(away_auto_bitrate);
   SAME(stream.packetSize); SAME(sops); SAME(localaudio);
   SAME(center_region_only); SAME(disable_powersave); SAME(jp_layout);
-  SAME(show_fps); SAME(save_debug_log); SAME(enable_front_touchzones); SAME(mouse_acceleration);
-  SAME(enable_ref_frame_invalidation); SAME(stream.streamingRemotely);
-  SAME(boost_clocks); SAME(match_refresh_rate); SAME(low_latency_audio); SAME(display_mode);
-  SAME(decoder_catchup); SAME(http_keepalive); SAME(ui_msaa); SAME(decode_yuv);
-  SAME(video_reorder_wait_ms); SAME(continue_on_loss); SAME(thread_pinning); SAME(input_sync); SAME(auto_reconnect); SAME(enable_motion_controls);
+  SAME(stats_level); SAME(check_versions); SAME(save_debug_log); SAME(enable_front_touchzones); SAME(mouse_acceleration);
+  SAME(enable_ref_frame_invalidation);
+  SAME(boost_clocks); SAME(low_latency_audio); SAME(display_mode);
+ 
+  SAME(video_reorder_wait_ms); SAME(continue_on_loss); SAME(auto_reconnect); SAME(enable_motion_controls);
   SAME(enable_psbutton_capture); SAME(enable_double_tap_sprint); SAME(double_tap_sprint_step_time);
   SAME(keyboard_layout); SAME(language); SAME(theme); SAME(touchscreen_mode); SAME(swap_shoulder_buttons);
   SAME(controller_type); SAME(back_deadzone.top); SAME(back_deadzone.right); SAME(back_deadzone.bottom);
   SAME(back_deadzone.left); SAME(special_keys.nw); SAME(special_keys.ne); SAME(special_keys.sw);
   SAME(special_keys.se); SAME(special_keys.offset); SAME(special_keys.size);
 #undef SAME
-  CHECK(b.motion_controls_scalar_x > 1.49f && b.motion_controls_scalar_x < 1.51f, "round trip: motion scalar x");
-  CHECK(b.motion_controls_scalar_y > 0.74f && b.motion_controls_scalar_y < 0.76f, "round trip: motion scalar y");
 
   /* The old "packetsize" key was written but never read: its value never took
    * effect, so it must not override the default now. */
@@ -174,7 +163,6 @@ int main(void) {
   memset(&c, 0, sizeof(c));
   write_text("width = 5000\nheight = 10\nfps = 240\nbitrate = 900000\ndisplay_mode = 9\n"
              "touchscreen_mode = -2\ncontroller_type = 0\nmouse_acceleration = 4000\n"
-             "motion_controls_scalar_x = nan\nmotion_controls_scalar_y = 99\n"
              "double_tap_sprint_step_time = 5\nlanguage = 7\npacket_size = 1300\ntheme = 9\n"
              "keyboard_layout = 12\ntap_time_ms = 30\nsky_speed = 9\n"
              "test_decoder_delay = 5\ntest_decoder_refs = 3\ntest_audio_5ms = 1\n"
@@ -193,8 +181,6 @@ int main(void) {
   CHECK(c.tap_time_ms == TAP_TIME_DEFAULT, "sanitize: tap time out of 100..250 back to 250");
   CHECK(c.sky_speed == SKY_STILL, "sanitize: unknown sky speed back to a still sky");
   CHECK(c.net_indicator == NET_INDICATOR_PILL, "sanitize: unknown connection warning back to the pill");
-  CHECK(c.motion_controls_scalar_x > 1.19f && c.motion_controls_scalar_x < 1.21f, "sanitize: NaN motion scale");
-  CHECK(c.motion_controls_scalar_y > 0.79f && c.motion_controls_scalar_y < 0.81f, "sanitize: huge motion scale");
   CHECK(c.double_tap_sprint_step_time == 200, "sanitize: sprint tap time");
   CHECK(c.language == 0, "sanitize: unknown language back to English");
   CHECK(c.theme == 0, "sanitize: unknown theme back to Night");

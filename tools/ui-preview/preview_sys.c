@@ -25,7 +25,7 @@
 
 #include "preview.h"
 
-#define MAX_STEPS 4096
+#define MAX_STEPS 65536
 
 typedef struct {
   unsigned int buttons;
@@ -85,6 +85,11 @@ void preview_snap(const char *name) {
 static const step *current(void) {
   static const step idle = {0, -1, -1, ""};
   return frame < step_count ? &steps[frame] : &idle;
+}
+
+/* Whether the frame being drawn ends up in a file. */
+bool preview_frame_shown(void) {
+  return current()->snapshot[0] || getenv("PREVIEW_FRAMES");
 }
 
 /* Virtual time: each frame is one refresh, each sceKernelDelayThread() moves it
@@ -287,3 +292,13 @@ int sceKernelGetOpenPsId(SceKernelOpenPsId *id) {
   memset(id->id, 7, sizeof(id->id));
   return 0;
 }
+
+/* pthreads (build.sh): run at once, when they are started. */
+#include <pthread.h>
+int preview_thread_create(pthread_t *thread, const pthread_attr_t *attr, void *(*run)(void *), void *arg) {
+  run(arg);
+  return 0;
+}
+int preview_thread_join(pthread_t thread, void **result) { return 0; }
+int sceKernelGetThreadId(void) { return 1; }
+int sceKernelChangeThreadPriority(SceUID thread, int priority) { return 0; }

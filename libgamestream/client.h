@@ -40,6 +40,7 @@ typedef struct _SERVER_DATA {
   PDISPLAY_MODE modes;
   SERVER_INFORMATION serverInfo;
   char mac[18];
+  char hostname[64];   /* the name the PC gives itself, "" when it gives none */
   unsigned short httpPort;
   unsigned short httpsPort;
 } SERVER_DATA, *PSERVER_DATA;

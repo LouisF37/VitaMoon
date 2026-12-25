@@ -84,6 +84,19 @@ void route_clean_address(const char *in, char *out, size_t n) {
   snprintf(out, n, "%.*s", (int)end, in);
 }
 
+int route_typed_port(const char *in) {
+  if (!in)
+    return 0;
+  char address[256];
+  route_clean_address(in, address, sizeof(address));
+  const char *start = strstr(in, address);
+  const char *colon = start && address[0] ? strchr(start + strlen(address), ':') : NULL;
+  int port = 0;
+  if (!colon || sscanf(colon + 1, "%5d", &port) != 1 || port < 1 || port > 65535)
+    return 0;
+  return port;
+}
+
 void route_set_home_address(device_info_t *info, const char *address) {
   route_clean_address(address, info->internal, sizeof(info->internal));
 }

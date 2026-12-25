@@ -97,6 +97,20 @@ int main(void) {
   CHECK(fabsf(cover_radius(120) - 10) < 0.001f, "a 120 px cover has 10 px corners, like the tiles");
   CHECK(fabsf(cover_radius(192) - COVER_RADIUS_TEX) < 0.001f, "a cover drawn at its own size keeps the picture's radius");
 
+  /* an empty cover: the game's name is shown over it */
+  uint8_t flat[16 * 24 * 4];
+  for (unsigned i = 0; i < sizeof(flat); i++)
+    flat[i] = i % 4 == 3 ? 255 : 128;
+  CHECK(cover_is_blank(flat, 16, 24, 16 * 4), "one grey all over: empty");
+  for (unsigned i = 0; i < sizeof(flat); i += 28)
+    if (i % 4 != 3)
+      flat[i] += 2;
+  CHECK(cover_is_blank(flat, 16, 24, 16 * 4), "give or take a shade (JPEG): still empty");
+  for (int y = 8; y < 16; y++)
+    for (int x = 4; x < 12; x++)
+      flat[(y * 16 + x) * 4] = 230;
+  CHECK(!cover_is_blank(flat, 16, 24, 16 * 4), "something drawn on it: a cover");
+
   free(p);
   free(ref);
   return TEST_END();

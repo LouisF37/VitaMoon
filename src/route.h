@@ -1,7 +1,7 @@
 #pragma once
 /*
- * Home or Away: which address of a saved PC is used, and what the home screen
- * says about it. No Vita calls here (tools/tests/test_route.c runs it on a PC).
+ * Home or Away: which address of a saved PC is used, and what the menus
+ * say about it. No Vita calls here (tools/tests/test_route.c runs it on a PC).
  *
  * A saved PC has two addresses (device.h): `internal`, its address on the home
  * network, and `external`, the address of the home box on the Internet (an IP
@@ -13,7 +13,7 @@
 #include <stddef.h>
 #include "device.h"
 
-/* What the home screen shows for a saved PC (ui_host_state()). */
+/* What the menus show for a saved PC (route_host_state()). */
 enum {
   HOST_STATE_OFFLINE,     /* Home: no answer. Away: no answer over the Internet */
   HOST_STATE_ONLINE,      /* answers at the address of the current connection */
@@ -41,6 +41,9 @@ const char *route_address(const device_info_t *info, bool away);
 /* An address as typed, cleaned: spaces around it removed, and a ":port" after
  * it too (the menus show "address : port"; the PC's port is used anyway). */
 void route_clean_address(const char *in, char *out, size_t n);
+/* The port typed after an address ("192.168.1.20:48989"), 0 when there is
+ * none or when it cannot be one: Sunshine can be set to another port. */
+int route_typed_port(const char *in);
 /* Change one address of a PC (cleaned); the other is left as it is. */
 void route_set_home_address(device_info_t *info, const char *address);
 void route_set_internet_address(device_info_t *info, const char *address);

@@ -9,6 +9,7 @@
  * Per-second streaming statistics; see stream_stats.h.
  */
 #include "stream_stats.h"
+#include "../sessions.h"
 #include "stats_prune.h"
 #include "histogram.h"
 #include "../app_info.h"
@@ -47,7 +48,7 @@
 #define BUILD_ID "unknown"
 #endif
 
-#define OVERLAY_LINES 1      /* frame rate, latency, bitrate: the rest is in the CSV */
+#define OVERLAY_LINES 4      /* the first one alone, or all of them (Settings, Statistics on screen) */
 #define OVERLAY_LINE_LEN 96
 #define RX_RING 64
 #define STALL_MIN_US 100000   /* no frame for this long: a stall, logged */
@@ -235,12 +236,37 @@ static volatile uint64_t s_start_us = 0;   /* process clock at the start of the 
 static uint64_t s_start_li_us = 0;         /* LiGetMicroseconds() then */
 static uint64_t sess_ms, sess_shown, sess_lost, sess_r2p_sum, sess_r2p_n;
 static char s_info_path[640];   /* the session's .txt, completed at the end */
+
+/* The same session for the list of the sessions (src/sessions.h): only the
+ * time played, a pause does not count. The cuts come from the receive thread. */
+#define MARK_S 5                          /* one mark of the timeline per 5 s */
+#define MARKS_MAX (4 * 3600 / MARK_S)     /* four hours; what comes after adds to the last one */
+static char s_app_name[96], s_app_pc[64];
+static volatile bool s_paused = false;
+static uint64_t play_ms, play_shown, play_r2p_sum, play_r2p_n, play_bytes, play_lost, play_signal_sum, play_signal_n;
+static volatile uint32_t play_cuts, play_cut_ms;
+static volatile char cut_seen = '.';
+static char play_marks[MARKS_MAX];
+static int play_mark_count;
+
 static volatile int s_overlay_idx = 0;
 static volatile bool s_overlay_valid = false;
 static int s_overlay_measured = -1;   /* display thread: which text s_overlay_width belongs to */
 static int s_overlay_width = 0;
 
 /* ---- hooks ---- */
+
+/* A gap in the pictures that the player sees. */
+static void note_cut(uint32_t gap_ms) {
+  if (gap_ms < SESSION_CUT_MS || s_paused)
+    return;
+  play_cuts++;
+  play_cut_ms += gap_ms;
+  if (gap_ms >= 1000)
+    cut_seen = 'C';
+  else if (cut_seen == '.')
+    cut_seen = 'c';
+}
 
 void stream_stats_on_frame(int frame_number, int frame_type, int length,
                            uint64_t receive_us, uint64_t enqueue_us,
@@ -270,6 +296,7 @@ void stream_stats_on_frame(int frame_number, int frame_type, int length,
       sess_stalls++;
       sess_stall_ms += gap_ms;
       sess_stall_lost += (uint32_t)lost;
+      note_cut(gap_ms);
       if (gap_ms > sess_stall_max_ms)
         sess_stall_max_ms = gap_ms;
       uint32_t cur = __atomic_load_n(&c.stall_max_ms, __ATOMIC_RELAXED);
@@ -913,18 +940,96 @@ static uint32_t take_marker(void) {
   return marks;
 }
 
-/* The line shown over the game, once per second: frames shown per second,
- * receive to screen, bitrate. Every figure of the second is in the CSV. */
-static void update_overlay(uint32_t fps, uint32_t r2p_us, uint32_t kbps) {
+/* What is shown over the game, once a second: pictures a second, first packet
+ * to screen, bitrate, then the network, the Vita's own work and the losses.
+ * Every figure of the second is in the CSV. */
+typedef struct {
+  uint32_t fps, r2p_us, kbps, rtt_ms, rtt_var_ms, decode_us, draw_us, lost, late;
+  int signal;
+} overlay_figures;
+
+static void update_overlay(const overlay_figures *f) {
   int next = s_overlay_idx ^ 1;
-  char mbps[16], rate[32], frames[32];
-  snprintf(mbps, sizeof(mbps), tr("%d.%d"), (int)(kbps / 1000), (int)(kbps % 1000 / 100));
+  char mbps[16], rate[32], frames[32], decode[16], drawing[16];
+  snprintf(mbps, sizeof(mbps), tr("%d.%d"), (int)(f->kbps / 1000), (int)(f->kbps % 1000 / 100));
   snprintf(rate, sizeof(rate), tr("%s Mbps"), mbps);
-  snprintf(frames, sizeof(frames), tr("%d fps"), (int)fps);
+  snprintf(frames, sizeof(frames), tr("%d fps"), (int)f->fps);
+  snprintf(decode, sizeof(decode), tr("%d.%d"), (int)(f->decode_us / 1000), (int)(f->decode_us % 1000 / 100));
+  snprintf(drawing, sizeof(drawing), tr("%d.%d"), (int)(f->draw_us / 1000), (int)(f->draw_us % 1000 / 100));
   snprintf(s_overlay[next][0], OVERLAY_LINE_LEN, "%s  \xC2\xB7  %u ms  \xC2\xB7  %s", frames,
-           (unsigned)((r2p_us + 500) / 1000), rate);
+           (unsigned)((f->r2p_us + 500) / 1000), rate);
+  if (f->signal >= 0)
+    snprintf(s_overlay[next][1], OVERLAY_LINE_LEN, tr("Network %u ms \xC2\xB1 %u, Wi-Fi %d %%"), (unsigned)f->rtt_ms,
+             (unsigned)f->rtt_var_ms, f->signal);
+  else
+    snprintf(s_overlay[next][1], OVERLAY_LINE_LEN, tr("Network %u ms \xC2\xB1 %u"), (unsigned)f->rtt_ms, (unsigned)f->rtt_var_ms);
+  snprintf(s_overlay[next][2], OVERLAY_LINE_LEN, tr("Vita: decoding %s ms, drawing %s ms"), decode, drawing);
+  snprintf(s_overlay[next][3], OVERLAY_LINE_LEN, tr("Lost %u, late %u, cuts %u"), (unsigned)f->lost, (unsigned)f->late,
+           (unsigned)play_cuts);
   s_overlay_idx = next;
   s_overlay_valid = true;
+}
+
+/* The second that just ended, for the list of the sessions. */
+static void add_played(uint32_t win_ms, uint32_t shown, uint32_t lost, uint64_t r2p_sum, uint32_t r2p_n, uint32_t bytes,
+                       int signal) {
+  if (s_paused)
+    return;
+  int mark = (int)(play_ms / 1000 / MARK_S);
+  if (mark >= MARKS_MAX)
+    mark = MARKS_MAX - 1;
+  while (play_mark_count <= mark)
+    play_marks[play_mark_count++] = '.';
+  play_marks[mark] = session_worse(play_marks[mark], cut_seen);
+  cut_seen = '.';
+  play_ms += win_ms;
+  play_shown += shown;
+  play_lost += lost;
+  play_r2p_sum += r2p_sum;
+  play_r2p_n += r2p_n;
+  play_bytes += bytes;
+  if (signal >= 0) {
+    play_signal_sum += (unsigned)signal;
+    play_signal_n++;
+  }
+}
+
+session_rating stream_stats_rating(void) {
+  session_entry s;
+  memset(&s, 0, sizeof(s));
+  if (play_ms < 10000)
+    return SESSION_UNRATED;
+  s.seconds = (unsigned)(play_ms / 1000);
+  s.fps_x10 = (int)(play_shown * 10000 / play_ms);
+  s.asked_fps = s_fps;
+  s.cuts = (int)play_cuts;
+  s.frozen_ms = play_cut_ms;
+  return session_rate(&s);
+}
+
+/* Writes the stream, so far or in all, into the list of the sessions. */
+static void save_played(void) {
+  if (s_app_id == 0 || play_ms < 10000)
+    return;
+  session_entry s;
+  memset(&s, 0, sizeof(s));
+  snprintf(s.when, sizeof(s.when), "%04u-%02u-%02u %02u:%02u", s_start_time.year % 10000u, s_start_time.month % 100u,
+           s_start_time.day % 100u, s_start_time.hour % 100u, s_start_time.minute % 100u);
+  s.id = s_app_id;
+  s.seconds = (unsigned)(play_ms / 1000);
+  s.fps_x10 = (int)(play_shown * 10000 / play_ms);
+  s.asked_fps = s_fps;
+  s.delay_x10 = play_r2p_n ? (int)(play_r2p_sum / play_r2p_n / 100) : 0;
+  s.kbps = (unsigned)(play_bytes * 8 / play_ms);
+  s.lost = (unsigned)play_lost;
+  s.cuts = (int)play_cuts;
+  s.frozen_ms = play_cut_ms;
+  s.signal = play_signal_n ? (int)(play_signal_sum / play_signal_n) : -1;
+  s.away = config.away;
+  session_squeeze(play_marks, play_mark_count, s.marks);
+  snprintf(s.pc, sizeof(s.pc), "%s", s_app_pc);
+  snprintf(s.name, sizeof(s.name), "%s", s_app_name);
+  sessions_stream_save(&s);
 }
 
 /* Takes (and resets) every counter for the window that just ended, writes the
@@ -1113,7 +1218,12 @@ static void emit_second(uint64_t t_us, uint64_t win_us, int vblanks) {
   sess_r2p_sum += (uint64_t)r2p.avg * r2p.n;
   sess_r2p_n += r2p.n;
 
-  update_overlay(win_ms ? (shown * 1000u + win_ms / 2) / win_ms : 0, r2p.avg, kbps);
+  add_played(win_ms, shown, lost, (uint64_t)r2p.avg * r2p.n, r2p.n, bytes, wifi_pct);
+  const overlay_figures figures = {
+    .fps = win_ms ? (shown * 1000u + win_ms / 2) / win_ms : 0, .r2p_us = r2p.avg, .kbps = kbps, .rtt_ms = rtt,
+    .rtt_var_ms = rtt_var, .decode_us = dec.avg, .draw_us = render.avg, .lost = (uint32_t)play_lost,
+    .late = (uint32_t)sess_late_arr, .signal = wifi_pct};
+  update_overlay(&figures);
 }
 
 /* Wakes up every second (in 100 ms steps so the session can stop quickly) and
@@ -1168,6 +1278,12 @@ void stream_stats_session_start(int width, int height, int fps, uint32_t refresh
   s_summary_at = 0;
   sess_presses = sess_samples = sess_clean = 0;
   sess_stalls = sess_stall_ms = sess_stall_lost = sess_stall_max_ms = 0;
+  play_ms = play_shown = play_r2p_sum = play_r2p_n = play_bytes = play_lost = play_signal_sum = play_signal_n = 0;
+  play_cuts = play_cut_ms = 0;
+  play_mark_count = 0;
+  cut_seen = '.';
+  s_paused = false;
+  sessions_stream_begin();
   hist_reset(&h_r2p);
   hist_reset(&h_interval);
   hist_reset(&h_decode);
@@ -1330,25 +1446,16 @@ static void write_summary(const char *heading, bool at_pause) {
   }
 }
 
-/* A short summary per app for the library screen (sessions >= 10 s). */
-static void write_app_summary(void) {
-  char path[640], line[160];
-  snprintf(path, sizeof(path), "%.400s/stats/last_%d.txt", config.key_dir, s_app_id);
-  SceUID fd = sceIoOpen(path, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
-  if (fd >= 0) {
-    snprintf(line, sizeof(line), "%u;%u;%u;%u;%04d-%02d-%02d %02d:%02d\n",
-             (unsigned)(sess_shown * 10000 / sess_ms),
-             (unsigned)(sess_r2p_n ? sess_r2p_sum / sess_r2p_n / 100 : 0),
-             (unsigned)sess_lost, (unsigned)(sess_ms / 1000),
-             s_start_time.year, s_start_time.month, s_start_time.day,
-             s_start_time.hour, s_start_time.minute);
-    sceIoWrite(fd, line, strlen(line));
-    sceIoClose(fd);
-  }
-}
-
 void stream_stats_session_end(void) {
   bool was_running = s_running;
+  /* The stream died in silence: the wait for its end was a cut as well. */
+  uint64_t last_us = stall_prev_receive_us;
+  if (was_running && last_us != 0 && LiGetMicroseconds() > last_us) {
+    uint64_t gap_ms = (LiGetMicroseconds() - last_us) / 1000;
+    note_cut(gap_ms > 10000 ? 10000 : (uint32_t)gap_ms);
+    if (!s_paused && play_mark_count > 0)
+      play_marks[play_mark_count - 1] = session_worse(play_marks[play_mark_count - 1], cut_seen);
+  }
   s_running = false;
   if (s_thread_created) {
     pthread_join(s_thread, NULL);   /* the thread checks s_running every 100 ms */
@@ -1389,11 +1496,11 @@ void stream_stats_session_end(void) {
   }
 
   /* Percentiles of the whole session, at the end of its description file, and
-   * the short summary of the app for the library screen. */
+   * its line in the list of the sessions. */
   if (was_running && s_info_path[0])
     write_summary("whole session", false);
-  if (was_running && s_app_id != 0 && sess_ms >= 10000)
-    write_app_summary();
+  if (was_running)
+    save_played();
 }
 
 /* The stream is paused (Quick menu > Pause, START + L + R): the summaries are
@@ -1406,9 +1513,13 @@ void stream_stats_on_pause(void) {
   if (s_info_path[0])
     write_summary("summary at the pause (in case VitaMoon is closed while paused; replaced by the whole session's "
                   "at the end of the stream)", true);
-  if (s_app_id != 0 && sess_ms >= 10000)
-    write_app_summary();
+  s_paused = true;
+  save_played();
   LOGI("stats", "summary written at the pause, %u s into the stream", (unsigned)(sess_ms / 1000));
+}
+
+void stream_stats_on_resume(void) {
+  s_paused = false;
 }
 
 uint32_t stream_stats_elapsed_s(void) {
@@ -1418,8 +1529,10 @@ uint32_t stream_stats_elapsed_s(void) {
   return (uint32_t)((sceKernelGetProcessTimeWide() - start) / 1000000u);
 }
 
-void stream_stats_set_app(int app_id) {
+void stream_stats_set_app(int app_id, const char *name, const char *pc) {
   s_app_id = app_id;
+  snprintf(s_app_name, sizeof(s_app_name), "%s", name);
+  snprintf(s_app_pc, sizeof(s_app_pc), "%s", pc);
 }
 
 bool stream_stats_read_last(int app_id, stream_last_session *out) {
@@ -1445,24 +1558,24 @@ bool stream_stats_read_last(int app_id, stream_last_session *out) {
   return true;
 }
 
-void stream_stats_draw_overlay(void) {
-  if (!s_overlay_valid) {
-    const char *wait = tr("stats: first second...");
-    theme_rounded_rect(8, 8, theme_text_width(TS_SMALL, wait) + 22, 26, 8, TH_PANEL);
-    theme_text(19, 26, TH_TEXT2, TS_SMALL, wait);
+void stream_stats_draw_overlay(bool full) {
+  static bool measured_full = false;
+  int lines = full ? OVERLAY_LINES : 1;
+  if (!s_overlay_valid)
     return;
-  }
   /* The text changes once per second: measure it once, not on every frame. */
   int idx = s_overlay_idx;
-  if (idx != s_overlay_measured) {
+  if (idx != s_overlay_measured || full != measured_full) {
     s_overlay_width = 0;
-    for (int i = 0; i < OVERLAY_LINES; i++) {
+    for (int i = 0; i < lines; i++) {
       int lw = theme_text_width(TS_SMALL, s_overlay[idx][i]);
       if (lw > s_overlay_width) s_overlay_width = lw;
     }
     s_overlay_measured = idx;
+    measured_full = full;
   }
-  theme_rounded_rect(8, 8, s_overlay_width + 22, OVERLAY_LINES * 19 + 12, 10, TH_PANEL);
-  for (int i = 0; i < OVERLAY_LINES; i++)
-    theme_text(19, 26 + i * 19, i == 0 ? TH_TEXT : TH_TEXT2, TS_SMALL, s_overlay[idx][i]);
+  float w = s_overlay_width + 28, h = 30 + (lines - 1) * 20, x = 960 - 16 - w, y = 14;
+  theme_rounded_rect(x, y, w, h, full ? 12 : 15, theme_alpha(TH_PANEL, 205));
+  for (int i = 0; i < lines; i++)
+    theme_text(x + 14, y + 20 + i * 20, i == 0 ? TH_TEXT : TH_TEXT2, TS_SMALL, s_overlay[idx][i]);
 }

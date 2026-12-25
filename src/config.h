@@ -34,6 +34,9 @@
 /* How a poor or lost connection shows during a stream (Settings > General). */
 enum { NET_INDICATOR_PILL = 0, NET_INDICATOR_LINE = 1, NET_INDICATOR_OFF = 2, NET_INDICATOR_COUNT };
 
+/* What is written over the game (Settings > General). */
+enum { STATS_NONE = 0, STATS_LIGHT = 1, STATS_FULL = 2 };
+
 /* 0 was the original path of vita-moonlight, removed in 2.0. */
 enum { DISPLAY_MODE_LOW_LATENCY = 1, DISPLAY_MODE_SMOOTH = 2,
        DISPLAY_MODE_PACED = 3 };
@@ -79,47 +82,44 @@ typedef struct _CONFIGURATION {
   bool sops;
   bool localaudio;
   bool fullscreen;
-  bool forcehw;
   bool unsupported_version;
   struct touchscreen_deadzone back_deadzone;
   bool enable_front_touchzones;
   struct special_keys special_keys;
   bool disable_powersave;
   bool jp_layout;
-  bool show_fps;
+  int stats_level;          // STATS_*
+  char active_pc[128];      // the PC whose games are shown; empty: the first one paired
+  bool check_versions;      // say when a new version of VitaMoon is out (src/new_version.h)
   bool center_region_only;
   bool save_debug_log;
   struct input_config inputs[MAX_INPUTS];
-  int inputsCount;
   int mouse_acceleration;
   bool enable_ref_frame_invalidation;
   bool boost_clocks;        // CPU/GPU/bus at max frequency while streaming
-  bool match_refresh_rate;  // tell the host the Vita's exact refresh rate
+  bool match_refresh_rate;  // always on: tell the host the Vita's exact refresh rate
   bool low_latency_audio;   // 5 ms audio port fed from a ring buffer
   int display_mode;         // DISPLAY_MODE_*
-  bool decoder_catchup;     // pull pictures the hardware decoder holds back
+  bool decoder_catchup;     // always on: pull pictures the hardware decoder holds back
   bool auto_bitrate;        // bitrate follows resolution and frame rate
   bool away;                // Connection: false = Home (the PC's home address), true = Away (its Internet address)
   int away_bitrate;         // bitrate of the Away connection, kbps (stream.bitrate is the Home one)
   bool away_auto_bitrate;   // ... follows resolution and frame rate (config_away_auto_bitrate)
-  bool http_keepalive;      // keep the menu connections to the PC open between requests
-  bool ui_msaa;             // 4x multisampling (read once, when the graphics start)
-  bool decode_yuv;          // the decoder outputs YUV and the GPU converts it (faster)
+  bool http_keepalive;      // always off: keep the menu connections to the PC open between requests
+  bool ui_msaa;             // always on: 4x multisampling (read once, when the graphics start)
+  bool decode_yuv;          // always on: the decoder outputs YUV and the GPU converts it (faster)
   int video_reorder_wait_ms; // wait for late video packets before giving a frame up (0 = off)
   bool continue_on_loss;    // go on with a damaged picture after a lost frame (LiVitaContinueOnLoss)
-  bool thread_pinning;      // place the streaming threads on fixed CPU cores
-  bool input_sync;          // read the controls once per controller sample instead of every 2 ms
+  bool thread_pinning;      // always on: place the streaming threads on fixed CPU cores
+  bool input_sync;          // always on: read the controls once per controller sample instead of every 2 ms
   bool auto_reconnect;      // start a lost stream again (Wi-Fi drop, sleep), src/reconnect.h
   bool enable_motion_controls; //Metalface
   bool enable_psbutton_capture;
   bool enable_double_tap_sprint; //**
   uint32_t double_tap_sprint_step_time; //** -IN MILLISECONDS
-  float motion_controls_scalar_x;//**
-  float motion_controls_scalar_y;// **/
   // runtime configuration, value will be recreated at launch
   SceCtrlButtons btn_confirm;
   SceCtrlButtons btn_cancel;
-  int pin;
   uint16_t port;
   int keyboard_layout; // 0=EN_US, 1=ES_ES, 2=ES_LATAM, 3=text (KeyboardLayout, input/keyboardkeys.h)
   int language; // interface language: LANG_EN / LANG_FR / LANG_ES (see i18n.h)
@@ -127,7 +127,6 @@ typedef struct _CONFIGURATION {
   int touchscreen_mode; // 0=off, 1=DS4, 2=Mouse absoluto, 3=Tableta multitouch
   int controller_type; // 1: Xbox, 2: PS (default), 3: Nintendo, 4: Generic
   bool swap_shoulder_buttons; // swap R1/L1 <-> R2/L2
-  bool library_stats;   // the library shows the figures of each game's last session
   bool twinkle_stars;   // the stars of the menus' background twinkle
   int sky_speed;        // the stars of the menus' background turn around the moon: SKY_STILL or a speed
   bool sky_anticlockwise;   // ... the other way round

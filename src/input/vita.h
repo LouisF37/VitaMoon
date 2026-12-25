@@ -117,8 +117,6 @@ void vitainput_config(CONFIGURATION config);
 void vitainput_start(void);
 void vitainput_stop(void);
 
-uint8_t read_backscreen();
-uint8_t read_frontscreen();
 uint32_t is_pressed(uint32_t defined);
 uint32_t is_old_pressed(uint32_t defined);
 short read_analog(uint32_t defined);
@@ -126,6 +124,5 @@ void special(uint32_t defined, uint32_t pressed, uint32_t old_pressed);
 void vitainput_process(void);
 void move_mouse(TouchData old, TouchData cur);
 bool mouse_click(short finger_count, bool press);
-void move_motion(SceMotionState motionState);
 void move_wheel(TouchData old, TouchData cur);
 // void open_keyboard(void); // replaced by keyboardsystem_open_keyboard()

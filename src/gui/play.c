@@ -1,0 +1,895 @@
+/*
+ * This file is part of Moonlight Embedded.
+ *
+ * Moonlight is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * From a game chosen to the end of its stream; see play.h.
+ */
+#include "play.h"
+#include "add_pc.h"
+#include "games.h"
+#include "guilib.h"
+#include "kit.h"
+#include "preview_hooks.h"
+#include "quickmenu.h"
+#include "say.h"
+#include "settings.h"
+#include "shell.h"
+
+#include "../audio.h"
+#include "../check_host.h"
+#include "../config.h"
+#include "../connection.h"
+#include "../debug.h"
+#include "../i18n.h"
+#include "../input/vita.h"
+#include "../log.h"
+#include "../net_address.h"
+#include "../platform.h"
+#include "../power/vita.h"
+#include "../reconnect.h"
+#include "../route.h"
+#include "../sessions.h"
+#include "../text.h"
+#include "../video.h"
+#include "../video/stream_stats.h"
+#include "../video/vita.h"
+#include "../wake_on_lan.h"
+
+#include "client.h"
+#include "errors.h"
+#include "http.h"
+
+#include <Limelight.h>
+#include <psp2/ctrl.h>
+#include <psp2/display.h>
+#include <psp2/kernel/processmgr.h>
+#include <psp2/kernel/threadmgr.h>
+#include <psp2/net/netctl.h>
+
+#include <stdio.h>
+#include <string.h>
+
+/* The session with the PC. */
+static SERVER_DATA server;
+static char server_address[256];
+static struct {
+  char pc[128];
+  int id;                  /* the game open on the PC, 0: none */
+  char name[96];
+  SceUInt64 paused_at;
+} open_game;
+
+/* ---------------- the screen of a start ---------------- */
+
+enum { STEP_PC, STEP_GAME, STEP_STREAM, STEP_PICTURE, STEP_COUNT };
+
+static struct {
+  char game[96], where[160], note[160], detail[96];
+  int step;
+  float part, shown;       /* the bar: where it goes, where it is */
+  bool cancelled;
+  bool drawing;            /* false once the video thread may draw */
+  SceUInt64 last;
+} start;
+
+#define START_X 372
+
+static void draw_start(void) {
+  theme_topbar(NULL);
+  start.shown += (start.part - start.shown) * 0.2f;
+  int phase = moon_phase((unsigned)(start.shown * 1000), 1000);
+  guilib_draw_moon(phase, 188, 198, 1.0f, 1.0f);
+  theme_text_fit(START_X, 176, TH_TEXT, TS_TITLE, start.game, K_RIGHT - START_X);
+  theme_text_fit(START_X, 204, TH_TEXT3, TS_HINT, start.where, K_RIGHT - START_X);
+  char launched[160];
+  snprintf(launched, sizeof(launched), tr("%s started"), start.game);
+  const char *const labels[STEP_COUNT] = {tr("PC found"), launched, tr("Stream prepared"), tr("First picture")};
+  for (int i = 0; i < STEP_COUNT; i++) {
+    float cy = 244 + i * 38;
+    if (i < start.step)
+      kit_icon(ICON_CHECK, START_X + 10, cy, ICON_SMALL, TH_OK);
+    else if (i == start.step)
+      theme_circle(START_X + 10, cy, 4.5f, TH_ACCENT);
+    else
+      theme_ring(START_X + 10, cy, 4.5f, 1.5f, TH_TEXT3);
+    theme_text_fit(START_X + 34, cy + 6, i <= start.step ? TH_TEXT : TH_TEXT3, TS_BODY, labels[i], K_RIGHT - START_X - 34);
+  }
+  kit_bar(START_X, 396, 400, 4, start.shown);
+  theme_text_fit(START_X, 426, start.note[0] ? TH_ACCENT : TH_TEXT3, TS_SMALL, start.note[0] ? start.note : start.detail,
+                 K_RIGHT - START_X);
+  const theme_hint_item hint = {theme_cancel_glyph(), tr("Cancel")};
+  kit_hints(&hint, 1, START_X);
+}
+
+static void start_frame(void) {
+  if (!start.drawing)
+    return;
+  kit_input input;
+  kit_read(&input);
+  if (kit_cancel(&input) && !start.cancelled) {
+    start.cancelled = true;
+    LOGI("stream", "start cancelled at step %d", start.step);
+  }
+  kit_begin();
+  draw_start();
+  kit_end();
+  start.last = sceKernelGetProcessTimeWide();
+}
+
+/* Called while a request waits for the PC (http_set_cancel). */
+static bool start_waits(void) {
+  if (sceKernelGetProcessTimeWide() - start.last > 40 * 1000)
+    start_frame();
+  return start.cancelled;
+}
+
+static void start_begin(const char *game, const char *pc) {
+  memset(&start, 0, sizeof(start));
+  snprintf(start.game, sizeof(start.game), "%s", game);
+  snprintf(start.where, sizeof(start.where), "%s \xC2\xB7 %s", pc, config.away ? tr("Away") : tr("At home"));
+  char fps[24];
+  snprintf(fps, sizeof(fps), tr("%d fps"), config.stream.fps);
+  snprintf(start.detail, sizeof(start.detail), "%d x %d \xC2\xB7 %s \xC2\xB7 %s", config.stream.width,
+           config.stream.height, fps, settings_display_name(config.display_mode));
+  start.drawing = true;
+  start.part = 0.06f;
+  gui_touch_reset();
+  read_buttons();
+  PREVIEW_SCREEN("start");
+  start_frame();
+}
+
+static void start_step(int step, float part) {
+  start.step = step;
+  start.part = part;
+  start.note[0] = 0;
+  start_frame();
+}
+
+/* The stages of moonlight-common-c, on this thread inside LiStartConnection.
+ * From the start of the video on, the video thread draws: the menus stop. */
+#define LAST_STAGE STAGE_VIDEO_STREAM_START
+
+static void start_stage(int stage) {
+  if (stage < STAGE_PLATFORM_INIT || stage > LAST_STAGE || !start.drawing)
+    return;
+  start.step = stage == LAST_STAGE ? STEP_PICTURE : STEP_STREAM;
+  start.part = 0.5f + 0.5f * (stage - STAGE_PLATFORM_INIT) / (LAST_STAGE - STAGE_PLATFORM_INIT);
+  if (stage == LAST_STAGE)
+    start.shown = start.part = 1.0f;
+  if (stage == LAST_STAGE || sceKernelGetProcessTimeWide() - start.last > MOON_MIN_INTERVAL_US)
+    start_frame();
+  if (stage == LAST_STAGE) {
+    start.drawing = false;
+    guilib_free_moon();   /* now, not during the game */
+  }
+  if (start.cancelled)
+    LiInterruptConnection();
+}
+
+/* ---------------- the PC ---------------- */
+
+int play_open_pc(struct _SERVER_DATA *s, const char *name, char *address, unsigned short port) {
+  char key_dir[sizeof(config.key_dir) + 260];
+  snprintf(key_dir, sizeof(key_dir), "%s/%s", config.key_dir, name);
+  vitapower_busy_begin();
+  int ret = gs_init(s, address, port, key_dir, config.save_debug_log ? 3 : 0, true);
+  vitapower_busy_end();
+  if (ret == GS_UNSUPPORTED_VERSION && config.unsupported_version)
+    ret = GS_OK;
+  char shown[64];
+  route_address_for_log(address, shown, sizeof(shown));
+  if (ret == GS_OK)
+    LOGI("host", "%s at %s:%d: %s %s, GPU %s, %s, game running %d, codecs 0x%x, MAC %s", name, shown, port,
+         s->isNvidiaSoftware ? "GeForce Experience" : "Sunshine",
+         s->serverInfo.serverInfoAppVersion ? s->serverInfo.serverInfoAppVersion : "?", s->gpuType ? s->gpuType : "?",
+         s->paired ? "paired" : "not paired", s->currentGame, (unsigned)s->serverInfo.serverCodecModeSupport,
+         s->mac[0] ? s->mac : "unknown");
+  else
+    LOGW("host", "%s at %s:%d: no usable answer (%d) %s", name, shown, port, ret, gs_error ? gs_error : "");
+  return ret;
+}
+
+static const char *detail(void) {
+  return gs_error ? gs_error : "";
+}
+
+void play_say_unreachable(int code, const char *pc) {
+  char title[192];
+  switch (code) {
+    case GS_OUT_OF_MEMORY:
+      kit_error(tr("Not enough memory"), "%s", tr("Close VitaMoon, open it again, then try once more."));
+      break;
+    case GS_UNSUPPORTED_VERSION:
+      kit_error(tr("This version of Sunshine is not supported"), "%s", detail());
+      break;
+    case GS_INVALID:
+    case GS_ERROR:
+      snprintf(title, sizeof(title), tr("%s answered with an error"), pc);
+      kit_error(title, "%s", detail());
+      break;
+    default:
+      snprintf(title, sizeof(title), tr("%s does not answer"), pc);
+      kit_error(title, "%s", tr("Check that the PC is on, with Sunshine running, and that the Vita is on the same Wi-Fi."));
+      break;
+  }
+}
+
+/* The address of the PC for the connection in use, a name looked up. False,
+ * said on screen, when there is none. */
+static bool find_address(const device_info_t *pc) {
+  if (!config.away) {
+    snprintf(server_address, sizeof(server_address), "%s", pc->internal);
+    return true;
+  }
+  char title[192];
+  if (!route_internet_address_usable(pc->external)) {
+    snprintf(title, sizeof(title), tr("The Internet address of %s is not known"), pc->name);
+    kit_error(title, "%s", tr("Play once at home and VitaMoon will find it, or type it in the options of the PC."));
+    return false;
+  }
+  if (route_is_ipv4(pc->external)) {
+    snprintf(server_address, sizeof(server_address), "%s", pc->external);
+    return true;
+  }
+  if (net_resolve_ipv4(pc->external, server_address, sizeof(server_address)))
+    return true;
+  snprintf(title, sizeof(title), tr("%s was not found on the Internet"), pc->external);
+  kit_error(title, "%s", tr("Check this name in the options of the PC."));
+  return false;
+}
+
+static void use_connection(bool away) {
+  config.away = away;
+  config_save(config_path, &config);
+  stop_host_scan_thread();   /* what it found was for the other connection */
+  LOGI("route", "connection switched to %s", away ? "Away" : "Home");
+}
+
+typedef enum { DONE, AGAIN, STOP } outcome;
+
+/* No answer: what the user can do about it. */
+static outcome say_no_answer(const device_info_t *pc) {
+  char title[192];
+  bool other = config.away || route_internet_address_usable(pc->external);
+  snprintf(title, sizeof(title), config.away ? tr("%s does not answer over the Internet") : tr("%s does not answer"),
+           pc->name);
+  const char *text = config.away
+    ? tr("Check that the PC is on, with Sunshine running, and that its ports are open on the box.")
+    : tr("It may be off, or the Vita is not on the home Wi-Fi.");
+  const char *buttons[3];
+  int n = 0;
+  buttons[n++] = tr("Close");
+  if (other)
+    buttons[n++] = config.away ? tr("I am at home") : tr("I am away");
+  buttons[n++] = tr("Try again");
+  int chosen = kit_message(MSG_WARNING, title, text, buttons, n, n - 1);
+  if (chosen == n - 1)
+    return AGAIN;
+  if (other && chosen == 1) {
+    use_connection(!config.away);
+    return AGAIN;
+  }
+  return STOP;
+}
+
+/* A PC that does not answer at home is woken up, and waited for this long. */
+#define WAKE_WAIT_S 75
+
+/* Step 1: the PC. */
+static outcome find_pc(device_info_t *pc) {
+  if (!find_address(pc))
+    return STOP;
+  LOGI("host", "%s: %s connection", pc->name, config.away ? "Away" : "Home");
+  http_set_cancel(start_waits);
+  int ret = play_open_pc(&server, pc->name, server_address, pc->port);
+  if (ret == GS_IO_ERROR || ret == GS_FAILED || ret == GS_CANCELLED) {
+    /* asleep? A signal wakes it up, then it needs half a minute or more */
+    if (!start.cancelled && !config.away && pc->mac[0] && wake_pc_start(pc->mac, pc->internal)) {
+      SceUInt64 began = sceKernelGetProcessTimeWide();
+      LOGI("host", "%s does not answer: woken up, waited for %d s", pc->name, WAKE_WAIT_S);
+      while (!start.cancelled && ret != GS_OK) {
+        unsigned s = (unsigned)((sceKernelGetProcessTimeWide() - began) / 1000000);
+        if (s >= WAKE_WAIT_S)
+          break;
+        snprintf(start.note, sizeof(start.note), tr("The PC is asleep: waking it up (%u s)"), s);
+        start.part = 0.06f + 0.16f * s / WAKE_WAIT_S;
+        SceUInt64 next = sceKernelGetProcessTimeWide() + 2 * 1000 * 1000ULL;
+        while (!start.cancelled && sceKernelGetProcessTimeWide() < next)
+          start_frame();
+        if (!start.cancelled)
+          ret = play_open_pc(&server, pc->name, server_address, pc->port);
+      }
+      wake_pc_stop();
+    }
+  }
+  http_set_cancel(NULL);
+  if (start.cancelled)
+    return STOP;
+  if (ret == GS_OK) {
+    /* The status asked in clear always says "not paired": one more try over
+     * the secure way before believing it, a packet may have been lost. */
+    if (!server.paired)
+      gs_update_status(&server);
+    return DONE;
+  }
+  if (ret == GS_OUT_OF_MEMORY || ret == GS_INVALID || ret == GS_UNSUPPORTED_VERSION || ret == GS_ERROR) {
+    play_say_unreachable(ret, pc->name);
+    return STOP;
+  }
+  return say_no_answer(pc);
+}
+
+/* ---------------- the stream ---------------- */
+
+/* Settings that only take effect when a stream starts. Remembered then: if
+ * they differ when a paused stream is resumed, a new stream is offered
+ * (juanjsebgarcia/vita-moonlight offers a restart too). */
+typedef struct {
+  int width, height, fps, bitrate, packet_size;
+  bool sops, localaudio, rfi, crop;
+  int display_mode;
+  bool low_latency_audio;
+  int reorder_wait_ms;
+  bool immediate_flip;
+} start_settings;
+
+static start_settings started_with;
+
+/* The settings of this game (games_options) take the place of the usual ones
+ * for the time of its stream. */
+static struct {
+  bool on;
+  int id, usual_display, display, kbps;
+} own;
+
+static void own_settings_begin(int id) {
+  game_options o = games_options(id);
+  own.on = true;
+  own.id = id;
+  own.usual_display = config.display_mode;
+  own.kbps = o.kbps;
+  if (o.display)
+    config.display_mode = o.display;
+  own.display = config.display_mode;
+}
+
+/* A display chosen in the in-game menu is kept where the game had it from:
+ * its own setting, else the usual one. */
+static void own_settings_end(void) {
+  if (!own.on)
+    return;
+  own.on = false;
+  if (config.display_mode != own.display) {
+    game_options o = games_options(own.id);
+    if (!o.display)
+      return;
+    o.display = config.display_mode;
+    games_set_options(&o);
+  }
+  config.display_mode = own.usual_display;
+}
+
+static int stream_kbps(void) {
+  return own.on && own.kbps ? own.kbps : config_stream_bitrate(&config);
+}
+
+static start_settings read_start_settings(void) {
+  start_settings s;
+  memset(&s, 0, sizeof(s));   /* padding too, for memcmp */
+  s.width = config.stream.width;
+  s.height = config.stream.height;
+  s.fps = config.stream.fps;
+  s.bitrate = stream_kbps();
+  s.packet_size = config.stream.packetSize;
+  s.sops = config.sops;
+  s.localaudio = config.localaudio;
+  s.rfi = config.enable_ref_frame_invalidation;
+  s.crop = config.center_region_only;
+  s.display_mode = config.display_mode;
+  s.low_latency_audio = config.low_latency_audio;
+  s.reorder_wait_ms = config.video_reorder_wait_ms;
+  s.immediate_flip = config.test_immediate_flip;
+  return s;
+}
+
+/* The exact refresh rate of the Vita (59.94), so that the PC captures and
+ * encodes at the cadence of the screen. Sunshine only accepts it within 1 % of
+ * the frame rate asked: halved for 30, left at 0 (not sent) for the rates that
+ * do not divide the screen's. */
+static int refresh_rate_x100(void) {
+  float hz = 0.0f;
+  int rate = 0;
+  if (config.stream.fps > 0 && sceDisplayGetRefreshRate(&hz) == 0 && hz > 1.0f) {
+    int divisor = (int)(hz / config.stream.fps + 0.5f);
+    float target = divisor >= 1 ? hz / divisor : 0.0f, ratio = target / config.stream.fps;
+    if (ratio > 0.99f && ratio < 1.01f)
+      rate = (int)(target * 100.0f + 0.5f);
+  }
+  LOGI("stream", "Vita screen %.4f Hz: rate sent to the PC %d (x100, 0 = not sent)", hz, rate);
+  return rate;
+}
+
+static void log_start(int id, const STREAM_CONFIGURATION *stream) {
+  LOGI("stream", "%s app %d: %dx%d at %d fps, %d kbps%s, packets %d bytes, %s connection, adapt the PC screen %d, "
+       "sound on the PC %d",
+       server.currentGame == id ? "resuming" : "launching", id, stream->width, stream->height, stream->fps,
+       stream->bitrate, own.kbps ? " (this game's own)" : "", stream->packetSize, config.away ? "Away" : "Home",
+       config.sops, config.localaudio);
+  LOGI("stream", "display mode %d, low-latency sound %d, reorder wait %d ms, go on after a loss %d, clocks %d, "
+       "reference frame invalidation %d, controller type %d, touch mode %d",
+       config.display_mode, config.low_latency_audio, config.video_reorder_wait_ms, config.continue_on_loss,
+       config.boost_clocks, config.enable_ref_frame_invalidation, config.controller_type, config.touchscreen_mode);
+  log_system_state("before the stream");
+}
+
+/* Starts the stream of a game (launch, or resume when the PC already runs
+ * it). visible: with the steps on screen and its failures said; otherwise a
+ * reconnection, which draws its own screen between its tries. */
+static outcome start_stream(int id, bool visible) {
+  const SceUInt64 began = sceKernelGetProcessTimeWide();
+  log_session_mark();      /* the session's file ends with the log from here */
+  gui_perf_page(NULL);     /* the timing of the menu page ends here */
+  /* A copy of the settings: gs_start_app writes the input key in it for
+   * LiStartConnection, and both may adjust it. */
+  STREAM_CONFIGURATION stream = config.stream;
+  stream.bitrate = stream_kbps();
+  stream.clientRefreshRateX100 = 0;
+  log_start(id, &stream);
+
+  vitapower_busy_begin();
+  if (visible) {
+    start_step(STEP_GAME, 0.3f);
+    if (start.cancelled) {
+      vitapower_busy_end();
+      return STOP;
+    }
+    http_set_cancel(start_waits);
+  }
+  int ret = gs_start_app(&server, &stream, id, config.sops, config.localaudio, 1);
+  http_set_cancel(NULL);
+  if (ret < 0 || start.cancelled) {
+    vitapower_busy_end();
+    if (start.cancelled && visible)
+      return STOP;
+    LOGE("stream", "the PC refused to start the game: %d %s", ret, detail());
+    if (!visible)
+      return STOP;
+    if (ret == GS_NOT_SUPPORTED_4K || ret == GS_NOT_SUPPORTED_MODE) {
+      kit_error(tr("The PC cannot stream at this size"),
+                tr("It was asked for %d x %d at %d fps. Choose another resolution in Settings, Picture."),
+                config.stream.width, config.stream.height, config.stream.fps);
+      return STOP;
+    }
+    const char *const buttons[] = {tr("Close"), tr("Try again")};
+    char text[256];
+    snprintf(text, sizeof(text), tr("Look at the PC: a window may be waiting for an answer. (%s)"), detail());
+    return kit_message(MSG_WARNING, tr("The PC could not start the game"), text, buttons, 2, 1) == 1 ? AGAIN : STOP;
+  }
+  LOGI("stream", "the PC started the app in %u ms", (unsigned)((sceKernelGetProcessTimeWide() - began) / 1000));
+  server.currentGame = id;
+
+  stream.clientRefreshRateX100 = refresh_rate_x100();
+  config.stream.clientRefreshRateX100 = stream.clientRefreshRateX100;   /* for the session's file */
+  DECODER_RENDERER_CALLBACKS *video = platform_get_video(VITA);
+  if (config.enable_ref_frame_invalidation)
+    video->capabilities |= CAPABILITY_REFERENCE_FRAME_INVALIDATION_AVC;
+  else
+    video->capabilities &= ~CAPABILITY_REFERENCE_FRAME_INVALIDATION_AVC;
+  /* 10 ms sound packets: moonlight-common-c asks for them when the renderer
+   * declares a slow Opus decoder. 5 ms ones were tried in 1.6.0-beta.3 and
+   * overflowed its queue at the first Wi-Fi freeze. */
+  AUDIO_RENDERER_CALLBACKS *audio = platform_get_audio(VITA);
+  if (audio)
+    audio->capabilities |= CAPABILITY_SLOW_OPUS_DECODER;
+
+  wake_pc_stop();          /* the network is for the stream now */
+  stream_stats_set_app(id, open_game.name, open_game.pc);
+  started_with = read_start_settings();
+  LiSetVideoReorderWaitUs((uint32_t)(config.video_reorder_wait_ms > 0 ? config.video_reorder_wait_ms : 0) * 1000);
+  if (visible)
+    games_covers_free();   /* the stream needs the memory */
+  settings_probe_wait();   /* the decoder probe of the start-up uses the decoder too */
+  if (visible) {
+    start_step(STEP_STREAM, 0.5f);
+    connection_set_stage_hook(start_stage);
+  }
+  ret = LiStartConnection(&server.serverInfo, &stream, &connection_callbacks, video, audio, NULL,
+                          config.fullscreen ? DISPLAY_FULLSCREEN : 0, NULL, 0);
+  connection_set_stage_hook(NULL);
+  vitapower_busy_end();
+  if (ret == 0) {
+    open_game.id = id;
+    LOGI("stream", "started in %u ms", (unsigned)((sceKernelGetProcessTimeWide() - began) / 1000));
+    return DONE;
+  }
+  guilib_free_moon();      /* failed before the video: nothing else draws */
+  if (start.cancelled && visible)
+    return STOP;
+  LOGE("stream", "could not start: step %s, error %d", LiGetStageName(connection_stage), ret);
+  if (!visible)
+    return STOP;
+  const char *const buttons[] = {tr("Close"), tr("Try again")};
+  char text[400];
+  snprintf(text, sizeof(text), "%s (%s, %d)",
+           config.away ? tr("The PC answered, but the stream did not get through: check the ports open on the box.")
+                       : tr("The PC answered, but the stream did not get through: a firewall on the PC may block it."),
+           LiGetStageName(connection_stage), ret);
+  return kit_message(MSG_WARNING, tr("The stream could not start"), text, buttons, 2, 1) == 1 ? AGAIN : STOP;
+}
+
+/* ---------------- while it runs ---------------- */
+
+static bool wifi_connected(void) {
+  int state = 0;
+  return sceNetCtlInetGetState(&state) >= 0 && state == SCE_NETCTL_STATE_CONNECTED;
+}
+
+static struct {
+  char title[160], text[192];
+  float part;
+} lost;
+
+static void draw_lost(void) {
+  theme_topbar(NULL);
+  guilib_draw_moon(moon_phase((unsigned)(lost.part * 1000), 1000), 188, 198, 1.0f, 1.0f);
+  theme_text_fit(START_X, 236, TH_TEXT, TS_TITLE, tr("Connection lost"), K_RIGHT - START_X);
+  kit_text(START_X, 268, TS_HINT, TH_TEXT2, lost.text, K_RIGHT - START_X, 3, 22);
+  kit_bar(START_X, 330, 400, 4, lost.part);
+  const theme_hint_item hint = {theme_cancel_glyph(), tr("Cancel")};
+  kit_hints(&hint, 1, START_X);
+}
+
+typedef enum { RECONNECTED, RECONNECT_CANCELLED, RECONNECT_FAILED, RECONNECT_GAME_CLOSED } reconnect_result;
+
+/* A stream was lost while it ran (Wi-Fi drop, sleep): waits for the Wi-Fi and
+ * starts the stream of the same game again; the game kept running on the PC.
+ * Tries every RECONNECT_RETRY_MS for RECONNECT_GIVE_UP_MS, until cancelled. */
+static reconnect_result reconnect(int id) {
+  LOGW("reconn", "stream lost (%s, code %d): reconnecting", connection_error_name(connection_last_error()),
+       connection_last_error());
+  const SceUInt64 began = sceKernelGetProcessTimeWide();
+  SceUInt64 next_try = began + 1000 * 1000ULL;   /* the PC has to notice that the old stream is gone */
+  int attempt = 0;
+  bool wifi_logged = true;
+  read_buttons();   /* a button held from the game does not count as a press */
+  gui_touch_reset();
+
+  while (sceKernelGetProcessTimeWide() - began < RECONNECT_GIVE_UP_MS * 1000ULL) {
+    bool wifi = wifi_connected();
+    if (wifi != wifi_logged) {
+      LOGI("reconn", "Wi-Fi %s", wifi ? "back" : "not connected");
+      wifi_logged = wifi;
+    }
+    if (wifi)
+      snprintf(lost.text, sizeof(lost.text), tr("Reconnecting to %s. The game is still open."), open_game.pc);
+    else
+      snprintf(lost.text, sizeof(lost.text), "%s", tr("Waiting for the Wi-Fi. The game is still open on the PC."));
+    unsigned ms = (unsigned)((sceKernelGetProcessTimeWide() - began) / 1000);
+    lost.part = (float)ms / RECONNECT_GIVE_UP_MS;
+    kit_input input;
+    kit_read(&input);
+    kit_begin();
+    draw_lost();
+    kit_end();
+    if (kit_cancel(&input)) {
+      LOGI("reconn", "cancelled after %d tries", attempt);
+      return RECONNECT_CANCELLED;
+    }
+    if (!wifi || sceKernelGetProcessTimeWide() < next_try)
+      continue;
+    attempt++;
+    LOGI("reconn", "try %d, %u ms after the loss", attempt, ms);
+    if (connection_get_status() == LI_DISCONNECTED)
+      connection_reset();
+    connection_paired();
+    guilib_free_moon();   /* a try that works goes straight into the game */
+    if (start_stream(id, false) == DONE) {
+      LOGI("reconn", "reconnected after %d tries, %u ms after the loss", attempt,
+           (unsigned)((sceKernelGetProcessTimeWide() - began) / 1000));
+      return RECONNECTED;
+    }
+    /* Closed on the PC meanwhile? Resuming can never work then, and starting
+     * it again is not what was lost. */
+    if (gs_update_status(&server) == GS_OK && server.currentGame == 0) {
+      LOGW("reconn", "the game is no longer running on the PC: no more tries");
+      return RECONNECT_GAME_CLOSED;
+    }
+    next_try = sceKernelGetProcessTimeWide() + RECONNECT_RETRY_MS * 1000ULL;
+  }
+  LOGW("reconn", "gave up after %d tries", attempt);
+  return RECONNECT_FAILED;
+}
+
+/* Ends the stream and starts a new one of the same game, which stays open. */
+static outcome restart_stream(int id) {
+  start_begin(open_game.name, open_game.pc);
+  start.step = STEP_GAME;
+  connection_terminate();
+  SceUInt64 until = sceKernelGetProcessTimeWide() + 1000 * 1000ULL;   /* the PC has to notice */
+  while (sceKernelGetProcessTimeWide() < until)
+    start_frame();
+  connection_reset();
+  connection_paired();
+  return start_stream(id, true);
+}
+
+static bool close_game(void);
+
+/* The stream runs on its own threads: waits here until it is paused or ends. */
+static bool played = false;
+
+static void while_playing(int id) {
+  int quick_losses = 0;
+  played = true;
+  for (;;) {
+    const SceUInt64 began = sceKernelGetProcessTimeWide();
+    while (connection_is_connected())
+      sceKernelDelayThread(100 * 1000);
+    /* asked from the in-game menu: the same game again, on a new connection */
+    if (quickmenu_take_restart_request() && connection_get_status() == LI_MINIMIZED) {
+      LOGI("stream", "restarted from the in-game menu");
+      if (restart_stream(id) != DONE)
+        break;
+      continue;
+    }
+    if (connection_get_status() != LI_DISCONNECTED || !connection_was_lost() || !config.auto_reconnect)
+      break;
+    unsigned ran_ms = (unsigned)((sceKernelGetProcessTimeWide() - began) / 1000);
+    if (!reconnect_should_retry(&quick_losses, ran_ms)) {
+      LOGW("reconn", "stream lost %d times soon after starting: no more reconnection", quick_losses);
+      kit_error(tr("The connection keeps dropping"), "%s",
+                tr("The game is still open on the PC: start it again to go on. Closer to the box, it should hold."));
+      break;
+    }
+    reconnect_result r = reconnect(id);
+    if (r == RECONNECTED)
+      continue;
+    connection_close_idle();   /* a failed try leaves the session open */
+    guilib_free_moon();
+    if (r == RECONNECT_FAILED)
+      kit_error(tr("The connection did not come back"), "%s",
+                tr("The game should still be open on the PC: start it again to go on."));
+    else if (r == RECONNECT_GAME_CLOSED) {
+      kit_error(tr("The game is closed"), "%s", tr("It is no longer running on the PC."));
+      open_game.id = 0;
+    }
+    break;
+  }
+
+  own_settings_end();
+  if (quickmenu_take_config_changed())
+    config_save(config_path, &config);
+  if (quickmenu_take_quit_request() && connection_get_status() == LI_MINIMIZED) {
+    close_game();
+    return;
+  }
+  if (connection_get_status() == LI_MINIMIZED)
+    open_game.paused_at = sceKernelGetProcessTimeWide();
+  else if (connection_get_status() != LI_DISCONNECTED)
+    connection_close_idle();
+}
+
+/* ---------------- one game ---------------- */
+
+/* Quits what is open on the PC, on the session already opened. */
+static bool close_game(void) {
+  char text[160];
+  snprintf(text, sizeof(text), tr("Quitting %s..."), open_game.name);
+  kit_busy(text);
+  /* A paused stream ends first: otherwise quitting the game ends it on the PC,
+   * and moonlight-common-c says so from its own thread meanwhile. */
+  int status = connection_get_status();
+  if (status == LI_MINIMIZED || status == LI_CONNECTED)
+    connection_terminate();
+  connection_close_idle();
+  vitapower_busy_begin();
+  int ret = gs_quit_app(&server);
+  vitapower_busy_end();
+  log_write(ret == GS_OK ? LOG_INFO : LOG_ERROR, "host", "quit the game: %s (%d) %s", ret == GS_OK ? "done" : "failed",
+            ret, ret == GS_OK ? "" : detail());
+  if (ret != GS_OK) {
+    kit_error(tr("The game could not be closed"), tr("Close it on the PC. (%s)"), detail());
+    return false;
+  }
+  server.currentGame = 0;
+  open_game.id = 0;
+  return true;
+}
+
+/* Another game is open on the PC: quit it for this one? */
+static bool make_room(const char *open_name, const char *name) {
+  char title[256];
+  snprintf(title, sizeof(title), tr("%s is open on the PC"), open_name);
+  if (!kit_ask(title, tr("Only one game runs at a time. Anything not saved in it would be lost."),
+               tr("Quit it and play"), true))
+    return false;
+  LOGI("host", "switching from app %d to %s", server.currentGame, name);
+  return close_game();
+}
+
+static outcome start_game(int id, const char *name) {
+  device_info_t *pc = games_pc();
+  if (!pc)
+    return STOP;
+  start_begin(name, pc->name);
+  outcome found = find_pc(pc);
+  if (found != DONE)
+    return found;
+  start_step(STEP_GAME, 0.24f);
+  char pc_name[128];
+  TEXT_SET(pc_name, pc->name);
+  if (!server.paired) {
+    char title[192];
+    snprintf(title, sizeof(title), tr("%s no longer knows this Vita"), pc_name);
+    if (!kit_ask(title, tr("Its pairing was removed on the PC. Pair it again: it takes a minute."), tr("Pair"), false))
+      return STOP;
+    return add_pc_pair_again(pc) ? AGAIN : STOP;
+  }
+  connection_reset();
+  connection_paired();
+  if (server.currentGame != 0 && server.currentGame != id) {
+    const game_entry *other = games_find(server.currentGame);
+    snprintf(open_game.name, sizeof(open_game.name), "%s", other ? other->name : tr("Another game"));
+    open_game.id = server.currentGame;
+    if (!make_room(open_game.name, name)) {
+      connection_close_idle();
+      return STOP;
+    }
+    start_begin(name, pc_name);
+    connection_reset();
+    connection_paired();
+  }
+  snprintf(open_game.pc, sizeof(open_game.pc), "%s", pc_name);
+  snprintf(open_game.name, sizeof(open_game.name), "%s", name);
+  outcome started = start_stream(id, true);
+  if (started != DONE) {
+    connection_close_idle();
+    open_game.id = server.currentGame;
+    return started;
+  }
+  while_playing(id);
+  return DONE;
+}
+
+/* A line on the way back to the menus: how the session went. */
+static void say_how_it_went(int id) {
+  static const char *const k_ratings[] = {NULL, N_("good connection"), N_("average connection"), N_("poor connection")};
+  const session_entry *last = sessions_last_of(id);
+  if (!played || play_paused() || !last || !k_ratings[session_rate(last)])
+    return;
+  char length[32];
+  say_length(last->seconds, length, sizeof(length));
+  kit_toast("%s \xC2\xB7 %s \xC2\xB7 %s", last->name, length, tr(k_ratings[session_rate(last)]));
+}
+
+void play_game(int id, const char *name) {
+  games_update_stop();
+  stop_host_scan_thread();
+  vitapower_config(config);
+  vitainput_config(config);
+  played = false;
+
+  if (play_paused() && open_game.id != id) {
+    if (!make_room(open_game.name, name))
+      return;
+  }
+  if (play_paused()) {
+    own_settings_begin(id);
+    start_settings now = read_start_settings();
+    quickmenu_set_context(open_game.pc, open_game.name);
+    const char *const buttons[] = {tr("Not now"), tr("Restart the stream")};
+    outcome back = DONE;
+    if (memcmp(&now, &started_with, sizeof(now)) != 0 &&
+        kit_message(MSG_QUESTION, tr("Some settings need a new stream"),
+                    tr("You changed settings that only apply when a stream starts. The game stays open."), buttons, 2, 1) == 1) {
+      LOGI("stream", "restarting the stream to apply new settings");
+      back = restart_stream(id);
+    } else if (play_paused()) {
+      ui_end();
+      gui_perf_page(NULL);
+      games_covers_free();
+      sceKernelDelayThread(300 * 1000);   /* lets the button be released */
+      connection_resume();
+    }
+    if (back == DONE && connection_get_status() != LI_DISCONNECTED)
+      while_playing(id);
+    else
+      own_settings_end();
+  } else {
+    quickmenu_set_context(games_pc() ? games_pc()->name : "", name);
+    outcome o;
+    do {
+      own_settings_begin(id);
+      o = start_game(id, name);
+      own_settings_end();
+    } while (o == AGAIN);
+    connection_close_idle();
+  }
+  guilib_free_moon();
+  gui_touch_reset();
+  shell_stale();
+  say_how_it_went(id);
+}
+
+bool play_quit(void) {
+  games_update_stop();
+  if (play_paused())
+    return close_game();
+  /* open on the PC, but not from here: the PC is asked first */
+  device_info_t *pc = games_pc();
+  if (!pc || !find_address(pc))
+    return false;
+  kit_busy(tr("Asking the PC..."));
+  int ret = play_open_pc(&server, pc->name, server_address, pc->port);
+  if (ret != GS_OK) {
+    play_say_unreachable(ret, pc->name);
+    return false;
+  }
+  if (server.currentGame == 0) {   /* closed meanwhile */
+    open_game.id = 0;
+    return true;
+  }
+  return close_game();
+}
+
+/* ---------------- what is open ---------------- */
+
+bool play_paused(void) {
+  return connection_get_status() == LI_MINIMIZED;
+}
+
+int play_open_id(void) {
+  return open_game.id;
+}
+
+const char *play_paused_pc(void) {
+  return open_game.pc;
+}
+
+unsigned play_paused_s(void) {
+  return play_paused() ? (unsigned)((sceKernelGetProcessTimeWide() - open_game.paused_at) / 1000000) : 0;
+}
+
+void play_note_open(int id, const char *name) {
+  if (play_paused())
+    return;
+  open_game.id = id;
+  snprintf(open_game.name, sizeof(open_game.name), "%s", name ? name : "");
+}
+
+void play_leave(void) {
+  if (connection_get_status() != LI_DISCONNECTED) {
+    connection_terminate();
+    connection_close_idle();
+  }
+}
+
+#ifdef UI_PREVIEW
+void play_preview_steps(const char *game, const char *pc, int step, float part, const char *note) {
+  start_begin(game, pc);
+  start.step = step;
+  start.part = start.shown = part;
+  snprintf(start.note, sizeof(start.note), "%s", note ? note : "");
+  start_frame();
+}
+
+void play_preview_reconnect(const char *pc, int seconds) {
+  snprintf(lost.text, sizeof(lost.text), tr("Reconnecting to %s. The game is still open."), pc);
+  lost.part = seconds * 1000.0f / RECONNECT_GIVE_UP_MS;
+  kit_begin();
+  draw_lost();
+  kit_end();
+}
+
+void play_preview_paused(const char *pc, int id, const char *name) {
+  snprintf(open_game.pc, sizeof(open_game.pc), "%s", pc);
+  snprintf(open_game.name, sizeof(open_game.name), "%s", name);
+  open_game.id = id;
+  open_game.paused_at = sceKernelGetProcessTimeWide() - 130 * 1000000ULL;
+}
+#endif

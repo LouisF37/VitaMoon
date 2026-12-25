@@ -268,13 +268,6 @@ bool theme_prewarm(SceUInt64 budget_us, float *part) {
   return finished;
 }
 
-void theme_init(void) {
-  theme_init_display();
-  theme_load_fonts();
-  while (!theme_prewarm((SceUInt64)-1, NULL))
-    ;
-}
-
 static th_face *face_for(int size) {
   th_face *best = &faces[0];
   for (int i = 1; i < FACE_COUNT; i++) {
@@ -307,13 +300,6 @@ unsigned int theme_color(unsigned int color) {
   return (color & 0x00FFFFFF) | (a << 24);
 }
 
-float theme_approach(float current, float target) {
-  float d = target - current;
-  if (d > -0.5f && d < 0.5f)
-    return target;
-  return current + d * 0.34f;
-}
-
 static unsigned int mix(unsigned int a, unsigned int b, float t) {
   unsigned int out = 0;
   for (int shift = 0; shift < 32; shift += 8) {
@@ -325,11 +311,35 @@ static unsigned int mix(unsigned int a, unsigned int b, float t) {
 
 /* ---------------- text ---------------- */
 
+/* Widths already measured: a screen measures the same labels at every frame,
+ * and each measure looks every glyph up. A text is told by a 64-bit mark of its
+ * bytes and size: two different ones never share it in practice. */
+#define WIDTH_CACHE 1024
+static struct {
+  uint64_t mark;
+  int width;
+} width_cache[WIDTH_CACHE];
+
+static uint64_t text_mark(int size, const char *text) {
+  uint64_t h = 14695981039346656037ull;   /* FNV-1a */
+  for (const unsigned char *p = (const unsigned char *)text; *p; p++)
+    h = (h ^ *p) * 1099511628211ull;
+  h = (h ^ (uint64_t)size) * 1099511628211ull;
+  return h ? h : 1;
+}
+
 int theme_text_width(int size, const char *text) {
   if (!text || !*text)
     return 0;
+  uint64_t mark = text_mark(size, text);
+  int slot = (int)((mark ^ (mark >> 32)) % WIDTH_CACHE);
+  if (width_cache[slot].mark == mark)
+    return width_cache[slot].width;
   th_face *f = face_for(size);
-  return vita2d_font_text_width(face_font(f, text), f->size, text);
+  int width = vita2d_font_text_width(face_font(f, text), f->size, text);
+  width_cache[slot].mark = mark;
+  width_cache[slot].width = width;
+  return width;
 }
 
 void theme_prepare_text(int size, const char *text) {
@@ -351,13 +361,6 @@ void theme_text_scaled(float x, float y, unsigned int color, int face_size, floa
                         (unsigned int)(size + 0.5f), text);
 }
 
-int theme_text_width_scaled(int face_size, float size, const char *text) {
-  if (!text || !*text || size < 1.0f)
-    return 0;
-  th_face *f = face_for(face_size);
-  return vita2d_font_text_width(face_font(f, text), (unsigned int)(size + 0.5f), text);
-}
-
 void theme_text_right(float right, float y, unsigned int color, int size, const char *text) {
   theme_text(right - theme_text_width(size, text), y, color, size, text);
 }
@@ -366,34 +369,13 @@ void theme_text_center(float cx, float y, unsigned int color, int size, const ch
   theme_text(cx - theme_text_width(size, text) / 2.0f, y, color, size, text);
 }
 
-/* Texts already seen to fit their width: menus fit the same labels at every
- * frame, and measuring them each time showed in the frame rate of Settings.
- * A table of hashes of (size, width, text); a text that does not fit is
- * measured again, which is rare. */
-#define FIT_CACHE 256
-static uint32_t fit_cache[FIT_CACHE];
-
-static uint32_t fit_key(int size, int max_w, const char *text) {
-  uint32_t h = 2166136261u;   /* FNV-1a */
-  for (const unsigned char *p = (const unsigned char *)text; *p; p++)
-    h = (h ^ *p) * 16777619u;
-  h = (h ^ (uint32_t)size) * 16777619u;
-  h = (h ^ (uint32_t)max_w) * 16777619u;
-  return h ? h : 1;
-}
-
 void theme_ellipsize(int size, const char *text, int max_w, char *out, int outlen) {
   static const char ellipsis[] = "\xE2\x80\xA6"; /* U+2026 */
   snprintf(out, outlen, "%s", text ? text : "");
   if (max_w <= 0 || !*out)
     return;
-  uint32_t key = fit_key(size, max_w, out);
-  if (fit_cache[key % FIT_CACHE] == key)
+  if (theme_text_width(size, out) <= max_w)
     return;
-  if (theme_text_width(size, out) <= max_w) {
-    fit_cache[key % FIT_CACHE] = key;
-    return;
-  }
 #ifdef UI_PREVIEW
   fprintf(stderr, "TRUNCATED (%d px > %d): %s\n", theme_text_width(size, out), max_w, out);
 #endif
@@ -422,12 +404,6 @@ void theme_text_fit_right(float right, float y, unsigned int color, int size, co
   char buf[256];
   theme_ellipsize(size, text, max_w, buf, sizeof(buf));
   theme_text_right(right, y, color, size, buf);
-}
-
-void theme_text_fit_center(float cx, float y, unsigned int color, int size, const char *text, int max_w) {
-  char buf[256];
-  theme_ellipsize(size, text, max_w, buf, sizeof(buf));
-  theme_text_center(cx, y, color, size, buf);
 }
 
 int theme_wrap(int size, const char *text, int max_w, char lines[][256], int max_lines) {
@@ -568,14 +544,15 @@ void theme_rect(float x, float y, float w, float h, unsigned int color) {
 
 /* Rounded rectangle as one triangle fan: no overlapping pieces, so translucent
  * colours stay uniform. */
-void theme_rounded_rect(float x, float y, float w, float h, float r, unsigned int color) {
+void theme_rounded_vgradient(float x, float y, float w, float h, float r, unsigned int top, unsigned int bottom) {
   if (w <= 0 || h <= 0)
     return;
-  color = theme_color(color);
+  top = theme_color(top);
+  bottom = theme_color(bottom);
   if (r * 2 > w) r = w / 2;
   if (r * 2 > h) r = h / 2;
-  if (r < 1.0f) {
-    vita2d_draw_rectangle(x, y, w, h, color);
+  if (r < 1.0f && top == bottom) {
+    vita2d_draw_rectangle(x, y, w, h, top);
     return;
   }
   const int count = 1 + 4 * (CORNER_SEGMENTS + 1) + 1;
@@ -584,23 +561,21 @@ void theme_rounded_rect(float x, float y, float w, float h, float r, unsigned in
     return;
   const float cx[4] = {x + w - r, x + w - r, x + r, x + r};
   const float cy[4] = {y + r, y + h - r, y + h - r, y + r};
-  const float a0[4] = {-M_PI / 2, 0, M_PI / 2, M_PI};
   int k = 0;
-  v[k++] = (vita2d_color_vertex){x + w / 2, y + h / 2, 0.5f, color};
+  v[k++] = (vita2d_color_vertex){x + w / 2, y + h / 2, 0.5f, top == bottom ? top : mix(top, bottom, 0.5f)};
   for (int c = 0; c < 4; c++) {
     for (int i = 0; i <= CORNER_SEGMENTS; i++) {
-      float a = a0[c] + (float)(M_PI / 2) * i / CORNER_SEGMENTS;
-      v[k++] = (vita2d_color_vertex){cx[c] + r * cosf(a), cy[c] + r * sinf(a), 0.5f, color};
+      float a = (float)(-M_PI / 2 + (M_PI / 2) * c + (M_PI / 2) * i / CORNER_SEGMENTS);
+      float vy = cy[c] + r * sinf(a);
+      v[k++] = (vita2d_color_vertex){cx[c] + r * cosf(a), vy, 0.5f, top == bottom ? top : mix(top, bottom, (vy - y) / h)};
     }
   }
   v[k++] = v[1];
   vita2d_draw_array(SCE_GXM_PRIMITIVE_TRIANGLE_FAN, v, k);
 }
 
-void theme_cover_ring(float x, float y, float w, float h, float r) {
-  const float o = THEME_COVER_RING, d = 2.0f;   /* 3 px light, then 2 px dark */
-  theme_rounded_rect(x - o, y - o, w + 2 * o, h + 2 * o, r + o, TH_TEXT);
-  theme_rounded_rect(x - d, y - d, w + 2 * d, h + 2 * d, r + d, theme_alpha(TH_INK, 255));
+void theme_rounded_rect(float x, float y, float w, float h, float r, unsigned int color) {
+  theme_rounded_vgradient(x, y, w, h, r, color, color);
 }
 
 void theme_rounded_outline(float x, float y, float w, float h, float r, unsigned int color) {
@@ -633,6 +608,32 @@ void theme_rounded_outline(float x, float y, float w, float h, float r, unsigned
     v[k++] = (vita2d_color_vertex){px[j], py[j], 0.5f, color};
   }
   vita2d_draw_array(SCE_GXM_PRIMITIVE_LINES, v, k);
+}
+
+void theme_rounded_frame(float x, float y, float w, float h, float r, float t, unsigned int color) {
+  if (w <= 2 * t || h <= 2 * t)
+    return;
+  if (r * 2 > w) r = w / 2;
+  if (r * 2 > h) r = h / 2;
+  const int points = 4 * (CORNER_SEGMENTS + 1);
+  vita2d_color_vertex *v = vita2d_pool_memalign((points + 1) * 2 * sizeof(vita2d_color_vertex), sizeof(vita2d_color_vertex));
+  if (!v)
+    return;
+  color = theme_color(color);
+  const float cx[4] = {x + w - r, x + w - r, x + r, x + r};
+  const float cy[4] = {y + r, y + h - r, y + h - r, y + r};
+  const float ri = r > t ? r - t : 0.0f;
+  int k = 0;
+  for (int n = 0; n <= points; n++) {
+    int c = (n / (CORNER_SEGMENTS + 1)) % 4, i = n % (CORNER_SEGMENTS + 1);
+    if (n == points)
+      c = i = 0;   /* closes the frame */
+    float a = (float)(-M_PI / 2 + (M_PI / 2) * c + (M_PI / 2) * i / CORNER_SEGMENTS);
+    float co = cosf(a), si = sinf(a);
+    v[k++] = (vita2d_color_vertex){cx[c] + r * co, cy[c] + r * si, 0.5f, color};
+    v[k++] = (vita2d_color_vertex){cx[c] + ri * co, cy[c] + ri * si, 0.5f, color};
+  }
+  vita2d_draw_array(SCE_GXM_PRIMITIVE_TRIANGLE_STRIP, v, k);
 }
 
 void theme_circle(float cx, float cy, float r, unsigned int color) {
@@ -686,6 +687,42 @@ void theme_vgradient(float x, float y, float w, float h, unsigned int top, unsig
   vita2d_draw_array(SCE_GXM_PRIMITIVE_TRIANGLE_STRIP, v, 4);
 }
 
+void theme_hgradient(float x, float y, float w, float h, unsigned int left, unsigned int right) {
+  vita2d_color_vertex *v = vita2d_pool_memalign(4 * sizeof(vita2d_color_vertex), sizeof(vita2d_color_vertex));
+  if (!v)
+    return;
+  left = theme_color(left);
+  right = theme_color(right);
+  v[0] = (vita2d_color_vertex){x, y, 0.5f, left};
+  v[1] = (vita2d_color_vertex){x, y + h, 0.5f, left};
+  v[2] = (vita2d_color_vertex){x + w, y, 0.5f, right};
+  v[3] = (vita2d_color_vertex){x + w, y + h, 0.5f, right};
+  vita2d_draw_array(SCE_GXM_PRIMITIVE_TRIANGLE_STRIP, v, 4);
+}
+
+void theme_rounded_texture(const vita2d_texture *tex, float x, float y, float w, float h, float r, float u0, float v0,
+                           float u1, float v1, unsigned int tint) {
+  const int count = 1 + 4 * (CORNER_SEGMENTS + 1) + 1;
+  vita2d_texture_vertex *v = vita2d_pool_memalign(count * sizeof(vita2d_texture_vertex), sizeof(vita2d_texture_vertex));
+  if (!v)
+    return;
+  const float cx[4] = {x + w - r, x + w - r, x + r, x + r};
+  const float cy[4] = {y + r, y + h - r, y + h - r, y + r};
+  int k = 0;
+  for (int n = -1; n < 4 * (CORNER_SEGMENTS + 1); n++) {
+    float px = x + w / 2, py = y + h / 2;   /* the middle of the fan, then its edge */
+    if (n >= 0) {
+      int c = n / (CORNER_SEGMENTS + 1), i = n % (CORNER_SEGMENTS + 1);
+      float a = (float)(-M_PI / 2 + (M_PI / 2) * c + (M_PI / 2) * i / CORNER_SEGMENTS);
+      px = cx[c] + r * cosf(a);
+      py = cy[c] + r * sinf(a);
+    }
+    v[k++] = (vita2d_texture_vertex){px, py, 0.5f, u0 + (u1 - u0) * (px - x) / w, v0 + (v1 - v0) * (py - y) / h};
+  }
+  v[k++] = v[1];
+  vita2d_draw_array_textured(tex, SCE_GXM_PRIMITIVE_TRIANGLE_FAN, v, k, theme_color(tint));
+}
+
 void theme_glass(float x, float y, float w, float h, float r) {
   theme_rounded_rect(x, y + 4, w, h, r, RGBA8(0, 0, 0, 70));   /* soft shadow */
   theme_rounded_rect(x, y, w, h, r, TH_PANEL);
@@ -711,11 +748,6 @@ void theme_toggle(float x, float cy, float knob) {
   theme_rounded_rect(x, cy - h / 2, w, h, h / 2, track);
   theme_rounded_outline(x, cy - h / 2, w, h, h / 2, mix(RGBA8(255, 255, 255, 120), TH_ACCENT_HI, knob));
   theme_circle(x + h / 2 + knob * (w - h), cy, h / 2 - 3.5f, mix(RGBA8(215, 222, 235, 255), TH_TEXT, knob));
-}
-
-void theme_focus(float x, float y, float w, float h) {
-  theme_rounded_rect(x, y, w, h, 8, TH_FILL_FOCUS);
-  theme_rounded_rect(x, y + h * 0.22f, 3, h * 0.56f, 1.5f, TH_TEXT);
 }
 
 void theme_signal(float x, float y, int bars, unsigned int color) {
@@ -809,10 +841,6 @@ void theme_hints_at(const theme_hint_item *items, int count, float cx, float y) 
   }
 }
 
-void theme_hints(const theme_hint_item *items, int count) {
-  theme_hints_at(items, count, WIDTH / 2.0f, TH_HINTS_Y);
-}
-
 int theme_confirm_glyph(void) {
   return config.jp_layout ? GLYPH_CIRCLE : GLYPH_CROSS;
 }
@@ -896,8 +924,3 @@ bool theme_has_mark(void) {
   return logo_mark != NULL;
 }
 
-void theme_header(const char *title) {
-  theme_chevron(30, TH_HEADER_BASE - 10, 8, -1, TH_TEXT2);
-  theme_text(TH_MARGIN, TH_HEADER_BASE, TH_TEXT, TS_TITLE, title);
-  theme_rect(TH_MARGIN, TH_HEADER_LINE, TH_RIGHT - TH_MARGIN, 1, TH_DIVIDER);
-}

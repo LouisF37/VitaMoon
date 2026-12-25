@@ -25,6 +25,9 @@ static const char *test_name = "";
     }                                                                          \
   } while (0)
 
+/* The condition says it all. */
+#define THAT(cond) CHECK(cond, #cond)
+
 #define TEST_END()                                                             \
   (printf("[%s] %d checks, %d failed\n\n", test_name, test_checks, test_failures), \
    test_failures ? 1 : 0)

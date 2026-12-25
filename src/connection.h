@@ -47,8 +47,8 @@ extern CONNECTION_LISTENER_CALLBACKS connection_callbacks;
 extern int connection_stage;
 
 /* Called on the thread that starts the stream (inside LiStartConnection) as
- * each stage begins, before its time is taken; NULL for none. ui_connect.c
- * draws the waiting moon with it. */
+ * each stage begins, before its time is taken; NULL for none. play.c
+ * moves the steps of a start forward with it. */
 void connection_set_stage_hook(void (*hook)(int stage));
 
 int connection_reset();
@@ -66,6 +66,5 @@ bool connection_was_lost();
 const char *connection_error_name(int error_code);
 int connection_last_error();
 
-bool connection_is_ready();
 bool connection_is_connected();
 int connection_get_status();

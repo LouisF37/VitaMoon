@@ -66,10 +66,10 @@
 #include "client.h"
 #include "graphics.h"
 #include "device.h"
-#include "gui/ui.h"
+#include "gui/guilib.h"
 #include "gui/splash.h"
-#include "gui/ui_settings.h"
-#include "util.h"
+#include "gui/settings.h"
+#include "gui/shell.h"
 #include "power/vita.h"
 #include "input/motion.h"
 
@@ -173,9 +173,9 @@ static const char *start_controls(void) {
   return NULL;
 }
 
-/* The decoder sizes for Settings, found in the background (ui_settings.c). */
+/* The decoder sizes for Settings, found in the background (gui/settings.c). */
 static const char *start_decoder_probe(void) {
-  ui_settings_probe_start();
+  settings_probe_start();
   return NULL;
 }
 
@@ -233,5 +233,6 @@ int main(int argc, char* argv[]) {
 
   log_system_state("start-up");
 
-  gui_loop();
+  guilib_init();   /* nothing left to do after the start-up screen */
+  shell_run();
 }

@@ -47,6 +47,7 @@
 
 
 #include "touchabsolute.h"
+#include "touch_zones.h"
 #include "shortcuts.h"
 #include "../connection_overlay.h"
 #include "../gui/quickmenu.h"
@@ -141,26 +142,6 @@ inline void move_mouse(TouchData old, TouchData cur) {
   LiSendMouseMoveEvent(x, y);
 }
 
-
-inline void move_motion(SceMotionState motionState) {
-  const float motion_scalar_x = config.motion_controls_scalar_x;
-  const float motion_scalar_y = config.motion_controls_scalar_y;
-
-  // Get the mouse position.
-  double delta_x = (deviceQuat_old.y-motionState.deviceQuat.y) * (float)MOUSE_SENSITIVITY * motion_scalar_x;
-  double delta_y = (deviceQuat_old.x-motionState.deviceQuat.x) * (float)MOUSE_SENSITIVITY * motion_scalar_y;
-
-  if (delta_x == 0 && delta_y == 0) {
-    return;
-  }
-
-  int x = lround(delta_x * mouse_multiplier);
-  int y = lround(delta_y * mouse_multiplier);
-
-  LiSendMouseMoveEvent(x, y);
-}
-
-
 inline void move_wheel(TouchData old, TouchData cur) {
   int old_y = (old.points[0].y + old.points[1].y) / 2;
   int cur_y = (cur.points[0].y + cur.points[1].y) / 2;
@@ -178,7 +159,6 @@ SceCtrlData pad, pad_old;
 TouchData touch;
 TouchData touch_old, swipe;
 SceTouchData front, back;
-SceMotionState motionState;
 
 int front_state = NO_TOUCH_ACTION;
 /* Where and when the current trackpad touch began (input/tap.h). */
@@ -206,14 +186,8 @@ static void reset_pointer_state(bool release_host_buttons) {
 }
 
 
-//static int special_status;
-
 input_data curr, old;
 int controller_port;
-bool _calibrateGyro = true;
-bool _motionActivated = false;
-bool _motionCalibrated = false;
-int _motionResetCount = 0;
 
 // TODO config
 static int VERTICAL;
@@ -227,42 +201,33 @@ static int HORIZONTAL;
 Section BACK_SECTIONS[4];
 Section FRONT_SECTIONS[4];
 
-inline uint8_t read_backscreen() {
-  for (int i = 0; i < back.reportNum; i++) {
-    int x = lerp(back.report[i].x, 1919, WIDTH);
-    int y = lerp(back.report[i].y, 1087, HEIGHT);
+/* The zones of a panel each finger is over, then those it holds: a finger keeps
+ * the zone it was put down in (touch_zones.h). */
+static touch_zones back_zones, front_zones;
+static bool has_specialkey(int key);
 
-    if ((touch.button & TOUCHSEC_NORTHWEST) == 0) {
-      if (IN_SECTION(BACK_SECTIONS[0], x, y)) {
-        touch.button |= TOUCHSEC_NORTHWEST;
-        continue;
-      }
-    }
-
-    if ((touch.button & TOUCHSEC_NORTHEAST) == 0) {
-      if (IN_SECTION(BACK_SECTIONS[1], x, y)) {
-        touch.button |= TOUCHSEC_NORTHEAST;
-        continue;
-      }
-    }
-
-    if ((touch.button & TOUCHSEC_SOUTHWEST) == 0) {
-      if (IN_SECTION(BACK_SECTIONS[2], x, y)) {
-        touch.button |= TOUCHSEC_SOUTHWEST;
-        continue;
-      }
-    }
-
-    if ((touch.button & TOUCHSEC_SOUTHEAST) == 0) {
-      if (IN_SECTION(BACK_SECTIONS[3], x, y)) {
-        touch.button |= TOUCHSEC_SOUTHEAST;
-        continue;
-      }
-    }
+static uint32_t zones_held(const SceTouchData *panel, const Section sections[4], touch_zones *zones, bool front_panel) {
+  touch_zones_finger now[TOUCH_ZONES_FINGERS];
+  int n = 0;
+  for (int i = 0; i < (int)panel->reportNum && n < TOUCH_ZONES_FINGERS; i++) {
+    int x = lerp(panel->report[i].x, 1919, WIDTH);
+    int y = lerp(panel->report[i].y, 1087, HEIGHT);
+    now[n] = (touch_zones_finger){panel->report[i].id, -1};
+    for (int s = 0; s < 4 && now[n].zone < 0; s++)
+      if (IN_SECTION(sections[s], x, y) && (!front_panel || has_specialkey(s)))
+        now[n].zone = (int8_t)s;
+    n++;
   }
-  return 0;
+  return touch_zones_update(zones, now, n);
 }
 
+static void read_backscreen(void) {
+  static const int k_buttons[4] = {TOUCHSEC_NORTHWEST, TOUCHSEC_NORTHEAST, TOUCHSEC_SOUTHWEST, TOUCHSEC_SOUTHEAST};
+  uint32_t held = zones_held(&back, BACK_SECTIONS, &back_zones, false);
+  for (int s = 0; s < 4; s++)
+    if (held & (1u << s))
+      touch.button |= k_buttons[s];
+}
 
 // Only updates touch.points and touch.finger
 static inline void update_touch_points() {
@@ -278,41 +243,14 @@ static inline void update_touch_points() {
   }
 }
 
-inline uint8_t read_frontscreen() {
-  for (int i = 0; i < front.reportNum; i++) {
-    int x = lerp(front.report[i].x, 1919, WIDTH);
-    int y = lerp(front.report[i].y, 1087, HEIGHT);
+static uint32_t front_held = 0;   /* the corners held by a finger */
 
-    if ((touch.button & TOUCHSEC_SPECIAL_NW) == 0) {
-      if (IN_SECTION(FRONT_SECTIONS[0], x, y)) {
-        touch.button |= TOUCHSEC_SPECIAL_NW;
-        continue;
-      }
-    }
-
-    if ((touch.button & TOUCHSEC_SPECIAL_NE) == 0) {
-      if (IN_SECTION(FRONT_SECTIONS[1], x, y)) {
-        touch.button |= TOUCHSEC_SPECIAL_NE;
-        continue;
-      }
-    }
-
-    if ((touch.button & TOUCHSEC_SPECIAL_SW) == 0) {
-      if (IN_SECTION(FRONT_SECTIONS[2], x, y)) {
-        touch.button |= TOUCHSEC_SPECIAL_SW;
-        continue;
-      }
-    }
-
-    if ((touch.button & TOUCHSEC_SPECIAL_SE) == 0) {
-      if (IN_SECTION(FRONT_SECTIONS[3], x, y)) {
-        touch.button |= TOUCHSEC_SPECIAL_SE;
-        continue;
-      }
-    }
-
-  }
-  return 0;
+static void read_frontscreen(void) {
+  static const int k_buttons[4] = {TOUCHSEC_SPECIAL_NW, TOUCHSEC_SPECIAL_NE, TOUCHSEC_SPECIAL_SW, TOUCHSEC_SPECIAL_SE};
+  front_held = zones_held(&front, FRONT_SECTIONS, &front_zones, true);
+  for (int s = 0; s < 4; s++)
+    if (front_held & (1u << s))
+      touch.button |= k_buttons[s];
 }
 
 inline uint32_t is_pressed(uint32_t defined) {
@@ -621,21 +559,6 @@ void handle_psbutton() {
   }
 }
 
-bool in_front_touchzone() {
-  for (int i = 0; i < touch.finger; i++) {
-    int x = touch.points[i].x;
-    int y = touch.points[i].y;
-    for (int s = 0; s < 4; s++) {
-      if (has_specialkey(s) && IN_SECTION(FRONT_SECTIONS[s], x, y)) {
-        return true;
-      }
-    }
-  }
-
-  return false;
-}
-
-
 void process_touchzones() {
   read_frontscreen();
   special(config.special_keys.nw,
@@ -727,7 +650,7 @@ void process_touch() {
     check_for_double_click(&curr);
   }
 
-  if (in_front_touchzone()) {
+  if (config.enable_front_touchzones && front_held) {
     // A mapped zone bypasses the gestures: a click or swipe in progress would
     // never get its release, leaving the PC's mouse held down.
     if (!touchzone_mouse_suppressed) {
@@ -888,11 +811,12 @@ inline void vitainput_process(void) {
   if (config.rear_touch)
     read_backscreen();
 
-  // In-game quick menu (L + R + SELECT): while it is open, and until every
-  // button is released after it closed, the buttons drive the menu and the
-  // game receives nothing (what it held is released once).
+  // In-game quick menu (L + R + SELECT, or three fingers): while it is open,
+  // and until every button and finger is lifted after it closed, they drive
+  // the menu and the game receives nothing (what it held is released once).
   static bool quickmenu_released = false;
-  if (quickmenu_handle_input(pad.buttons)) {
+  const quickmenu_touch finger = {touch.finger, touch.finger ? touch.points[0].x : 0, touch.finger ? touch.points[0].y : 0};
+  if (quickmenu_handle_input(pad.buttons, finger)) {
     if (!quickmenu_released) {
       release_host_input();
       quickmenu_released = true;

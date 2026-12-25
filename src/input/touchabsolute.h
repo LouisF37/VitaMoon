@@ -13,7 +13,6 @@ typedef struct SceRtcTick SceRtcTick;
 
 
 void touchabsolute_enable(bool enable);
-bool touchabsolute_is_enabled();
 // Forgets the touch state; with release_host_state, first releases on the PC
 // the mouse button and the fingers still down.
 void touchabsolute_reset(bool release_host_state);

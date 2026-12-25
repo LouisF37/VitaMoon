@@ -20,7 +20,7 @@ void netwarn_prepare_text(void) {
   theme_prepare_text(TS_SMALL, words(2));
 }
 
-void netwarn_draw(int level, bool phrase, int style, bool stats_shown) {
+void netwarn_draw(int level, bool phrase, int style, int below) {
   if (level <= 0)
     return;
   unsigned int color = level >= 2 ? TH_ERR : TH_WARN;
@@ -40,13 +40,13 @@ void netwarn_draw(int level, bool phrase, int style, bool stats_shown) {
     }
     float w = 14 + 18 + 10 + text_w + 16;
     float x = (SCREEN_W - w) / 2.0f;
-    float y = stats_shown ? 46 : 10;
+    float y = below + 10;
     theme_rounded_rect(x, y, w, 30, 15, TH_PANEL);
     theme_rounded_outline(x, y, w, 30, 15, (color & 0x00FFFFFF) | (150u << 24));
     theme_signal(x + 14, y + 22, bars, color);
     theme_text(x + 14 + 18 + 10, y + 20, TH_TEXT, TS_SMALL, text);
   } else {
-    float x = SCREEN_W - 10 - 36, y = 10;
+    float x = SCREEN_W - 16 - 36, y = below + 10;
     theme_rounded_rect(x, y, 36, 26, 13, TH_PANEL);
     theme_rounded_outline(x, y, 36, 26, 13, (color & 0x00FFFFFF) | (150u << 24));
     theme_signal(x + 9, y + 20, bars, color);

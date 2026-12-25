@@ -110,6 +110,8 @@ int LiStartConnection(PSERVER_INFORMATION server, PSTREAM_CONFIGURATION config, 
   return 0;
 }
 
+void LiInterruptConnection(void) { preview_record("interrupt"); }
+
 /* As moonlight-common-c: undoes the stages started, nothing when none was. */
 void LiStopConnection(void) {
   if (!stream_open)

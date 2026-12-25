@@ -8,8 +8,11 @@ out="${1:-$here/out}"
 : > "$out/report.txt"
 for lang in en fr es; do
   mkdir -p "$out/$lang"
-  for scenario in splash home home_empty home_no_games home_paused home_pc_off help_wifi home_wifi home_bt settings settings_change settings_pages sky_setting library library_stats library_running dialogs restart connecting reconnect quickmenu net_warning settings_help pairing away away_pcs away_at_home away_at_home_pcs away_settings home_no_answer home_away_only home_away_only_pcs away_hero_no_address away_hero_unreachable; do
+  for scenario in splash games games_open pcs sessions sessions_none settings settings_all help start messages messages_start messages_other first_launch add_pc quickmenu net_warning; do
     "$out/preview" "$scenario" "$lang" "$out/$lang" 2>> "$out/report.$lang.tmp" || echo "$lang/$scenario: exit $?" >> "$out/report.txt"
+  done
+  for state in off none none_off version away away_only at_home no_pc; do
+    PREVIEW_STATE=$state "$out/preview" games_states "$lang" "$out/$lang" 2>> "$out/report.$lang.tmp" || echo "$lang/games_states $state: exit $?" >> "$out/report.txt"
   done
   sort -u "$out/report.$lang.tmp" | sed "s/^/[$lang] /" >> "$out/report.txt"
   rm -f "$out/report.$lang.tmp"
@@ -25,7 +28,7 @@ done
 
 # Covers instead of tiles (PREVIEW_COVERS=1): the selection frame on light and dark covers (French).
 mkdir -p "$out/covers"
-for scenario in home library library_running; do
+for scenario in games games_open sessions; do
   PREVIEW_COVERS=1 "$out/preview" "$scenario" fr "$out/covers" 2>/dev/null || echo "covers/$scenario: exit $?" >> "$out/report.txt"
 done
 
@@ -34,7 +37,7 @@ themes="night dawn aurora twilight eclipse"
 i=0
 for theme in $themes; do
   mkdir -p "$out/themes/$theme"
-  for scenario in home library settings quickmenu sky; do
+  for scenario in games settings help quickmenu sky; do
     PREVIEW_THEME=$i "$out/preview" "$scenario" fr "$out/themes/$theme" 2>/dev/null || echo "themes/$theme/$scenario: exit $?" >> "$out/report.txt"
   done
   i=$((i + 1))

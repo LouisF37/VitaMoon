@@ -1,8 +1,9 @@
 #!/bin/bash
 # PC-side tests of the parts of the app that do not need a Vita: pacing of
 # the "Paced" display, connection warning, adaptive Smooth test, press-to-picture test, in-game delay meter, frame trace, settings file, SPS rewrite, URL encoding, session
-# percentiles, quick menu, log ring, title font coverage, waiting moon,
-# start-up screen, library order, home screen, rounded covers, twinkling stars, trackpad tap and
+# percentiles, quick menu (buttons and fingers), log ring, title font coverage, waiting moon,
+# start-up screen, order of the games, what the Games section says, sessions and their rating,
+# connection test, version numbers, touch zones, rounded and empty covers, twinkling stars, trackpad tap and
 # the Home and Away connections (addresses of a PC), what follows a lost frame, the pairing key.
 # Built with AddressSanitizer and UBSan.
 #   VITASDK=/path/to/vitasdk tools/tests/run.sh
@@ -40,7 +41,11 @@ $cc -I"$here" -I"$root/src/gui" -I"$root/src" -I"$root/third_party/moonlight-com
     "$here/test_ui.c" -o "$out/test_ui"
 $cc -I"$here" -I"$out/inc" -I"$root/src/gui" "$here/test_splash.c" -o "$out/test_splash" -lm
 $cc -I"$here" -I"$root/src/gui" -I"$root/src/input" "$here/test_library.c" -o "$out/test_library" -lm
-$cc -I"$here" -I"$root/src/gui" "$here/test_home.c" -o "$out/test_home"
+$cc -I"$here" -I"$root/src" -I"$root/src/gui" "$here/test_games.c" -o "$out/test_games"
+$cc -I"$here" -I"$root/src" "$here/test_sessions.c" -o "$out/test_sessions"
+$cc -I"$here" -I"$root/src" "$here/test_conn_test.c" -o "$out/test_conn_test" -lm
+$cc -I"$here" -I"$root/src" "$here/test_version.c" -o "$out/test_version"
+$cc -I"$here" -I"$root/src/input" "$here/test_touch_zones.c" -o "$out/test_touch_zones"
 $cc -I"$here" -I"$root/src/gui" "$here/test_cover.c" "$root/src/gui/cover_shape.c" -o "$out/test_cover" -lm
 $cc -D__vita__ -I"$here" -I"$out/inc" -I"$root/src" "$here/test_route.c" "$root/src/route.c" -o "$out/test_route"
 
@@ -60,7 +65,7 @@ $cc -w -fcommon -D__vita__ -I"$here" -I"$out/inc" -I"$root/libgamestream" -I"$ro
     -lssl -lcrypto -lexpat -o "$out/test_pair"
 
 status=0
-for t in test_pacing test_latency test_press test_trace test_netind test_adaptive test_misc test_config test_sps test_quickmenu test_log test_ui test_mdns test_splash test_library test_home test_cover test_route test_loss test_identity test_pair; do
+for t in test_pacing test_latency test_press test_trace test_netind test_adaptive test_misc test_config test_sps test_quickmenu test_log test_ui test_mdns test_splash test_library test_games test_sessions test_conn_test test_version test_touch_zones test_cover test_route test_loss test_identity test_pair; do
   "$out/$t" || status=1
 done
 python3 "$root/tools/i18n/check.py" || status=1
