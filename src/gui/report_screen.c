@@ -59,7 +59,7 @@ static void draw_code(void) {
 }
 
 static void draw_steps(report_state state) {
-  const char *const steps[3] = {tr("Put the phone on the same Wi-Fi as the Vita"), tr("Point its camera at the code"),
+  const char *const steps[3] = {tr("The phone on the same Wi-Fi as the Vita"), tr("Point its camera at the code"),
                                 tr("On the page, Download the report")};
   int done = state == REPORT_SENT ? 3 : state == REPORT_OPENED ? 2 : 0;
   for (int i = 0; i < 3; i++) {

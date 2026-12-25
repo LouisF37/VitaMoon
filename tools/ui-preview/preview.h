@@ -3,6 +3,7 @@
 
 void preview_set_output(const char *dir);
 void preview_wait(int frames);
+int preview_frame_number(void);
 void preview_press(unsigned int buttons);
 void preview_tap(int x, int y);
 void preview_snap(const char *name);

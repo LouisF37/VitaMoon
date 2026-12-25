@@ -1,25 +1,31 @@
 #!/bin/bash
-# Renders every screen in the three languages and reports text that does not fit.
+# Renders every screen in the three languages and the two text sizes, and reports text that does not fit.
 #   VITASDK=/path/to/vitasdk tools/ui-preview/run.sh [output folder]
 set -e
 here="$(cd "$(dirname "$0")" && pwd)"
 out="${1:-$here/out}"
 "$here/build.sh" "$out" > /dev/null
 : > "$out/report.txt"
+# Text size: Large everywhere, then Normal (PREVIEW_TEXT), only to see that it fits.
+for size in large normal; do
 for lang in en fr es; do
-  mkdir -p "$out/$lang"
+  export PREVIEW_TEXT=$size
+  [ $size = large ] && shots="$out/$lang" || shots="$out/normal/$lang"
+  mkdir -p "$shots"
   for scenario in splash games games_open games_hidden update pcs sessions sessions_none settings settings_all help start messages messages_start messages_other first_launch add_pc quickmenu net_warning; do
-    "$out/preview" "$scenario" "$lang" "$out/$lang" 2>> "$out/report.$lang.tmp" || echo "$lang/$scenario: exit $?" >> "$out/report.txt"
+    "$out/preview" "$scenario" "$lang" "$shots" 2>> "$out/report.$lang.tmp" || echo "$size/$lang/$scenario: exit $?" >> "$out/report.txt"
   done
   for state in off none none_off version away away_only at_home no_pc; do
-    PREVIEW_STATE=$state "$out/preview" games_states "$lang" "$out/$lang" 2>> "$out/report.$lang.tmp" || echo "$lang/games_states $state: exit $?" >> "$out/report.txt"
+    PREVIEW_STATE=$state "$out/preview" games_states "$lang" "$shots" 2>> "$out/report.$lang.tmp" || echo "$size/$lang/games_states $state: exit $?" >> "$out/report.txt"
   done
   for end in latest offline damaged; do
-    PREVIEW_UPDATE=$end "$out/preview" update "$lang" "$out/$lang" 2>> "$out/report.$lang.tmp" || echo "$lang/update $end: exit $?" >> "$out/report.txt"
+    PREVIEW_UPDATE=$end "$out/preview" update "$lang" "$shots" 2>> "$out/report.$lang.tmp" || echo "$size/$lang/update $end: exit $?" >> "$out/report.txt"
   done
-  sort -u "$out/report.$lang.tmp" | sed "s/^/[$lang] /" >> "$out/report.txt"
+  sort -u "$out/report.$lang.tmp" | sed "s/^/[$size $lang] /" >> "$out/report.txt"
   rm -f "$out/report.$lang.tmp"
 done
+done
+unset PREVIEW_TEXT
 # Journeys: from opening the PC to the end of a game, through the real menus,
 # src/connection.c and libgamestream, against an imitation of Sunshine
 # (journeys.c, fake_pc.c, fake_http.c). Only failures are written.

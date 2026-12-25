@@ -28,13 +28,15 @@ Embedded.
 | `src/gui/` | the interface, [below](#the-interface) |
 | `src/sessions.c`, `sessions_logic.h` | the sessions played: what is kept of each, how two streams of the same game are joined, the rating and the sentence that goes with it (tested on a PC) |
 | `src/conn_test.c`, `conn_test_logic.h` | the connection test: thirty short connections to the PC, and what they say (tested on a PC) |
-| `src/new_version.c`, `version_logic.h` | the number of the last final version, asked to GitHub once a day (the comparison is tested on a PC) |
+| `src/update.c`, `update_logic.h`, `version_logic.h` | new versions: asked to GitHub once a day, downloaded, checked and installed from *Help > About* ([below](#updating-from-the-app)); tested on a PC with a server that plays GitHub |
+| `src/vpk.c` | reads a package and writes its files out, each checked |
+| `src/report.c`, `report_logic.h` | the report of a session: its files without anything private, given to a phone by a small page ([below](#the-report-of-a-session)); tested on a PC by real connections |
 | `src/i18n.c` | English, French and Spanish texts (checked by `tools/i18n/check.py`) |
 | `src/device.c`, `src/check_host.c` | known PCs and their state (online, offline, address changed; away: online, unreachable, no Internet address, heard at home) |
 | `src/route.c`, `src/net_address.c` | the Home and Away connections: which address of a PC each uses, the two addresses kept apart (`route.c`, tested on a PC); names looked up with the Vita's resolver and the box's public address asked to a STUN server (`net_address.c`) |
 | `src/wake_on_lan.c`, `wake_logic.h` | the signal that wakes the PC, sent again every second |
 | `libgamestream/` | HTTP(S) requests to the PC, pairing (`gs_pair()` in `client.c`, its steps tested on a PC), the certificate and the encrypted key of each PC (`identity.c`), SPS rewrite (`sps.c`), URL encoding |
-| `third_party/` | moonlight-common-c (vendored, patched), one file of libvita2d (patched), ENet, inih, h264bitstream, libuuid, mDNS sniffer |
+| `third_party/` | moonlight-common-c (vendored, patched), one file of libvita2d (patched), ENet, inih, h264bitstream, libuuid, mDNS sniffer, qrcodegen |
 | `tools/` | PC tests, interface preview, translations, developer scripts, Sunshine helpers, LiveArea art |
 
 ## Threads and cores
@@ -60,7 +62,9 @@ The Vita gives applications three CPU cores. The streaming threads are placed as
 | `startup` | gui/splash.c | default | any | at start-up only: the steps of `main.c` (network, controls, PCs) while the menu thread renders the fonts |
 | `games` (pthread) | gui/games.c | default | any | reads the games of the PC in use from it, on its own copy of the list; stopped before the menu thread talks to a PC |
 | `conn_test` (pthread) | conn_test.c | default | any | the connection test, about two seconds |
-| `new_version` (pthread) | new_version.c | 180 | any | asks GitHub for the last version, 5 s after the start-up, once a day |
+| `update` (pthread) | update.c | 180, then default | any | asks GitHub for the last version, 5 s after the start-up, once a day; from *Help > About*, asks, downloads or installs, one at a time |
+| `report` (pthread) | report.c | default | any | while the QR code of a report is on screen: reads the files, then answers the phone |
+| `ui_sound` | gui/sound.c | 96 | any | the sounds of the menus; ended before a stream, its output closed after 4 s of silence |
 | `decoder_probe` | gui/settings.c | 191 | any | from the start-up: which stream sizes the decoder accepts; Settings and the start of a stream wait for its end |
 
 moonlight-common-c calls `LiVitaThreadStarted()` (patch 0003) from each thread it starts, which sets
@@ -196,6 +200,38 @@ A page is drawn by a function; a sheet and a message are loops of their own, whi
 them. Everything runs on the menu thread. `games_update_stop()` comes before any request of that thread to a
 PC: the HTTP client is shared.
 
+## Updating from the app
+
+*Help > About* asks GitHub for its last version (`/releases/latest`, or the last eight when betas count), and
+shows what it brings: the page of each version carries that text in the three languages, in comments that
+`tools/dev/release_pages.py` writes. Then, in order (`src/update.c`):
+
+1. **Download** to `update/VitaMoon-<version>.vpk`. The connection is encrypted and the certificate checked
+   against `assets/roots.pem`, the authorities that sign GitHub's sites (`tools/dev/make_roots.py`), else against
+   the Vita's own list; never without a check. The file must have the size and the SHA-256 GitHub gives, be a
+   whole package, and be VitaMoon's.
+2. **Unpack** each file next to the one in use, as `<name>.new` in `ux0:app/VMOON0001`, checked against its sum.
+   Until here nothing has changed: any failure deletes them.
+3. `update/state.txt` says *ready*. Each file **takes the place** of the old one by its name (by its content if
+   the system keeps the old one open), `eboot.bin` last. Then *done*.
+4. **`sceAppMgrLoadExec`** starts the new program.
+5. The next start (`update_settle()`, before the first picture) puts the package away once the new version runs,
+   or finishes step 3 if it was cut.
+
+VitaDB Downloader updates itself the same way (its files written over, then `sceAppMgrLoadExec`); VitaShell
+installs a small app that installs the new version and is then deleted. The first needs no second bubble. Its
+limit: the Vita keeps its own copy of the LiveArea page and of the version it shows in the information of the
+bubble, made when a package is installed; so the page has no version number.
+
+## The report of a session
+
+*Sessions*, △, *Report on a phone*. `src/report.c` reads the statistics files of the session's streams, whose
+`.txt` ends with the log, and answers on the Vita's Wi-Fi address, port 8080 or one of the next seven, under a
+path of six letters drawn at random; the page is closed with the screen. Before anything leaves the Vita,
+`report_clean()` replaces every IPv4 and IPv6 address, network card address, `.local` name, PC name and Internet
+name typed by the user with a word: `[address 1]`, `[PC 1]`. The same value always gets the same word, so that a
+report can still be read.
+
 ## Data on the memory card
 
 The data folder is the first that can be created among `ux0:data/vitamoon`, `ux0:vitamoon` and
@@ -213,7 +249,9 @@ Moonlight, which keeps `ux0:data/moonlight`.
 | `<PC name>/connection.txt` | its last connection test |
 | `sessions.txt` | the last 200 sessions, one line each: when, how long, the figures, the cuts along the session (`src/sessions_logic.h`) |
 | `game_options.txt` | the display and the bitrate chosen for one game only |
+| `hidden.txt` | the games left out of Games, one app id per line |
 | `new_version.txt` | the day GitHub was last asked, and its answer |
+| `update/` | only during an update: the package, and `state.txt`, how far it went |
 | `stats/session-<date>.csv`, `.txt` | per stream: one line per second, settings and percentiles; the last 100 streams kept (`src/video/stats_prune.h`) |
 | `stats/session-<date>-presses.csv` | per stream with a press measured by the in-game delay meter: one line per press (`src/video/press_meter.c`) |
 | `stats/last_<app>.txt` | written by 1.x: figures of the last session of each game, read once to fill the Sessions list |

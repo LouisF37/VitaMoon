@@ -1,7 +1,7 @@
 # The VitaMoon guide
 
 VitaMoon shows on the PS Vita the games of a PC running [Sunshine](https://app.lizardbyte.dev/Sunshine), at home
-or over the Internet. This guide describes version **2.0.0-beta.2** (25 December 2026). The version installed is
+or over the Internet. This guide describes the version that follows **2.0.0-beta.2**. The version installed is
 shown at the bottom left when the menu is selected, and in *Help > About*.
 
 En français : [GUIDE-FR.md](GUIDE-FR.md) · The journey, version after version: [HISTORY.md](HISTORY.md)
@@ -18,6 +18,11 @@ En français : [GUIDE-FR.md](GUIDE-FR.md) · The journey, version after version:
 
 VitaMoon has its own bubble and its own folder (`ux0:data/vitamoon`): it installs next to Moonlight without
 touching it. An update installs over the version you have: PCs, settings, favourites and sessions stay.
+
+**The next updates** are made from VitaMoon: *Help > About > Look for an update*. It says what the new version brings,
+downloads it, checks it, installs it and opens again. If it is interrupted, it finishes at the next start; at worst the
+file waits in `ux0:data/vitamoon/update` for VitaShell. *Settings > Advanced > New versions* chooses between final
+versions, betas too, or none.
 
 **Going back to a version before 2.0.** The pairing key is encrypted since 2.0.0-beta.1, and earlier versions
 cannot read it. After going back, forget the PC and pair it again.
@@ -69,6 +74,7 @@ The same on every screen, and shown at the bottom:
 | ✕ | open, choose |
 | ○ | go back; from a section, go to the menu |
 | △ | the options of what is selected |
+| □ | in Sessions, lower the bitrate of the game when the session suggests it |
 | L, R | change tab (Settings) |
 
 Everything works with a finger too: a first touch selects, a second one opens; the menu, the tabs and the
@@ -79,7 +85,8 @@ buttons act at once; the hints at the bottom can be touched as well.
 **Games.** The large card goes on with the last game, or with the one open on the PC. Below, all the games:
 favourites first, then the last played. The label at the top right says which PC is in use and whether it
 answers. The games stay on screen when the PC is off: starting one wakes it up. △ on a game: favourite, display
-and bitrate **for this game only**, its sessions, or quit it if it is open.
+and bitrate **for this game only**, its sessions, hide it, or quit it if it is open. A hidden game stays on the PC and
+keeps its sessions; it comes back to the list from *PC*, △, *Hidden games*.
 
 ![The games](screenshots/games.png)
 
@@ -93,6 +100,11 @@ figures, and what to try. Two sessions of the same game less than three minutes 
 
 The rating comes from what is seen: the times the picture stopped for 0.3 seconds or more, how long they lasted
 in all, and how many of the pictures expected were shown.
+
+When the network spoiled the last session of a game, **□ lowers its bitrate** by about a quarter; the other games keep
+theirs. △ > *Report on a phone* shows a QR code: the phone, on the same Wi-Fi, downloads the figures and the log of the
+session in one file, from which the addresses and the names of the PCs have been taken out. It is the file to attach
+when you report a problem.
 
 **Settings** and **Help**: see below for the first; the help has six topics, with the state of the Vita's own
 settings that get in the way of the Wi-Fi.
@@ -128,8 +140,8 @@ begin with.
 | **General** | connection (At home or Away), language, statistics on screen (Off, Light, Full), connection warning, automatic reconnection |
 | **Picture** | display, resolution, pictures a second, bitrate, go on after a loss, fill the screen |
 | **Controls** | controller the PC sees, touch screen, rear touch pad, corner shortcuts, motion sensors, keyboard |
-| **Look** | theme, stars, sky, confirm with circle |
-| **Advanced** | what to touch only for a precise reason: sound, packets, the PC's screen, swapped buttons, button file, PS button, edges of the rear pad, detailed log, notice of new versions |
+| **Look** | theme, text size, stars, sky, transitions, menu sounds, confirm with circle |
+| **Advanced** | what to touch only for a precise reason: sound, packets, the PC's screen, swapped buttons, button file, PS button, edges of the rear pad, detailed log, new versions |
 
 **The display** is the one choice that really changes the game:
 

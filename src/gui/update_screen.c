@@ -10,6 +10,7 @@
  * installation, then the new version starts. The moon waxes with it, as it does
  * when a game starts. ../update.h does the work.
  */
+#include "games.h"
 #include "guilib.h"
 #include "moon.h"
 #include "play.h"
@@ -192,6 +193,7 @@ void update_screen(void) {
       if (++frames < 45)   /* long enough to be read */
         continue;
       ui_sound_stop();
+      games_update_stop();   /* nothing half written when the program changes */
       update_restart();
       sceShellUtilUnlock(SCE_SHELL_UTIL_LOCK_TYPE_PS_BTN);
       kit_error(tr("The new version is installed"), "%s", tr("Close VitaMoon and open it again to use it."));

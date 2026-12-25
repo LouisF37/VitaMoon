@@ -34,6 +34,10 @@ by CI on every push.
 | `test_games.c` | the games the Vita remembers (`src/gui/games_logic.h`): the file of a PC written and read back (tabs and line breaks in names, Windows line ends, cut or foreign files, the file of 1.x), the order shown, the settings kept for one game |
 | `test_sessions.c` | the sessions played (`src/sessions_logic.h`): a line written and read back, the cuts along the session, two streams of the same game joined when less than 3 minutes apart, the rating, the sentence that goes with it, the time played over 30 days |
 | `test_conn_test.c` | the connection test (`src/conn_test_logic.h`): what thirty round trips say at home and away, lost ones, no answer, the bitrate proposed |
+| `test_rtsp.c` | the exchanges that start a stream, on moonlight-common-c's own file, against a PC that closes its connections late: each lasts as long as the answer, whole, cut in two, encrypted or not |
+| `test_report.c` | the report of a session given to a phone: what is taken out of the files (addresses, names; and what must stay), which streams belong to a session, and `src/report.c` itself asked by real connections, idle ones and wrong addresses included |
+| `test_update.c` | updating from the app: `src/update.c` and `src/vpk.c` themselves, with a folder in the place of the card and a server that plays GitHub: versions chosen, download cut, changed, too long, stopped, card full, package of something else; the files put in place, the system keeping one open, an interruption after each file; 400 damaged packages |
+| `test_sounds.c` | the sounds of the menus: silence at both ends, no click, never loud; with a folder as argument, writes them as `.wav` |
 | `test_version.c` | which version is the later one (`src/version_logic.h`), betas and version candidates included |
 | `test_touch_zones.c` | a finger keeps the zone it went down on until it is lifted (`src/input/touch_zones.h`) |
 | `test_cover.c` | covers (`src/gui/cover_shape.c`): rounded corners with a smooth edge, and a picture of one colour told from a real cover |
@@ -50,7 +54,8 @@ VITASDK=/usr/local/vitasdk tools/ui-preview/run.sh /tmp/screens
 ```
 
 Compiles the real interface code against a fake vita2d drawing with cairo, plays scripted button
-presses and writes every screen as a PNG in English, French and Spanish, a few screens in each colour
+presses and writes every screen as a PNG in English, French and Spanish, in *Large* text (and in *Normal*, under
+`normal/`, to see that it fits: `PREVIEW_TEXT=normal`), a few screens in each colour
 theme (`themes/`), then lists any text that does not fit its box. Needs gcc and the cairo and freetype development packages.
 `PREVIEW_SANITIZE=1` builds it with AddressSanitizer and UBSan, which then checks the menus for
 memory errors and leaks as well.
@@ -73,7 +78,8 @@ stops the preview; `PREVIEW_POOL_REPORT=1` prints the peak (11% in 2.0, the sett
 `version`, `away`, `away_only`, `at_home`, `no_pc`), and `settings_all` goes through every value of every
 setting: nothing is written, but a text that does not fit is reported. `net_warning` shows the connection
 warning over a stand-in for the game: in words (with the statistics line), the sign in the corner, and the
-*Line* style.
+*Line* style. `update` goes through an update to its end, or to the one given by `PREVIEW_UPDATE` (`latest`,
+`offline`, `damaged`, `stuck`).
 
 The `splash` scenario plays the start-up screen (`src/gui/splash.c`) up to the first screen. Threads
 run to their end as soon as they start here, so the steps of `main.c` take no time; each character
@@ -88,7 +94,8 @@ The `sky` scenario shows 12 s of the moving sky (Slow, clockwise;
 `PREVIEW_SKY_SPEED=1..4`, `PREVIEW_SKY_ANTICLOCKWISE=1`). `PREVIEW_TIME_SCALE=<n>` makes time run
 n times faster, to see the stars' path in a short video (twinkling is then turned off).
 
-The `tour` scenario walks through the five sections at a human pace, for a film made the same way.
+The `tour` scenario walks through the five sections at a human pace, for a film made the same way; `tour_next`
+through what came after 2.0.0-beta.2. `PREVIEW_SOUNDS=1` says at which frames the menus ask for a sound.
 
 ### Journeys
 
@@ -109,7 +116,7 @@ screen to the end of a game, through the real menus, the real `src/connection.c`
 A journey gives the buttons for each screen as it comes (sections, sheets, start, messages), what other
 threads do meanwhile (in-game menu, stream lost, stream ended by the PC, game closed on the PC, PC waking up)
 and what the Vita must ask the PC, in order. Any other request, screen or message fails it, as does a stream
-left open. 41 journeys: the first launch, from the search of the PC to a game; play; pause, resume, quit;
+left open. 46 journeys: the first launch, from the search of the PC to a game; play; pause, resume, quit;
 quit and restart from the in-game menu; a start cancelled; stream lost and resumed, cancelled, given up, lost
 three times quickly, lost while the game was closed; another game, accepted or declined, also from a paused
 one; a game already open on the PC resumed or quit; settings changed during a pause, with and without the
@@ -117,7 +124,8 @@ restart; a bitrate chosen for one game; stream start failing, PC refusing, then 
 with and without the game; PC ending it or the Wi-Fi dropping during a pause; game closed on the PC while in the
 menus; pairing again, cancelled, or refused because a request is still pending; PC not answering, asleep then
 woken, asleep for good, the wait cancelled, no wait when the Vita is on another network; the Away connection offered and taken, played with its bitrate, a DynDNS name looked up
-first, no Internet address known; quitting VitaMoon with a game paused. The PC is opened at an address the log
+first, no Internet address known; a game hidden; the bitrate of a game lowered after a bad session; an update made, put off,
+or refused while a game is paused; quitting VitaMoon with a game paused. The PC is opened at an address the log
 shows (`open 192.168.1.24:47989`) and a stream's bitrate is logged (`bitrate 8000`), checked where a journey
 expects it. Failures are written in `report.txt`; `PREVIEW_JOURNEY_LOG=1` prints every log:
 

@@ -1699,7 +1699,7 @@ static const tr_entry table[] = {
   {"Report on a phone",
    "Rapport sur un téléphone",
    "Informe en un teléfono"},
-  {"Put the phone on the same Wi-Fi as the Vita",
+  {"The phone on the same Wi-Fi as the Vita",
    "Le téléphone sur le même Wi-Fi que la Vita",
    "El teléfono en la misma wifi que la Vita"},
   {"Point its camera at the code",

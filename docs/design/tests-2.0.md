@@ -47,10 +47,43 @@ suit games that use the touch screen a lot.
 
 ## Since 2.0.0-beta.2
 
-Corrected in the code, for the next version:
+In the code for the next version, a version candidate; not published. Nothing of it has run on a Vita.
+
+**Corrected**
 
 - **No waiting for a PC left at home.** A PC that does not answer is woken up and waited for, up to a minute and a
   quarter. Away from home that wait was for nothing: when the Vita is on another network than the PC, VitaMoon now
   says at once that it does not answer, with *I am away* to try over the Internet. In beta.2, ○ ends the wait, and
   *Settings > General > Connection* switches to *Away*.
 - The journeys that wake a PC up did not wait for it (their clock started one step too far): they do, and pass.
+- The statistics file said the usual bitrate for a game that has its own.
+
+**The start of a game.** 65 starts recorded from 1.6.0-beta.3 to 1.7.0-beta.4: 8.4 s from the press to the first picture
+(median; 5.7 to 10.8 for eight out of ten). The answer of the PC takes 2.9 s, the seven exchanges that prepare the
+stream 4.6 s, the rest 0.8 s.
+
+- One of those exchanges takes from 15 ms to 2.8 s, 0.5 s in the middle, the same for a game launched and for one gone
+  back into: neither the size of the answers nor the work of the PC explains it. VitaMoon read each answer until the PC
+  closed the connection, although Sunshine says how long the answer is and closes right after it. It now stops at the
+  end of the answer. **What that saves is not known**: the log now gives, for each exchange, the time to connect, to be
+  answered and to read (`RTSP SETUP: connected in ...`), which will tell where the time goes.
+- The statistics files are opened, and old ones deleted, once the stream runs: 0.6 s less before the first picture
+  (measured in the log of 22 December: 0.31 s for each).
+
+**The opening of the app.** 2.7 s until the games show, in those logs. The icon font held 4365 characters for 14 used
+(864 KB read at each start, 0.22 s); half of the characters drawn ahead are now drawn after the menus show (about 0.2 s);
+the mark goes to its place in 0.43 s instead of 0.64. **Expected: about 2 s**, to be read in the `start-up:` line.
+
+**New**
+
+| | Where | Checked on a PC | To check on the Vita |
+|---|---|---|---|
+| Text size, *Large* or *Normal* | Settings > Look | every screen, three languages, both sizes | which one reads best; that it changes at once |
+| Transitions, menu sounds | Settings > Look | frame by frame; the sounds, as files | that no movement stutters; the volume; nothing during a game |
+| A game can be hidden | △ on a game; PC, △ | screens, a journey | |
+| □ lowers the bitrate after a bad session | Sessions | screens, a journey, the rules | that the next session is better |
+| Report on a phone | Sessions, △ | real connections; 104 real logs and session files cleaned, nothing private left | the page opens on the phone; the file arrives whole |
+| Update from the app | Help > About | a server that plays GitHub, well and badly; stopped at each step | **everything**: the certificate, the files put in place, the new start |
+
+**The update can only be tried from the version that has it**: that one is installed with VitaShell; the next one, by
+itself. To try it without waiting: install the version candidate, then publish the next one.

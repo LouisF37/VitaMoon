@@ -137,10 +137,11 @@ void vitainput_config(CONFIGURATION c) {}
 void touchabsolute_enable(bool enable) {}
 void keyboardsystem_set_layout(int layout) {}
 void keyboardsystem_open_keyboard(void) {}
-/* The sounds of the menus: src/gui/sound.c needs the Vita's audio output. */
+/* The sounds of the menus: src/gui/sound.c needs the Vita's audio output.
+ * PREVIEW_SOUNDS=1 says which are asked for, and when, to put them on a film. */
 void ui_sound(ui_sound_kind kind) {
   if (getenv("PREVIEW_SOUNDS"))
-    fprintf(stderr, "sound %d\n", kind);
+    fprintf(stderr, "sound %d at frame %d\n", kind, preview_frame_number());
 }
 void ui_sound_stop(void) {}
 /* The report given to a phone (src/report.c, tested by tools/tests/test_report.c):
@@ -783,19 +784,36 @@ static void scenario_start(void) {
 }
 
 /* A walk through the five sections at a human pace, for a film (PREVIEW_FRAMES). */
-static void scenario_tour(void) {
-  static const struct { unsigned button; int frames; } k[] = {
-    {0, 50}, {DN, 22}, {RT, 14}, {RT, 14}, {RT, 40}, {TRI, 60}, {DN, 16}, {DN, 16}, {X, 70}, {O, 26}, {O, 26},
-    {O, 26}, {DN, 60}, {DN, 26}, {X, 26}, {DN, 20}, {DN, 20}, {DN, 80}, {O, 22}, {DN, 22}, {X, 30}, {RTR, 26},
-    {X, 60}, {DN, 26}, {O, 22}, {RTR, 40}, {RTR, 40}, {RTR, 40}, {O, 22}, {DN, 22}, {X, 26}, {DN, 26}, {DN, 60},
-    {O, 20}, {UP, 12}, {UP, 12}, {UP, 12}, {UP, 12}, {X, 70}};
+typedef struct { unsigned button; int frames; } pace;
+
+static void walk(const pace *k, int count) {
   fake_all();
-  for (unsigned i = 0; i < sizeof(k) / sizeof(k[0]); i++) {
+  for (int i = 0; i < count; i++) {
     if (k[i].button)
       preview_press(k[i].button);
     preview_wait(k[i].frames);
   }
   shell_run();
+}
+
+/* What came after beta.2: a game hidden, a bitrate lowered, a report on a
+ * phone, the size of the text, an update. */
+static void scenario_tour_next(void) {
+  static const pace k[] = {
+    {0, 50}, {DN, 16}, {DN, 14}, {RT, 10}, {RT, 30}, {TRI, 40}, {UP, 40}, {X, 90},
+    {O, 26}, {DN, 14}, {DN, 26}, {X, 16}, {DN, 8}, {DN, 8}, {DN, 8}, {DN, 70}, {SQ, 100}, {TRI, 26}, {DN, 12}, {DN, 26}, {X, 210}, {O, 26},
+    {O, 20}, {DN, 26}, {X, 16}, {RTR, 12}, {RTR, 12}, {RTR, 26}, {DN, 26}, {X, 40}, {DN, 26}, {X, 90}, {X, 26}, {UP, 26}, {X, 70},
+    {O, 20}, {DN, 26}, {X, 14}, {DN, 6}, {DN, 6}, {DN, 6}, {DN, 6}, {DN, 60}, {X, 260}, {X, 400}};
+  walk(k, sizeof(k) / sizeof(k[0]));
+}
+
+static void scenario_tour(void) {
+  static const pace k[] = {
+    {0, 50}, {DN, 22}, {RT, 14}, {RT, 14}, {RT, 40}, {TRI, 60}, {DN, 16}, {DN, 16}, {X, 70}, {O, 26}, {O, 26},
+    {O, 26}, {DN, 60}, {DN, 26}, {X, 26}, {DN, 20}, {DN, 20}, {DN, 80}, {O, 22}, {DN, 22}, {X, 30}, {RTR, 26},
+    {X, 60}, {DN, 26}, {O, 22}, {RTR, 40}, {RTR, 40}, {RTR, 40}, {O, 22}, {DN, 22}, {X, 26}, {DN, 26}, {DN, 60},
+    {O, 20}, {UP, 12}, {UP, 12}, {UP, 12}, {UP, 12}, {X, 70}};
+  walk(k, sizeof(k) / sizeof(k[0]));
 }
 
 /* The messages of a game that does not start. */
@@ -1010,7 +1028,7 @@ static const struct {
   {"start", scenario_start}, {"messages", scenario_messages}, {"messages_start", scenario_messages_start},
   {"messages_other", scenario_messages_other}, {"first_launch", scenario_first_launch},
   {"add_pc", scenario_add_pc_screens}, {"quickmenu", scenario_quickmenu}, {"net_warning", scenario_net_warning},
-  {"sky", scenario_sky}, {"tour", scenario_tour},
+  {"sky", scenario_sky}, {"tour", scenario_tour}, {"tour_next", scenario_tour_next},
 };
 
 int main(int argc, char **argv) {

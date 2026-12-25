@@ -1,7 +1,7 @@
 # Le guide de VitaMoon
 
 VitaMoon affiche sur la PS Vita les jeux d'un PC équipé de [Sunshine](https://app.lizardbyte.dev/Sunshine),
-à la maison ou par Internet. Ce guide décrit la version **2.0.0-beta.2** (25 décembre 2026). La version
+à la maison ou par Internet. Ce guide décrit la version qui suit la **2.0.0-beta.2**. La version
 installée s'affiche en bas à gauche quand le menu est sélectionné, et dans *Aide > À propos*.
 
 In English: [GUIDE.md](GUIDE.md) · Le parcours, version par version : [HISTORIQUE.md](HISTORIQUE.md) ·
@@ -19,6 +19,11 @@ Mesurer et signaler un problème : [MESURER.md](MESURER.md)
 
 VitaMoon a sa propre bulle et son propre dossier (`ux0:data/vitamoon`) : il s'installe à côté de Moonlight sans
 y toucher. Une mise à jour s'installe par-dessus : PC, réglages, favoris et sessions restent.
+
+**Les mises à jour suivantes** se font depuis VitaMoon : *Aide > À propos > Rechercher une mise à jour*. Il dit ce
+que la nouvelle version apporte, la télécharge, la vérifie, l'installe et se rouvre. S'il est interrompu, il termine
+au prochain lancement ; au pire, le fichier attend dans `ux0:data/vitamoon/update` pour VitaShell. *Réglages > Avancé >
+Nouvelles versions* choisit entre les versions finales, les bêtas aussi, ou aucune.
 
 **Revenir à une version d'avant la 2.0.** La clé d'appairage est chiffrée depuis la 2.0.0-beta.1, et les
 versions d'avant ne savent pas la lire. Après un retour en arrière, oubliez le PC et appairez-le de nouveau.
@@ -70,6 +75,7 @@ Les mêmes sur tous les écrans, et rappelés en bas :
 | ✕ | ouvrir, choisir |
 | ○ | revenir ; depuis une section, aller au menu |
 | △ | les options de ce qui est sélectionné |
+| □ | dans Sessions, baisser le débit du jeu quand la session le conseille |
 | L, R | changer d'onglet (Réglages) |
 
 Tout se fait aussi au doigt : un premier appui sélectionne, un second ouvre ; le menu, les onglets et les
@@ -80,7 +86,8 @@ boutons agissent tout de suite ; les indications du bas se touchent aussi.
 **Jeux.** La grande carte reprend le dernier jeu, ou celui qui est ouvert sur le PC. Dessous, tous les jeux :
 les favoris d'abord, puis les derniers joués. La pastille en haut à droite dit quel PC est utilisé et s'il
 répond. Les jeux restent affichés quand le PC est éteint : en lancer un réveille le PC. △ sur un jeu : favori,
-affichage et débit **pour ce jeu seulement**, ses sessions, ou le quitter s'il est ouvert.
+affichage et débit **pour ce jeu seulement**, ses sessions, le masquer, ou le quitter s'il est ouvert. Un jeu masqué
+reste sur le PC et garde ses sessions ; il se remet dans la liste depuis *PC*, △, *Jeux masqués*.
 
 ![Les jeux](screenshots/fr/games.png)
 
@@ -95,6 +102,11 @@ qu'une.
 
 La note vient de ce que l'on voit : les arrêts de l'image de 0,3 seconde ou plus, leur durée totale, et la
 part des images attendues qui ont été affichées.
+
+Quand le réseau a gâché la dernière partie d'un jeu, **□ baisse son débit** d'un quart environ ; les autres jeux gardent
+le leur. △ > *Rapport sur un téléphone* affiche un QR code : le téléphone, sur le même Wi-Fi, télécharge les mesures et le
+journal de la session en un seul fichier, d'où les adresses et les noms des PC ont été retirés. C'est le fichier à
+joindre à un signalement.
 
 **Réglages** et **Aide** : voir plus bas pour les premiers ; l'aide tient en six sujets, avec l'état des
 réglages de la Vita qui gênent le Wi-Fi.
@@ -130,8 +142,8 @@ n'y a rien à changer.
 | **Général** | connexion (Maison ou À distance), langue, statistiques à l'écran (Non, Légères, Complètes), alerte de connexion, reconnexion automatique |
 | **Image** | affichage, résolution, images par seconde, débit, continuer après une perte, remplir l'écran |
 | **Commandes** | manette annoncée au PC, écran tactile, pavé arrière, raccourcis dans les coins, capteurs de mouvement, clavier |
-| **Apparence** | thème, étoiles, ciel, valider avec rond |
-| **Avancé** | ce qu'il ne faut toucher que pour une raison précise : son, paquets, écran du PC, boutons échangés, fichier de boutons, bouton PS, bords du pavé arrière, journal détaillé, annonce des nouvelles versions |
+| **Apparence** | thème, taille du texte, étoiles, ciel, transitions, sons des menus, valider avec rond |
+| **Avancé** | ce qu'il ne faut toucher que pour une raison précise : son, paquets, écran du PC, boutons échangés, fichier de boutons, bouton PS, bords du pavé arrière, journal détaillé, nouvelles versions |
 
 **L'affichage** est le seul choix qui change vraiment le jeu :
 

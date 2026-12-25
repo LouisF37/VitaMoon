@@ -64,14 +64,16 @@ figures are not real measurements, and the covers are drawn for the occasion.</s
   is woken up when a game is started.
 - **A game that survives the Wi-Fi**: the stream comes back by itself after a drop or a sleep of the Vita, into
   the same game.
-- **Sessions**: each time played has its rating, its cuts and one piece of advice.
+- **Sessions**: each time played has its rating, its cuts and one piece of advice, applied with one button when it is a
+  lower bitrate. Its report goes to a phone through a QR code, without anything private in it.
+- **Updates from the app**: what is new, the download, its check and the installation, in *Help > About*.
 - **An in-game menu**, with the buttons or three fingers: display, statistics, keyboard, restart of the
   connection, pause, quit.
 - **Controls**: Xbox or PlayStation controller, rear pad for L2 R2 L3 R3, front screen as a PlayStation touch
   pad, mouse or pen tablet, shortcuts in the corners, motion sensors, keyboard that types text whatever the PC's
   layout, button files.
 - **One interface**: five sections, the same buttons everywhere, everything also by touch, in English, French
-  and Spanish, with five colour themes under a sky that turns.
+  and Spanish, in two sizes of text, with five colour themes under a sky that turns.
 - **What to look at when something is wrong**: statistics for each stream (one line a second and a summary with
   percentiles), a log of each run, and tools that measure the delay from a press to its picture.
 

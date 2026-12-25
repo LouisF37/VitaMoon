@@ -346,12 +346,12 @@ static void client_read(client *c) {
 }
 
 static int listen_on(int *port) {
-  int sock = socket(AF_INET, SOCK_STREAM, 0);
-  if (sock < 0)
-    return -1;
-  int on = 1;
-  setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, (const char *)&on, sizeof(on));
   for (int i = 0; i < PORT_TRIES; i++) {
+    int sock = socket(AF_INET, SOCK_STREAM, 0);
+    if (sock < 0)
+      return -1;
+    int on = 1;
+    setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, (const char *)&on, sizeof(on));
     struct sockaddr_in at;
     memset(&at, 0, sizeof(at));
     at.sin_family = AF_INET;
@@ -361,8 +361,8 @@ static int listen_on(int *port) {
       *port = PORT_FIRST + i;
       return sock;
     }
+    close(sock);
   }
-  close(sock);
   return -1;
 }
 
@@ -371,7 +371,7 @@ static void serve(int listener) {
     clients[i].sock = -1;
   while (!r.stop) {
     struct pollfd wait[CLIENTS + 1];
-    client *who[CLIENTS + 1];
+    client *who[CLIENTS + 1] = {NULL};
     int n = 0;
     wait[n] = (struct pollfd){.fd = listener, .events = POLLIN};
     who[n++] = NULL;

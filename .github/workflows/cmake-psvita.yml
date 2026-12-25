@@ -36,7 +36,7 @@ jobs:
       - name: Set up dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake make python3 python3-pip python-is-python3 curl git libssl-dev libexpat1-dev
+          sudo apt-get install -y cmake make python3 python3-pip python-is-python3 curl git libssl-dev libexpat1-dev libcurl4-openssl-dev zlib1g-dev
           mkdir -p ci
 
       # The SDK plus packages takes several minutes to install; keep it between runs.

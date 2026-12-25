@@ -142,6 +142,10 @@ static void inject_advance(void) {
   inject_frame = inject_count ? frame + 1 : -1;
 }
 
+int preview_frame_number(void) {
+  return frame;
+}
+
 /* Called by the vita2d stand-in when a frame is presented. */
 void preview_frame_done(cairo_surface_t *surface) {
   slept_since_frame_us = 0;
