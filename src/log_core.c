@@ -2,6 +2,7 @@
  * Pure parts of the log: see log_core.h.
  */
 #include "log_core.h"
+#include "text.h"
 
 #include <string.h>
 
@@ -74,8 +75,7 @@ bool log_repeat_check(log_repeat *r, const char *msg, uint64_t now_us, uint32_t 
   }
   *report = r->repeats;
   r->repeats = 0;
-  strncpy(r->last, msg, LOG_REPEAT_KEY - 1);
-  r->last[LOG_REPEAT_KEY - 1] = '\0';
+  text_copy(r->last, LOG_REPEAT_KEY, msg);
   r->last_seen_us = now_us;
   return false;
 }

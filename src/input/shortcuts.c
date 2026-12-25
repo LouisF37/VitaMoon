@@ -43,7 +43,7 @@ bool process_physical_shortcuts(const SceCtrlData* pad, const SceCtrlData* pad_o
                 // (snapshots live in vita.c)
                 // Required because the call blocks
                 memset((void*)pad, 0, sizeof(SceCtrlData));
-                LiSendMultiControllerEvent(0, 1, 0, 0, 0, 128, 0, 128, 0);
+                LiSendMultiControllerEvent(0, 1, 0, 0, 0, 0, 0, 0, 0);
                 vita_debug_log("[SHORTCUT] Overlay active: OPEN keyboard, empty frame sent to the host");
                 keyboardsystem_open_keyboard();
                 keyboard_shortcut_blocked = true;

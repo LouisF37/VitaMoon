@@ -12,7 +12,7 @@ for d in psp2 psp2common vitasdk; do ln -sfn "$VITASDK/arm-vita-eabi/include/$d"
 ln -sfn "$VITASDK/arm-vita-eabi/include/vita2d.h" "$out/inc/vita2d.h"
 
 srcs="$here/fake_vita2d.c $here/preview_sys.c $here/preview_main.c $here/fake_pc.c $here/fake_http.c $here/journeys.c
-  $root/src/connection.c $root/libgamestream/xml.c $root/libgamestream/mkcert.c $root/libgamestream/url.c $root/src/util.c
+  $root/src/connection.c $root/libgamestream/xml.c $root/libgamestream/mkcert.c $root/libgamestream/identity.c $root/libgamestream/url.c $root/src/util.c
   $root/src/gui/guilib.c $root/src/gui/theme.c $root/src/gui/cover_shape.c $root/src/gui/ui_settings.c $root/src/gui/ui_library.c
   $root/src/gui/ui.c $root/src/gui/ui_home.c $root/src/gui/ui_help.c $root/src/gui/home_data.c $root/src/gui/ui_connect.c $root/src/gui/quickmenu.c $root/src/gui/netwarn.c $root/src/gui/splash.c
   $root/src/i18n.c $root/src/config.c $root/src/route.c $root/third_party/inih/ini.c"
@@ -32,7 +32,7 @@ gcc $flags -Dgs_pair=gs_pair_real -I"$here" -I"$out/inc" -I"$root/src" -I"$root/
 gcc $flags -DVERSION_MAJOR=1 -DVERSION_MINOR=0 -DVERSION_PATCH=0 -DVERSION_TEXT=\"$version\" -DBUILD_ID=\"preview\" \
   -DASSET_PREFIX="\"$root/assets/\"" \
   -I"$here" -I"$out/inc" -I"$root/src" -I"$root/src/gui" -I"$root/libgamestream" -I"$root/third_party/inih" \
-  -I"$root/third_party/moonlight-common-c/src" -I"$root/third_party/libuuid/src" \
+  -I"$root/third_party/moonlight-common-c/src" -I"$root/third_party/libuuid/src" -I"$root/third_party/libvita2d" \
   $(pkg-config --cflags cairo freetype2) \
   $srcs "$out/client.o" -o "$out/preview" \
   $(pkg-config --libs cairo freetype2) -lssl -lcrypto -lexpat -lm

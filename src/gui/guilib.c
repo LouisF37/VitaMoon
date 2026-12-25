@@ -1,4 +1,5 @@
 #include "guilib.h"
+#include "vita2d_smoothing.h"
 #include "theme.h"
 
 #include "../config.h"
@@ -169,6 +170,7 @@ void ui_start(void) {
     return;
   frame_open = true;
   perf.start_us = sceKernelGetProcessTimeWide();
+  vita2d_set_smoothing(true);   // the stream turns it off for its own frames (video/vita.c)
   vita2d_start_drawing();
   vita2d_clear_screen();
   theme_set_alpha(1.0f);
@@ -807,8 +809,8 @@ void guilib_init_display(void) {
     return;
   display_ready = true;
   /* 4x multisampling smooths rounded shapes and diagonal strokes (VitaRPS5
-   * initialises vita2d the same way). It also applies to the stream, which is
-   * drawn with the same context, hence the setting to turn it off. */
+   * initialises vita2d the same way). The game's picture has no edge of ours to
+   * smooth: its frames are drawn without it (vita2d_set_smoothing, video/vita.c). */
   msaa_active = config.ui_msaa;
   vita2d_init_advanced_with_msaa(1 * 1024 * 1024,
                                  msaa_active ? SCE_GXM_MULTISAMPLE_4X : SCE_GXM_MULTISAMPLE_NONE);

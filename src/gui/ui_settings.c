@@ -491,7 +491,7 @@ enum {
   S_CONNECTION, S_LANGUAGE, S_THEME, S_TWINKLE, S_MOVING_SKY, S_SKY_DIRECTION, S_SHOW_STATS, S_NET_INDICATOR, S_LIBRARY_STATS, S_SWAP_XO, S_KEEP_AWAKE, S_AUTO_RECONNECT,
   S_DEBUG_LOG,
   S_RESOLUTION, S_FPS, S_BITRATE, S_CROP, S_LOCAL_AUDIO,
-  S_PROFILE, S_DISPLAY_MODE, S_LL_AUDIO, S_CATCHUP, S_YUV, S_REORDER, S_BOOST, S_MATCH_REFRESH,
+  S_PROFILE, S_DISPLAY_MODE, S_LL_AUDIO, S_CATCHUP, S_YUV, S_REORDER, S_ON_LOSS, S_BOOST, S_MATCH_REFRESH,
   S_PACKET_SIZE,
   S_CONTROLLER_TYPE, S_INPUT_SYNC, S_SWAP_SHOULDER, S_MAPPING, S_PS_CAPTURE, S_DOUBLE_TAP_SPRINT, S_SPRINT_TIME,
   S_MOTION, S_MOTION_X, S_MOTION_Y, S_KEYBOARD_LAYOUT,
@@ -562,6 +562,8 @@ static const setting_row k_rows[] = {
    N_("The graphics chip converts the colours instead of the decoder: about 2 ms less per frame.")},
   {S_REORDER, CAT_PERFORMANCE, ROW_CHOICE, N_("Wait for late packets"),
    N_("Wi-Fi delivers some packets out of order. Waiting for them avoids a frozen picture.")},
+  {S_ON_LOSS, CAT_PERFORMANCE, ROW_TOGGLE, N_("Keep going after a loss"),
+   N_("When a frame is lost, the picture goes on, damaged for a moment, instead of stopping until a full one.")},
   {S_BOOST, CAT_PERFORMANCE, ROW_TOGGLE, N_("Maximum CPU and GPU speed"),
    N_("CPU at 444 MHz and GPU at 222 MHz while streaming. Uses a little more battery.")},
   {S_MATCH_REFRESH, CAT_PERFORMANCE, ROW_TOGGLE, N_("Match the Vita screen rate"),
@@ -621,7 +623,7 @@ static const setting_row k_rows[] = {
   {S_KEEPALIVE, CAT_ADVANCED, ROW_TOGGLE, N_("Keep the link to the PC open"),
    N_("Experimental: the menus and covers load faster. Turn off if the PC stops answering.")},
   {S_MSAA, CAT_ADVANCED, ROW_TOGGLE, N_("Smooth edges"),
-   N_("Smooths the jagged edges of the menus (4x anti-aliasing). Restart VitaMoon to apply a change.")},
+   N_("Smooths the jagged edges of the menus (4x anti-aliasing), not of the game. Restart VitaMoon to apply.")},
   {S_T_IMMEDIATE, CAT_ADVANCED, ROW_TOGGLE, N_("Show frames at once"),
    N_("No wait for the screen refresh: up to 16 ms sooner, 8 on average. A frame can show cut in two.")},
 };
@@ -809,6 +811,7 @@ static bool row_is_on(int id) {
     case S_SWAP_XO: return config.jp_layout;
     case S_KEEP_AWAKE: return config.disable_powersave;
     case S_AUTO_RECONNECT: return config.auto_reconnect;
+    case S_ON_LOSS: return config.continue_on_loss;
     case S_DEBUG_LOG: return config.save_debug_log;
     case S_CROP: return config.center_region_only;
     case S_LOCAL_AUDIO: return config.localaudio;
@@ -867,9 +870,7 @@ static void row_value(int id, char *out, size_t n) {
       snprintf(out, n, "%s", tr(k_profile_names[current_profile()]));
       break;
     case S_DISPLAY_MODE:
-      snprintf(out, n, "%s", tr(k_display_names[config.display_mode >= DISPLAY_MODE_DIRECT &&
-                                                  config.display_mode <= DISPLAY_MODE_PACED ? config.display_mode
-                                                                                            : DISPLAY_MODE_LOW_LATENCY]));
+      snprintf(out, n, "%s", tr(k_display_names[config.display_mode & 3]));
       break;
     case S_REORDER:
       if (config.video_reorder_wait_ms <= 0)
@@ -946,6 +947,7 @@ static bool row_change(int id, int dir) {
       return true;
     case S_KEEP_AWAKE: config.disable_powersave = !config.disable_powersave; return true;
     case S_AUTO_RECONNECT: config.auto_reconnect = !config.auto_reconnect; return true;
+    case S_ON_LOSS: config.continue_on_loss = !config.continue_on_loss; return true;
     case S_DEBUG_LOG:
       config.save_debug_log = !config.save_debug_log;
       log_set_detailed(config.save_debug_log);
@@ -1241,7 +1243,6 @@ static const char *row_help_now(const setting_row *row, char *buf, size_t n, boo
         case DISPLAY_MODE_PACED:
           return tr("At the PC's pace, with a margin of 4 to 33 ms that adapts: for frames that arrive unevenly, away.");
         case DISPLAY_MODE_LOW_LATENCY:
-        case DISPLAY_MODE_DIRECT:
           return tr("The newest frame at once: about 16 ms sooner than Smooth, but 1 refresh in 6 shows no new frame.");
         default:
           return tr("Every frame, one per refresh: the smoothest (about 57 new frames a second), about 16 ms later than Low latency.");

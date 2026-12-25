@@ -25,6 +25,7 @@
 #include "../power/vita.h"
 #include "../input/vita.h"
 #include "../reconnect.h"
+#include "../wake_on_lan.h"
 #include "quickmenu.h"
 #include "moon.h"
 #include "../device_name.h"
@@ -52,16 +53,6 @@ SERVER_DATA server;
 PAPP_LIST server_applist;
 int pos[2];
 
-int get_app_id(PAPP_LIST list, char *name) {
-  while (list != NULL) {
-    if (strcmp(list->name, name) == 0)
-      return list->id;
-
-    list = list->next;
-  }
-  return -1;
-}
-
 /* The name of app `id` in the PC's list, cut to fit; false if it is not there. */
 static bool app_name_of(int id, char *out, size_t n) {
   for (PAPP_LIST a = server_applist; a != NULL; a = a->next) {
@@ -71,19 +62,6 @@ static bool app_name_of(int id, char *out, size_t n) {
     }
   }
   return false;
-}
-
-int get_app_name(PAPP_LIST list, int id, char *name) {
-  while (list != NULL) {
-    if (list->id == id) {
-      strcpy(name, list->name);
-      return 1;
-    }
-
-    list = list->next;
-  }
-
-  return 0;
 }
 
 /* Explains why a PC could not be reached (ret is the gs_init result). */
@@ -117,7 +95,7 @@ static SceUInt64 host_status_us = 0;
 /* Reads the status of a PC (one plain and one secure request) and keeps it in
  * `server`. Returns GS_OK when the PC can be used. */
 static int host_open(const char *name, char *address, uint16_t port) {
-  char key_dir[4096 + 260];
+  char key_dir[sizeof(config.key_dir) + 260];
   snprintf(key_dir, sizeof(key_dir), "%s/%s", config.key_dir, name);
   http_set_reuse(config.http_keepalive);
   vitapower_busy_begin();
@@ -346,6 +324,7 @@ static int start_stream(int appId, bool report_errors) {
          config.stream.clientRefreshRateX100);
   }
 
+  wake_pc_stop();   // the PC answers: no more wake-up signals next to the stream
   stream_stats_set_app(appId);
   read_start_settings(&started_with, orig_width, orig_height);
   // Wait for late video packets before giving a frame up (juanjsebgarcia's
@@ -479,6 +458,18 @@ static reconnect_result reconnect_stream(int id) {
 
 static int ui_quit_app(void);
 
+/* Ends the paused stream and starts a new one of the same game, which keeps
+ * running on the PC meanwhile. */
+static void restart_stream(int id) {
+  moon_begin(tr("Restarting the stream..."));
+  connection_terminate();
+  // The PC has to notice that the old stream is gone.
+  sceKernelDelayThread(1000 * 1000);
+  connection_reset();
+  connection_paired();
+  ui_connect_stream(id);
+}
+
 /* Start (or resume) an app and wait for the stream to end. Returns QUIT_RELOAD
  * to show the library/menu again, 1 if the connection was lost. */
 static int ui_launch_app(int id) {
@@ -509,13 +500,8 @@ static int ui_launch_app(int id) {
   if (status == LI_MINIMIZED && server.currentGame == id && restart) {
     // Settings that apply to a new stream changed during the pause: end this
     // stream (the game keeps running on the PC) and start a new one.
-    moon_begin(tr("Restarting the stream..."));
     LOGI("stream", "restarting the stream to apply new settings");
-    connection_terminate();
-    sceKernelDelayThread(1000 * 1000);
-    connection_reset();
-    connection_paired();
-    ui_connect_stream(id);
+    restart_stream(id);
   } else if (status == LI_MINIMIZED && server.currentGame == id) {
     // paused stream of this game: let the button be released, then carry on
     sceKernelDelayThread(500 * 1000);
@@ -547,6 +533,11 @@ static int ui_launch_app(int id) {
     const SceUInt64 began = sceKernelGetProcessTimeWide();
     while (connection_is_connected()) {
       sceKernelDelayThread(100 * 1000);
+    }
+    // Asked from the quick menu: the same game again, on a new connection.
+    if (quickmenu_take_restart_request() && connection_get_status() == LI_MINIMIZED) {
+      restart_stream(id);
+      continue;
     }
     if (connection_get_status() != LI_DISCONNECTED || !connection_was_lost() || !config.auto_reconnect)
       break;
@@ -824,8 +815,13 @@ int ui_connected_menu() {
   bool from_library = show_classic;
   show_classic = false;
 
-  // current menu = 11 + app_count. but little more alloc ;)
-  struct menu_entry menu[app_count + 16];
+  // Eleven rows at most besides the games. On the heap: a row is about 1 KB, and
+  // a PC with some two hundred games overflowed the stack here.
+  menu_entry *menu = calloc(app_count + 16, sizeof(*menu));
+  if (menu == NULL) {
+    display_error(tr("Not enough memory for the list of games."));
+    return 0;
+  }
 
   int idx = 0;
 
@@ -865,11 +861,9 @@ int ui_connected_menu() {
   } else {
     // current stream
     if (server.currentGame != 0) {
-      char current_appname[256];
-
-      if (!get_app_name(server_applist, server.currentGame, current_appname)) {
-        strcpy(current_appname, tr("unknown"));
-      }
+      char current_appname[200];
+      if (!app_name_of(server.currentGame, current_appname, sizeof(current_appname)))
+        snprintf(current_appname, sizeof(current_appname), "%s", tr("unknown"));
       snprintf(current_status, sizeof(current_status), tr("Streaming %s"), current_appname);
 
       MENU_CATEGORY(current_status);
@@ -901,7 +895,8 @@ int ui_connected_menu() {
 
   gui_set_next_title(connected_host_name[0] ? connected_host_name : tr("Computer"));
   PREVIEW_SCREEN("menu");
-  int menu_ret = display_menu(menu, idx, NULL, &ui_connect_loop, NULL, NULL, &menu);
+  int menu_ret = display_menu(menu, idx, NULL, &ui_connect_loop, NULL, NULL, menu);
+  free(menu);
   // Back from the classic menu opened from the library: return to the library.
   if (from_library && menu_ret == 1 && connection_get_status() != LI_DISCONNECTED)
     return QUIT_RELOAD;

@@ -8,6 +8,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <string.h>
+#include "text.h"
 
 #define DEVICE_NAME_FORBIDDEN "/\\:*?\"<>|"
 
@@ -26,8 +27,7 @@ static inline void device_name_sanitize(char *name, size_t size, const char *fal
     if (strchr(DEVICE_NAME_FORBIDDEN, *p))
       *p = '-';
   if (!device_name_valid(name)) {
-    strncpy(name, fallback, size - 1);
-    name[size - 1] = '\0';
+    text_copy(name, size, fallback);
   }
 }
 

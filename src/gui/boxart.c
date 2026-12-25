@@ -27,7 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MAX_JOBS 128
+#define MAX_JOBS LIBRARY_MAX_GAMES
 #define COVER_MAGIC "MLBA"
 
 typedef struct {

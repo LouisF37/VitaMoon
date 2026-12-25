@@ -21,7 +21,7 @@
 
 extern const char *gs_error;
 
-int http_init(const char *keyDirectory, int logLevel) { return GS_OK; }
+int http_init(const char *cert_pem, const char *key_pem, int logLevel) { return GS_OK; }
 void http_set_reuse(bool reuse) {}
 void http_cleanup(void) {}
 

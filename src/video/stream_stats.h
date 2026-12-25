@@ -31,7 +31,6 @@ void stream_stats_on_frame(int frame_number, int frame_type, int length,
                            uint64_t receive_us, uint64_t enqueue_us,
                            uint16_t host_latency_tenth_ms, uint64_t submit_us, uint64_t pts_us);
 void stream_stats_on_decode(uint32_t decode_us, int result, bool has_output, uint32_t hold_frames);
-void stream_stats_on_pacer_drop(void);
 /* flip_us: when the buffer flip was queued; visible_us: when the frame becomes
  * visible (the vertical blank after the flip). on_vblank: false when the flip
  * does not wait for the vertical blank (Tests (beta) > Show frames at once),

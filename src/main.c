@@ -24,6 +24,7 @@
 #include "video.h"
 #include "config.h"
 #include "app_info.h"
+#include "text.h"
 #include "platform.h"
 
 #include "input/vita.h"
@@ -193,14 +194,14 @@ int main(int argc, char* argv[]) {
   char out_key_dir[MOONLIGHT_PATH_MAX] = {0};
   check_and_create_data_dir(out_path, out_key_dir);
   config_path = out_path;
-  strcpy(config.key_dir, out_key_dir);
+  TEXT_SET(config.key_dir, out_key_dir);
   // The log opens first, so that everything after it is recorded.
   log_init(config.key_dir);
   // The config is not saved before every value is initialized
   config_parse(argc, argv, &config);
   // The folder found above wins over the one written in the settings file
   // (Lune's folder name, before it was moved).
-  strcpy(config.key_dir, out_key_dir);
+  TEXT_SET(config.key_dir, out_key_dir);
   log_set_detailed(config.save_debug_log);
   if (check_dir_migrated_from())
     LOGI("app", "data moved from %s (Lune) to %s", check_dir_migrated_from(), config.key_dir);

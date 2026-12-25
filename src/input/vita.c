@@ -831,7 +831,18 @@ static uint64_t input_read_prev_us = 0;
 
 static void release_host_input(void);
 
-inline void vitainput_process(void) {
+/* The on-screen keyboard or the pause takes the controls: the game sees them at
+ * rest. (Up to 1.7 they were then given back as they were when it opened: the
+ * shortcut that opens the keyboard reached the game when it closed.) */
+static void rest_controls(void) {
+  memset(&pad, 0, sizeof(pad));
+  memset(&curr, 0, sizeof(curr));
+  pad.lx = pad.ly = pad.rx = pad.ry = 128;   /* the sticks centred */
+  curr.lx = curr.ly = curr.rx = curr.ry = 128;
+}
+
+/* Reads the pad and both touch panels. */
+static void read_controls(void) {
   memset(&pad, 0, sizeof(pad));
   memset(&touch, 0, sizeof(TouchData));
   memset(&curr, 0, sizeof(input_data));
@@ -849,6 +860,28 @@ inline void vitainput_process(void) {
   input_read_prev_us = input_read_us;
   sceTouchPeek(SCE_TOUCH_PORT_FRONT, &front, 1);
   sceTouchPeek(SCE_TOUCH_PORT_BACK, &back, 1);
+}
+
+/* Sends the pad when it changed, with the times its measures need. */
+static void send_controls(void) {
+  if (memcmp(&curr, &old, sizeof(input_data)) != 0) {
+    uint64_t t_sent = LiGetMicroseconds();
+    LiSendMultiControllerEvent(0, 1, curr.button, curr.lt, curr.rt, curr.lx, -1 * curr.ly, curr.rx, -1 * curr.ry);
+    latency_test_on_sent((curr.button & A_FLAG) != 0, t_sent);
+    stream_stats_on_input_sent(t_sent > input_read_us ? (uint32_t)(t_sent - input_read_us) : 0);
+    // In-game delay meter: a button newly pressed (not during the delay test,
+    // which presses A by itself).
+    if ((uint16_t)(curr.button & ~old.button) != 0 && !latency_test_running())
+      press_meter_on_press(input_read_us, t_sent);
+    memcpy(&old, &curr, sizeof(input_data));
+    memcpy(&pad_old, &pad, sizeof(SceCtrlData));
+  }
+  if (memcmp(&touch, &touch_old, sizeof(TouchData)) != 0)
+    memcpy(&touch_old, &touch, sizeof(TouchData));
+}
+
+inline void vitainput_process(void) {
+  read_controls();
   // Always update the front touch points
   update_touch_points();
   // Rear pad zones (Settings > Touch > Rear touch pad): off, the back is ignored
@@ -882,68 +915,14 @@ inline void vitainput_process(void) {
   handle_psbutton();
   process_triggers();
 
-  // Input is cleared when the on-screen keyboard or the pause menu opens/closes
-  static bool keyboard_overlay_active = false;
-  static bool pause_overlay_active = false;
-  static SceCtrlData pad_snapshot = {0};
-  static input_data curr_snapshot = {0};
-
   process_physical_shortcuts(&pad, &pad_old);
-  bool keyboard_now = keyboardsystem_is_open();
-  bool pause_now = pause_overlay_is_open();
-
-  // Block and clear the input while the on-screen keyboard is open
-  if (keyboard_now && !keyboard_overlay_active) {
-    memcpy(&pad_snapshot, &pad, sizeof(SceCtrlData));
-    memcpy(&curr_snapshot, &curr, sizeof(input_data));
-    memset(&pad, 0, sizeof(SceCtrlData));
-    memset(&curr, 0, sizeof(input_data));
-    // Centre the sticks while the input is blocked
-    pad.lx = 128; pad.ly = 128; pad.rx = 128; pad.ry = 128;
-    curr.lx = 128; curr.ly = 128; curr.rx = 128; curr.ry = 128;
-    curr.lt = 0;
-    curr.rt = 0;
-    LOGI("input", "on-screen keyboard open: controls held");
-    keyboard_overlay_active = true;
-  } else if (!keyboard_now && keyboard_overlay_active) {
-    LOGI("input", "on-screen keyboard closed");
-    memcpy(&pad, &pad_snapshot, sizeof(SceCtrlData));
-    memcpy(&curr, &curr_snapshot, sizeof(input_data));
-    keyboard_overlay_active = false;
-  } else if (keyboard_overlay_active) {
-    memset(&pad, 0, sizeof(SceCtrlData));
-    memset(&curr, 0, sizeof(input_data));
-    pad.lx = 128; pad.ly = 128; pad.rx = 128; pad.ry = 128;
-    curr.lx = 128; curr.ly = 128; curr.rx = 128; curr.ry = 128;
-    curr.lt = 0;
-    curr.rt = 0;
-  }
-
-  // Block and clear the input while the pause menu is open
-  if (pause_now && !pause_overlay_active) {
-    memcpy(&pad_snapshot, &pad, sizeof(SceCtrlData));
-    memcpy(&curr_snapshot, &curr, sizeof(input_data));
-    memset(&pad, 0, sizeof(SceCtrlData));
-    memset(&curr, 0, sizeof(input_data));
-    pad.lx = 128; pad.ly = 128; pad.rx = 128; pad.ry = 128;
-    curr.lx = 128; curr.ly = 128; curr.rx = 128; curr.ry = 128;
-    curr.lt = 0;
-    curr.rt = 0;
-    vita_debug_log("[VITA.C] Overlay active: pause menu OPEN, input blocked (sticks centred, no empty frame sent)");
-    pause_overlay_active = true;
-  } else if (!pause_now && pause_overlay_active) {
-    vita_debug_log("[VITA.C] Pause menu CLOSED: snapshot restored (no empty frame sent)");
-    memcpy(&pad, &pad_snapshot, sizeof(SceCtrlData));
-    memcpy(&curr, &curr_snapshot, sizeof(input_data));
-    pause_overlay_active = false;
-  } else if (pause_overlay_active) {
-    memset(&pad, 0, sizeof(SceCtrlData));
-    memset(&curr, 0, sizeof(input_data));
-    pad.lx = 128; pad.ly = 128; pad.rx = 128; pad.ry = 128;
-    curr.lx = 128; curr.ly = 128; curr.rx = 128; curr.ry = 128;
-    curr.lt = 0;
-    curr.rt = 0;
-  }
+  static bool keyboard_was_open = false;
+  bool keyboard_open = keyboardsystem_is_open();
+  if (keyboard_open != keyboard_was_open)
+    LOGI("input", "%s", keyboard_open ? "on-screen keyboard open: controls held" : "on-screen keyboard closed");
+  keyboard_was_open = keyboard_open;
+  if (keyboard_open || pause_overlay_is_open())
+    rest_controls();
 
   curr.lx = read_analog(map.abs_x);
   curr.ly = read_analog(map.abs_y);
@@ -956,26 +935,7 @@ inline void vitainput_process(void) {
   if (latency_test_input_tick())
     curr.button |= A_FLAG;
 
-  // Gamepad events are sent only when the keyboard overlay is closed,
-  // or when it is open but the two shortcut buttons are not both pressed
-  bool shortcut_both_pressed = (pad.buttons & SCE_CTRL_START) && (pad.buttons & SCE_CTRL_LEFT);
-  if (!keyboard_overlay_active || (keyboard_overlay_active && !shortcut_both_pressed)) {
-    if (memcmp(&curr, &old, sizeof(input_data)) != 0) {
-      uint64_t t_sent = LiGetMicroseconds();
-      LiSendMultiControllerEvent(0, 1, curr.button, curr.lt, curr.rt, curr.lx, -1 * curr.ly, curr.rx, -1 * curr.ry);
-      latency_test_on_sent((curr.button & A_FLAG) != 0, t_sent);
-      stream_stats_on_input_sent(t_sent > input_read_us ? (uint32_t)(t_sent - input_read_us) : 0);
-      // In-game delay meter: a button newly pressed (not during the delay test,
-      // which presses A by itself).
-      if ((uint16_t)(curr.button & ~old.button) != 0 && !latency_test_running())
-        press_meter_on_press(input_read_us, t_sent);
-      memcpy(&old, &curr, sizeof(input_data));
-      memcpy(&pad_old, &pad, sizeof(SceCtrlData));
-    }
-    if (memcmp(&touch, &touch_old, sizeof(TouchData)) != 0) {
-      memcpy(&touch_old, &touch, sizeof(TouchData));
-    }
-  }
+  send_controls();
 }
 
 static volatile uint8_t active_input_thread = 0;

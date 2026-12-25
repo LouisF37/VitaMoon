@@ -43,7 +43,6 @@ static CONFIGURATION sample(void) {
   c.stream.packetSize = 1200;
   c.sops = false;
   c.localaudio = true;
-  c.enable_frame_pacer = true;
   c.center_region_only = true;
   c.disable_powersave = true;
   c.jp_layout = true;
@@ -61,7 +60,6 @@ static CONFIGURATION sample(void) {
   c.net_indicator = NET_INDICATOR_LINE;
   c.enable_ref_frame_invalidation = true;
   c.stream.streamingRemotely = 1;
-  c.enable_vita_vblank_wait = true;
   c.boost_clocks = true;
   c.match_refresh_rate = true;
   c.low_latency_audio = true;
@@ -71,6 +69,7 @@ static CONFIGURATION sample(void) {
   c.ui_msaa = true;
   c.decode_yuv = true;
   c.video_reorder_wait_ms = 30;
+  c.continue_on_loss = true;
   c.thread_pinning = true;
   c.input_sync = true;
   c.auto_reconnect = false;   /* not the default: the file must carry it */
@@ -115,12 +114,12 @@ int main(void) {
   SAME(stream.width); SAME(stream.height); SAME(stream.fps); SAME(stream.bitrate);
   SAME(auto_bitrate); SAME(away); SAME(away_bitrate); SAME(away_auto_bitrate);
   SAME(stream.packetSize); SAME(sops); SAME(localaudio);
-  SAME(enable_frame_pacer); SAME(center_region_only); SAME(disable_powersave); SAME(jp_layout);
+  SAME(center_region_only); SAME(disable_powersave); SAME(jp_layout);
   SAME(show_fps); SAME(save_debug_log); SAME(enable_front_touchzones); SAME(mouse_acceleration);
-  SAME(enable_ref_frame_invalidation); SAME(stream.streamingRemotely); SAME(enable_vita_vblank_wait);
+  SAME(enable_ref_frame_invalidation); SAME(stream.streamingRemotely);
   SAME(boost_clocks); SAME(match_refresh_rate); SAME(low_latency_audio); SAME(display_mode);
   SAME(decoder_catchup); SAME(http_keepalive); SAME(ui_msaa); SAME(decode_yuv);
-  SAME(video_reorder_wait_ms); SAME(thread_pinning); SAME(input_sync); SAME(auto_reconnect); SAME(enable_motion_controls);
+  SAME(video_reorder_wait_ms); SAME(continue_on_loss); SAME(thread_pinning); SAME(input_sync); SAME(auto_reconnect); SAME(enable_motion_controls);
   SAME(enable_psbutton_capture); SAME(enable_double_tap_sprint); SAME(double_tap_sprint_step_time);
   SAME(keyboard_layout); SAME(language); SAME(theme); SAME(touchscreen_mode); SAME(swap_shoulder_buttons);
   SAME(controller_type); SAME(back_deadzone.top); SAME(back_deadzone.right); SAME(back_deadzone.bottom);

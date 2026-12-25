@@ -29,6 +29,7 @@
 #include "input/vita.h"
 #include "debug.h"
 #include "log.h"
+#include "text.h"
 
 extern char* strdup(const char*);
 
@@ -77,8 +78,7 @@ static int ini_handle(void *out, const char *section, const char *name,
     } else if (strcmp(name, "swap_shoulder_buttons") == 0) {
       config->swap_shoulder_buttons = BOOL(value);
     } else if (strcmp(name, "key_dir") == 0) {
-      strncpy(config->key_dir, value, sizeof(config->key_dir)-1);
-      config->key_dir[sizeof(config->key_dir)-1] = '\0';
+      TEXT_SET(config->key_dir, value);
     }
   } else if (strcmp(section, "special_keys") == 0) {
     if (strcmp(name, "nw") == 0) {
@@ -127,8 +127,6 @@ static int ini_handle(void *out, const char *section, const char *name,
       config->sops = BOOL(value);
     } else if (strcmp(name, "localaudio") == 0) {
       config->localaudio = BOOL(value);
-    } else if (strcmp(name, "enable_frame_pacer") == 0) {
-      config->enable_frame_pacer = BOOL(value);
     } else if (strcmp(name, "center_region_only") == 0) {
       config->center_region_only = BOOL(value);
     } else if (strcmp(name, "disable_powersave") == 0) {
@@ -147,8 +145,6 @@ static int ini_handle(void *out, const char *section, const char *name,
       config->enable_ref_frame_invalidation = BOOL(value);
     } else if (strcmp(name, "enable_remote_stream_optimization") == 0) {
       config->stream.streamingRemotely = INT(value);
-    } else if (strcmp(name, "enable_vita_vblank_wait") == 0) {
-      config->enable_vita_vblank_wait = BOOL(value);
     } else if (strcmp(name, "boost_clocks") == 0) {
       config->boost_clocks = BOOL(value);
     } else if (strcmp(name, "match_refresh_rate") == 0) {
@@ -168,6 +164,8 @@ static int ini_handle(void *out, const char *section, const char *name,
     } else if (strcmp(name, "video_reorder_wait_ms") == 0) {
       int wait = INT(value);
       config->video_reorder_wait_ms = wait < 0 ? 0 : (wait > 50 ? 50 : wait);
+    } else if (strcmp(name, "continue_on_loss") == 0) {
+      config->continue_on_loss = BOOL(value);
     } else if (strcmp(name, "thread_pinning") == 0) {
       config->thread_pinning = BOOL(value);
     } else if (strcmp(name, "input_sync") == 0) {
@@ -254,11 +252,11 @@ void config_sanitize(PCONFIGURATION config) {
   }
   if (config->stream.packetSize < PACKET_SIZE_MIN || config->stream.packetSize > PACKET_SIZE_MAX)
     config->stream.packetSize = PACKET_SIZE_DEFAULT;
-  if (config->display_mode < DISPLAY_MODE_DIRECT || config->display_mode > DISPLAY_MODE_PACED)
-    config->display_mode = DISPLAY_MODE_SMOOTH;
-  // The Direct display is no longer offered (1.6.0-beta.4): its nearest mode.
-  if (config->display_mode == DISPLAY_MODE_DIRECT)
+  // 0 was the original display, no longer offered since 1.6.0-beta.4: its nearest mode.
+  if (config->display_mode == 0)
     config->display_mode = DISPLAY_MODE_LOW_LATENCY;
+  if (config->display_mode < DISPLAY_MODE_LOW_LATENCY || config->display_mode > DISPLAY_MODE_PACED)
+    config->display_mode = DISPLAY_MODE_SMOOTH;
   if (config->touchscreen_mode < 0 || config->touchscreen_mode > 3)
     config->touchscreen_mode = 0;
   if (config->net_indicator < 0 || config->net_indicator >= NET_INDICATOR_COUNT)
@@ -322,7 +320,6 @@ void config_save(const char* filename, PCONFIGURATION config) {
     write_config_string(fd, "app", config->app);
 
   write_config_string(fd, "key_dir", config->key_dir); // key_dir at the top level
-  write_config_bool(fd, "enable_frame_pacer", config->enable_frame_pacer);
   write_config_bool(fd, "center_region_only", config->center_region_only);
   write_config_bool(fd, "disable_powersave", config->disable_powersave);
   write_config_bool(fd, "jp_layout", config->jp_layout);
@@ -333,7 +330,6 @@ void config_save(const char* filename, PCONFIGURATION config) {
   write_config_int(fd, "mouse_acceleration", config->mouse_acceleration);
   write_config_bool(fd, "enable_ref_frame_invalidation", config->enable_ref_frame_invalidation);
   write_config_int(fd, "enable_remote_stream_optimization", config->stream.streamingRemotely);
-  write_config_bool(fd, "enable_vita_vblank_wait", config->enable_vita_vblank_wait);
   write_config_bool(fd, "boost_clocks", config->boost_clocks);
   write_config_bool(fd, "match_refresh_rate", config->match_refresh_rate);
   write_config_bool(fd, "low_latency_audio", config->low_latency_audio);
@@ -343,6 +339,7 @@ void config_save(const char* filename, PCONFIGURATION config) {
   write_config_bool(fd, "ui_msaa", config->ui_msaa);
   write_config_bool(fd, "decode_yuv", config->decode_yuv);
   write_config_int(fd, "video_reorder_wait_ms", config->video_reorder_wait_ms);
+  write_config_bool(fd, "continue_on_loss", config->continue_on_loss);
   write_config_bool(fd, "thread_pinning", config->thread_pinning);
   write_config_bool(fd, "input_sync", config->input_sync);
   write_config_bool(fd, "auto_reconnect", config->auto_reconnect);
@@ -471,7 +468,6 @@ void config_set_defaults(PCONFIGURATION config) {
   config->disable_powersave = true;
   config->jp_layout = false;
   config->show_fps = false;
-  config->enable_frame_pacer = true;
   config->center_region_only = false;
 
   config->enable_front_touchzones = false;
@@ -482,7 +478,6 @@ void config_set_defaults(PCONFIGURATION config) {
 
   config->mouse_acceleration = 150;
   config->enable_ref_frame_invalidation = false;
-  config->enable_vita_vblank_wait = false;
   // Off since 1.6.0-beta.4: in the 1.6.0 tests 444 / 222 MHz decoded and drew
   // faster (4.3 -> 3.8 ms, 4.8 -> 3.0 ms) but the delay fell by 5 ms only, less
   // than between two identical sessions, for more battery (17.5 % an hour
@@ -499,6 +494,7 @@ void config_set_defaults(PCONFIGURATION config) {
   // Same source, ~60 % Wi-Fi signal: 23-37 picture freezes a minute without the
   // wait, 2-8 with 10 ms, 1-3 with 20 ms, same latency estimate.
   config->video_reorder_wait_ms = 20;
+  config->continue_on_loss = false;
   // dubleyu/vita-moonlight-relay spreads the streaming work over the 3 cores.
   config->thread_pinning = true;
   // juanjsebgarcia/vita-moonlight reads the controls in step with the

@@ -116,6 +116,9 @@ int vita2d_init_advanced_with_msaa(unsigned int temp_pool_size, SceGxmMultisampl
 int vita2d_fini(void) { return 1; }
 void vita2d_set_clear_color(unsigned int color) { clear_color = color; }
 void vita2d_set_vblank_wait(int enable) {}
+void vita2d_set_smoothing(int enable) {}
+int vita2d_get_smoothing(void) { return 1; }
+int vita2d_smoothing_optional(void) { return 1; }
 void vita2d_wait_rendering_done(void) {
   if (frame_open)
     gpu_rule_broken("vita2d_wait_rendering_done() called while a frame is open");

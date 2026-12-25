@@ -40,7 +40,7 @@
 #include <string.h>
 #include "../i18n.h"
 
-#define MAX_ITEMS 128
+#define MAX_ITEMS LIBRARY_MAX_GAMES
 #define COVER_W 140.0f       /* 1.1.0-beta.4: was 120 x 160, read better on the Vita */
 #define COVER_H 187.0f
 #define COVER_FW 168.0f       /* focused cover (was 150 x 200) */

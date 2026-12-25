@@ -11,6 +11,7 @@
 #include <psp2/apputil.h>
 
 #include <vita2d.h>
+#include "vita2d_smoothing.h"
 
 #include "guilib.h"
 #include "theme.h"
@@ -116,6 +117,7 @@ int ime_dialog_type(SceImeType type, char *text, const char *title, const char *
   initImeDialog(type, title, userText, 128);
 
   while (1) {
+    vita2d_set_smoothing(true);
     vita2d_start_drawing();
     vita2d_clear_screen();
     theme_draw_background();

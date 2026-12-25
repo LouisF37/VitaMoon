@@ -4,15 +4,21 @@
 /* The in-game quick menu's state machine: which button does what, kept free
  * of drawing and of Vita calls so that it is tested on a PC
  * (tools/tests/test_quickmenu.c). src/gui/quickmenu.c draws it and carries out
- * the actions. */
+ * the actions.
+ *
+ * Two pages: what serves to play, and the measuring tools behind one row. */
 
 #include <stdbool.h>
 #include <stdint.h>
 #include <psp2/ctrl.h>
 
-/* The rows, top to bottom. */
-enum { QM_RESUME, QM_STATS, QM_DISPLAY, QM_KEYBOARD, QM_LATENCY, QM_MARK, QM_TRACE, QM_PAUSE, QM_QUIT,
-       QM_COUNT };
+typedef enum { QM_PAGE_MAIN, QM_PAGE_TOOLS } qm_page;
+
+/* The rows of both pages. */
+typedef enum {
+  QM_RESUME, QM_DISPLAY, QM_STATS, QM_KEYBOARD, QM_RESTART, QM_TOOLS, QM_PAUSE, QM_QUIT,
+  QM_LATENCY, QM_MARK, QM_TRACE
+} qm_row;
 
 /* What a button press asks the menu to do. */
 typedef enum {
@@ -21,6 +27,7 @@ typedef enum {
   QM_ACT_TOGGLE_STATS,  /* statistics on screen, on or off (the menu stays) */
   QM_ACT_TOGGLE_DISPLAY,/* display Smooth or Low latency, at once (the menu stays) */
   QM_ACT_KEYBOARD,      /* close, then open the keyboard */
+  QM_ACT_RESTART,       /* close, then end this stream and start it again; the game keeps running */
   QM_ACT_LATENCY,       /* close, then start the press-to-picture test (or stop it) */
   QM_ACT_MARK,          /* close, after a marker in the statistics at the moment the menu opened */
   QM_ACT_TRACE,         /* close, then start the frame trace (or end it) */
@@ -32,9 +39,24 @@ typedef struct {
   bool open;
   bool confirm_quit;    /* "Quit the game" pressed once: the next press quits */
   bool wait_release;    /* closed: the game gets nothing until all is released */
-  int selected;
+  qm_page page;
+  int selected;         /* position in the page */
   uint32_t prev;        /* buttons of the previous sample, for presses */
 } qm_state;
+
+/* The rows of a page, top to bottom; returns how many. */
+static inline int qm_rows(qm_page page, const qm_row **rows) {
+  static const qm_row k_main[] = {QM_RESUME, QM_DISPLAY, QM_STATS, QM_KEYBOARD, QM_RESTART, QM_TOOLS, QM_PAUSE, QM_QUIT};
+  static const qm_row k_tools[] = {QM_LATENCY, QM_MARK, QM_TRACE};
+  *rows = page == QM_PAGE_TOOLS ? k_tools : k_main;
+  return page == QM_PAGE_TOOLS ? (int)(sizeof(k_tools) / sizeof(k_tools[0])) : (int)(sizeof(k_main) / sizeof(k_main[0]));
+}
+
+static inline qm_row qm_selected_row(const qm_state *s) {
+  const qm_row *rows;
+  int n = qm_rows(s->page, &rows);
+  return rows[s->selected >= 0 && s->selected < n ? s->selected : 0];
+}
 
 /* The sixteen buttons. The other bits of a sample are states, not presses
  * (headphones plugged in, input taken by the system...): they are ignored. */
@@ -54,7 +76,8 @@ static inline void qm_open(qm_state *s, uint32_t held) {
   s->open = true;
   s->confirm_quit = false;
   s->wait_release = false;
-  s->selected = QM_RESUME;
+  s->page = QM_PAGE_MAIN;
+  s->selected = 0;
   s->prev = held & QM_BUTTONS;
 }
 
@@ -62,6 +85,47 @@ static inline void qm_close(qm_state *s) {
   s->open = false;
   s->confirm_quit = false;
   s->wait_release = true;
+}
+
+/* From the tools back to the row that opened them. */
+static inline void qm_leave_tools(qm_state *s) {
+  const qm_row *rows;
+  int n = qm_rows(QM_PAGE_MAIN, &rows);
+  s->page = QM_PAGE_MAIN;
+  for (int i = 0; i < n; i++)
+    if (rows[i] == QM_TOOLS)
+      s->selected = i;
+}
+
+/* Confirm on the selected row. */
+static inline qm_action qm_confirm(qm_state *s) {
+  qm_action action;
+  switch (qm_selected_row(s)) {
+    case QM_STATS:
+      return QM_ACT_TOGGLE_STATS;
+    case QM_DISPLAY:
+      return QM_ACT_TOGGLE_DISPLAY;
+    case QM_TOOLS:
+      s->page = QM_PAGE_TOOLS;
+      s->selected = 0;
+      return QM_ACT_NONE;
+    case QM_QUIT:
+      if (!s->confirm_quit) {
+        s->confirm_quit = true;
+        return QM_ACT_NONE;
+      }
+      action = QM_ACT_QUIT;
+      break;
+    case QM_KEYBOARD: action = QM_ACT_KEYBOARD; break;
+    case QM_RESTART: action = QM_ACT_RESTART; break;
+    case QM_LATENCY: action = QM_ACT_LATENCY; break;
+    case QM_MARK: action = QM_ACT_MARK; break;
+    case QM_TRACE: action = QM_ACT_TRACE; break;
+    case QM_PAUSE: action = QM_ACT_PAUSE; break;
+    default: action = QM_ACT_CLOSE; break;
+  }
+  qm_close(s);
+  return action;
 }
 
 /* One sample of the buttons while the menu is open; confirm and cancel are the
@@ -72,53 +136,22 @@ static inline qm_action qm_input(qm_state *s, uint32_t buttons, uint32_t confirm
   s->prev = buttons;
   if (!s->open || !pressed)
     return QM_ACT_NONE;
-  if (pressed & SCE_CTRL_UP) {
-    s->selected = (s->selected + QM_COUNT - 1) % QM_COUNT;
+  const qm_row *rows;
+  int count = qm_rows(s->page, &rows);
+  if (pressed & (SCE_CTRL_UP | SCE_CTRL_DOWN)) {
+    s->selected = (s->selected + ((pressed & SCE_CTRL_UP) ? count - 1 : 1)) % count;
     s->confirm_quit = false;
     return QM_ACT_NONE;
   }
-  if (pressed & SCE_CTRL_DOWN) {
-    s->selected = (s->selected + 1) % QM_COUNT;
-    s->confirm_quit = false;
+  if ((pressed & cancel) && s->page == QM_PAGE_TOOLS) {
+    qm_leave_tools(s);
     return QM_ACT_NONE;
   }
   if (pressed & (cancel | SCE_CTRL_SELECT)) {
     qm_close(s);
     return QM_ACT_CLOSE;
   }
-  if (!(pressed & confirm))
-    return QM_ACT_NONE;
-  switch (s->selected) {
-    case QM_STATS:
-      return QM_ACT_TOGGLE_STATS;
-    case QM_DISPLAY:
-      return QM_ACT_TOGGLE_DISPLAY;
-    case QM_KEYBOARD:
-      qm_close(s);
-      return QM_ACT_KEYBOARD;
-    case QM_LATENCY:
-      qm_close(s);
-      return QM_ACT_LATENCY;
-    case QM_MARK:
-      qm_close(s);
-      return QM_ACT_MARK;
-    case QM_TRACE:
-      qm_close(s);
-      return QM_ACT_TRACE;
-    case QM_PAUSE:
-      qm_close(s);
-      return QM_ACT_PAUSE;
-    case QM_QUIT:
-      if (!s->confirm_quit) {
-        s->confirm_quit = true;
-        return QM_ACT_NONE;
-      }
-      qm_close(s);
-      return QM_ACT_QUIT;
-    default:
-      qm_close(s);
-      return QM_ACT_CLOSE;
-  }
+  return (pressed & confirm) ? qm_confirm(s) : QM_ACT_NONE;
 }
 
 /* True while the game must receive nothing: the menu is open, or it closed and

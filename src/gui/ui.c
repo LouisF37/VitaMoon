@@ -20,6 +20,7 @@
 #include "../util.h"
 #include "../check_host.h"
 #include "../route.h"
+#include "../wake_on_lan.h"
 #include "../log.h"
 #include "../debug.h"
 
@@ -218,25 +219,15 @@ void ui_host_open(int host_idx, int app_id) {
     ui_host_manage_menu(info);
 }
 
-/* Sends the Wake-on-LAN packet to a PC and says so on screen. False when
- * nothing could be sent (its network address is not known yet, no IP). */
+/* Sends the Wake-on-LAN signal to a PC, again every second for a while
+ * (wake_on_lan.h), and says so on screen. False when its network address is not
+ * known yet. */
 bool ui_host_wake(device_info_t *info) {
   if (!info->mac[0]) {
     display_notice(3000, "%s", tr("The network address of this PC is not known yet. Connect to it once while it is on."));
     return false;
   }
-  // Derive the broadcast address from the internal IP: last number replaced by 255
-  char broadcast[32] = {0};
-  strncpy(broadcast, info->internal, sizeof(broadcast) - 5);
-  char *last_dot = strrchr(broadcast, '.');
-  if (!info->internal[0] || !last_dot) {
-    display_notice(2000, "%s", tr("Invalid IP"));
-    return false;
-  }
-  strcpy(last_dot + 1, "255");
-  extern bool send_wol_packet(const char *mac, const char *ip_broadcast, int port);
-  bool wol_ok = send_wol_packet(info->mac, broadcast, 9);
-  vita_debug_log("[UI] Wake-on-LAN %s for %s (%s)", wol_ok ? "sent" : "failed", info->name, info->mac);
+  bool wol_ok = wake_pc_start(info->mac, info->internal);
   display_notice(2500, "%s", wol_ok ? tr("Wake-up signal sent. The PC needs a moment to start.") : tr("Wake-on-LAN failed"));
   return true;
 }

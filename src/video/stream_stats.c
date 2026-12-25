@@ -144,7 +144,7 @@ static struct {
   uint32_t bytes;
   uint32_t dec_err;    /* sceAvcdecDecode < 0 */
   uint32_t dec_noout;  /* decode accepted, no picture out (held by decoder) */
-  uint32_t dropped;    /* decoded but skipped by the frame pacer */
+  uint32_t dropped;    /* always 0 since 2.0: kept so that the columns do not move */
   uint32_t shown;      /* presented (swap) */
   uint32_t poor;       /* "poor connection" notifications */
   uint32_t aud_pkts;
@@ -367,10 +367,6 @@ void stream_stats_on_decode(uint32_t decode_us, int result, bool has_output, uin
     acc_add(&c.hold, hold_frames);
 }
 
-void stream_stats_on_pacer_drop(void) {
-  cnt_add(&c.dropped, 1);
-}
-
 uint64_t stream_stats_receive_time(int frame_number) {
   int slot = frame_number & (RX_RING - 1);
   return rx_ring_fn[slot] == frame_number ? rx_ring_us[slot] : 0;
@@ -498,7 +494,7 @@ static const char *k_legend =
   "  recv            frames received from the PC\n"
   "  shown           frames shown\n"
   "  lost            frames that never arrived (gaps in frame numbers)\n"
-  "  dropped         frames decoded but skipped by the original frame pacer\n"
+  "  dropped         always 0 since 2.0 (frames skipped by the original frame pacer)\n"
   "  idr             full (key) frames received\n"
   "  dec_err         decoder errors\n"
   "  dec_noout       frames accepted by the decoder with no picture out\n"
@@ -739,11 +735,10 @@ static void open_session_files(void) {
              config.away ? "Away" : "Home");
     write_fd(info, line);
     snprintf(line, sizeof(line),
-             "settings: vblank_wait=%d frame_pacer=%d ref_frame_invalidation=%d center_region_only=%d\n"
-             "display and clocks: boost_clocks=%d match_refresh_rate=%d (sent to host: %d) low_latency_audio=%d display_mode=%d (0 direct, 1 low latency, 2 smooth, 3 paced)\n"
+             "settings: ref_frame_invalidation=%d center_region_only=%d\n"
+             "display and clocks: boost_clocks=%d match_refresh_rate=%d (sent to host: %d) low_latency_audio=%d display_mode=%d (1 low latency, 2 smooth, 3 paced)\n"
              "Vita screen: %.4f Hz (rate reported by the system)\n"
              "clocks: cpu %d MHz, gpu %d MHz, bus %d MHz, xbar %d MHz\n\n",
-             config.enable_vita_vblank_wait, config.enable_frame_pacer,
              config.enable_ref_frame_invalidation, config.center_region_only,
              config.boost_clocks, config.match_refresh_rate, config.stream.clientRefreshRateX100,
              config.low_latency_audio, config.display_mode,
@@ -755,14 +750,14 @@ static void open_session_files(void) {
     int dbm = sceNetCtlInetGetInfo(SCE_NETCTL_INFO_GET_RSSI_DBM, &net) >= 0 ? (int)net.rssi_dbm : WIFI_DBM_UNKNOWN;
     int channel = sceNetCtlInetGetInfo(SCE_NETCTL_INFO_GET_CHANNEL, &net) >= 0 ? (int)net.channel : -1;
     snprintf(line, sizeof(line),
-             "this build: decoder_catchup=%d auto_bitrate=%d keep_link_open=%d smooth_edges=%d (4x multisampling in use: %d)\n"
-             "performance: yuv_decode=%d reorder_wait_ms=%d thread_pinning=%d\n"
+             "this build: decoder_catchup=%d auto_bitrate=%d keep_link_open=%d smooth_edges=%d (4x multisampling of the menus in use: %d; not of the game since 2.0)\n"
+             "performance: yuv_decode=%d reorder_wait_ms=%d continue_on_loss=%d thread_pinning=%d\n"
              "controls: read in step with the controller=%d\n"
              "Wi-Fi: signal %d %%, %d dBm as read (-999 = not readable), channel %d, power-save registry value %d "
              "(-1 = not readable; 1 is assumed to mean on)\n"
              "Bluetooth: %d (1 on, 0 off, -1 not readable)\n\n",
              config.decoder_catchup, config.auto_bitrate, config.http_keepalive, config.ui_msaa,
-             gui_msaa_active(), config.decode_yuv, config.video_reorder_wait_ms, config.thread_pinning,
+             gui_msaa_active(), config.decode_yuv, config.video_reorder_wait_ms, config.continue_on_loss, config.thread_pinning,
              config.input_sync, signal, dbm, channel, vitapower_wifi_power_save(), vitapower_bluetooth());
     write_fd(info, line);
     snprintf(line, sizeof(line),
@@ -879,8 +874,61 @@ static void take_presses(uint32_t *n_out, uint32_t *avg_us_out) {
   *avg_us_out = n ? (uint32_t)(sum / n) : 0;
 }
 
+/* Takes (and resets) a histogram of the second: two of its percentiles, low
+ * then high, as the top of the bucket they fall in; 0 when it is empty. The
+ * last bucket holds everything longer. */
+static void take_percentiles(uint32_t *buckets, int count, uint32_t step_us, unsigned low, uint32_t *low_us,
+                             unsigned high, uint32_t *high_us) {
+  uint32_t counts[R2P_SEC_BUCKETS + 1], total = 0, seen = 0;   /* the longest of them */
+  *low_us = *high_us = 0;
+  for (int b = 0; b <= count; b++) {
+    counts[b] = __atomic_exchange_n(&buckets[b], 0, __ATOMIC_RELAXED);
+    total += counts[b];
+  }
+  uint32_t low_rank = (total * low + 99) / 100, high_rank = (total * high + 99) / 100;
+  for (int b = 0; b <= count && total > 0; b++) {
+    seen += counts[b];
+    if (*low_us == 0 && seen >= low_rank)
+      *low_us = (uint32_t)(b + 1) * step_us;
+    if (seen >= high_rank) {
+      *high_us = (uint32_t)(b + 1) * step_us;
+      break;
+    }
+  }
+}
+
+/* Quick menu > Measuring tools > Mark this moment: the number of the marker set
+ * during the second, 0 for none. */
+static uint32_t take_marker(void) {
+  uint32_t marks = __atomic_load_n(&c.marks, __ATOMIC_ACQUIRE);
+  if (marks == marks_written)
+    return 0;
+  marks_written = marks;
+  uint64_t at = __atomic_load_n(&mark_us, __ATOMIC_RELAXED);
+  uint64_t now = LiGetMicroseconds();
+  uint32_t ago_ms = now > at ? (uint32_t)((now - at) / 1000) : 0;
+  uint64_t at_session = at > s_start_li_us ? at - s_start_li_us : 0;
+  LOGI("stats", "marker %u: quick menu opened at %u.%03u s of the stream (%u ms before this second's line)",
+       (unsigned)marks, (unsigned)(at_session / 1000000), (unsigned)(at_session / 1000 % 1000), (unsigned)ago_ms);
+  return marks;
+}
+
+/* The line shown over the game, once per second: frames shown per second,
+ * receive to screen, bitrate. Every figure of the second is in the CSV. */
+static void update_overlay(uint32_t fps, uint32_t r2p_us, uint32_t kbps) {
+  int next = s_overlay_idx ^ 1;
+  char mbps[16], rate[32], frames[32];
+  snprintf(mbps, sizeof(mbps), tr("%d.%d"), (int)(kbps / 1000), (int)(kbps % 1000 / 100));
+  snprintf(rate, sizeof(rate), tr("%s Mbps"), mbps);
+  snprintf(frames, sizeof(frames), tr("%d fps"), (int)fps);
+  snprintf(s_overlay[next][0], OVERLAY_LINE_LEN, "%s  \xC2\xB7  %u ms  \xC2\xB7  %s", frames,
+           (unsigned)((r2p_us + 500) / 1000), rate);
+  s_overlay_idx = next;
+  s_overlay_valid = true;
+}
+
 /* Takes (and resets) every counter for the window that just ended, writes the
- * CSV line and prepares the 4 overlay lines. Runs on the stats thread only. */
+ * CSV line and the line of the overlay. Runs on the stats thread only. */
 static void emit_second(uint64_t t_us, uint64_t win_us, int vblanks) {
   uint32_t recv = cnt_take(&c.recv);
   uint32_t lost = cnt_take(&c.lost);
@@ -933,47 +981,9 @@ static void emit_second(uint64_t t_us, uint64_t win_us, int vblanks) {
   uint32_t late_arr = cnt_take(&c.late_arr);
   uint32_t stall_ms = cnt_take(&c.stall_max_ms);
 
-  // 10th percentile and median of flip -> visible over the second.
-  uint32_t slack_counts[SLACK_SEC_BUCKETS + 1];
-  uint32_t slack_total = 0;
-  for (int b = 0; b <= SLACK_SEC_BUCKETS; b++) {
-    slack_counts[b] = __atomic_exchange_n(&slack_sec[b], 0, __ATOMIC_RELAXED);
-    slack_total += slack_counts[b];
-  }
-  uint32_t slack_p10 = 0, slack_p50 = 0;
-  if (slack_total) {
-    uint32_t rank10 = (slack_total * 10 + 99) / 100, rank50 = (slack_total * 50 + 99) / 100, seen = 0;
-    for (int b = 0; b <= SLACK_SEC_BUCKETS; b++) {
-      seen += slack_counts[b];
-      if (!slack_p10 && seen >= rank10)
-        slack_p10 = (uint32_t)(b + 1) * SLACK_SEC_STEP_US;
-      if (seen >= rank50) {
-        slack_p50 = (uint32_t)(b + 1) * SLACK_SEC_STEP_US;
-        break;
-      }
-    }
-  }
-
-  // Median and 95th percentile of r2p over the second.
-  uint32_t r2p_counts[R2P_SEC_BUCKETS + 1];
-  uint32_t r2p_total = 0;
-  for (int b = 0; b <= R2P_SEC_BUCKETS; b++) {
-    r2p_counts[b] = __atomic_exchange_n(&r2p_sec[b], 0, __ATOMIC_RELAXED);
-    r2p_total += r2p_counts[b];
-  }
-  uint32_t r2p_p50 = 0, r2p_p95 = 0;
-  if (r2p_total) {
-    uint32_t rank50 = (r2p_total * 50 + 99) / 100, rank95 = (r2p_total * 95 + 99) / 100, seen = 0;
-    for (int b = 0; b <= R2P_SEC_BUCKETS; b++) {
-      seen += r2p_counts[b];
-      if (!r2p_p50 && seen >= rank50)
-        r2p_p50 = (uint32_t)(b + 1) * 1000;
-      if (seen >= rank95) {
-        r2p_p95 = (uint32_t)(b + 1) * 1000;
-        break;
-      }
-    }
-  }
+  uint32_t slack_p10, slack_p50, r2p_p50, r2p_p95;
+  take_percentiles(slack_sec, SLACK_SEC_BUCKETS, SLACK_SEC_STEP_US, 10, &slack_p10, 50, &slack_p50);
+  take_percentiles(r2p_sec, R2P_SEC_BUCKETS, 1000, 50, &r2p_p50, 95, &r2p_p95);
 
   // In-game presses (press_meter.h)
   uint32_t press_n = 0, press_avg_us = 0;
@@ -988,20 +998,7 @@ static void emit_second(uint64_t t_us, uint64_t win_us, int vblanks) {
   uint32_t cpu_us[TS_COUNT], preempt[TS_COUNT];
   thread_stats_sample(cpu_us, preempt);
 
-  // Markers (Quick menu > Mark this moment)
-  uint32_t marks = __atomic_load_n(&c.marks, __ATOMIC_ACQUIRE);
-  uint32_t mark = 0;
-  if (marks != marks_written) {
-    marks_written = marks;
-    mark = marks;
-    uint64_t at = __atomic_load_n(&mark_us, __ATOMIC_RELAXED);
-    uint64_t li_now = LiGetMicroseconds();
-    uint32_t ago_ms = li_now > at ? (uint32_t)((li_now - at) / 1000) : 0;
-    uint64_t at_session = at > s_start_li_us ? at - s_start_li_us : 0;
-    LOGI("stats", "marker %u: quick menu opened at %u.%03u s of the stream (%u ms before this second's line)",
-         (unsigned)mark, (unsigned)(at_session / 1000000), (unsigned)(at_session / 1000 % 1000),
-         (unsigned)ago_ms);
-  }
+  uint32_t mark = take_marker();
 
   SceDateTime clock_now;
   sceRtcGetCurrentClockLocalTime(&clock_now);
@@ -1116,19 +1113,7 @@ static void emit_second(uint64_t t_us, uint64_t win_us, int vblanks) {
   sess_r2p_sum += (uint64_t)r2p.avg * r2p.n;
   sess_r2p_n += r2p.n;
 
-  /* Overlay: one short line, refreshed once per second (every figure of the
-   * second is in the CSV line above): frames shown per second, receive to
-   * screen, bitrate. */
-  int next = s_overlay_idx ^ 1;
-  unsigned fps = win_ms ? (unsigned)((shown * 1000u + win_ms / 2) / win_ms) : 0;
-  char mbps[16], rate[32], frames[32];
-  snprintf(mbps, sizeof(mbps), tr("%d.%d"), (int)(kbps / 1000), (int)(kbps % 1000 / 100));
-  snprintf(rate, sizeof(rate), tr("%s Mbps"), mbps);
-  snprintf(frames, sizeof(frames), tr("%d fps"), (int)fps);
-  snprintf(s_overlay[next][0], OVERLAY_LINE_LEN, "%s  \xC2\xB7  %u ms  \xC2\xB7  %s", frames,
-           (unsigned)((r2p.avg + 500) / 1000), rate);
-  s_overlay_idx = next;
-  s_overlay_valid = true;
+  update_overlay(win_ms ? (shown * 1000u + win_ms / 2) / win_ms : 0, r2p.avg, kbps);
 }
 
 /* Wakes up every second (in 100 ms steps so the session can stop quickly) and

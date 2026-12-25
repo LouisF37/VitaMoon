@@ -24,6 +24,9 @@
 #define BOXART_W 192
 #define BOXART_H 256
 
+/* Games of one PC that the library shows and whose covers are kept. */
+#define LIBRARY_MAX_GAMES 512
+
 /* Starts (or restarts) the background download of every app's cover not cached yet. */
 void boxart_prefetch(PSERVER_DATA server, PAPP_LIST apps);
 

@@ -33,16 +33,19 @@ static uint64_t opened_us;   /* LiGetMicroseconds() when the menu opened (marker
 static volatile bool shown_open = false;
 static volatile int shown_selected = 0;
 static volatile bool shown_confirm_quit = false;
+static volatile int shown_page = QM_PAGE_MAIN;
 
 /* Requests for the menu thread. */
 static volatile bool quit_request = false;
+static volatile bool restart_request = false;
 static volatile bool config_changed = false;
 
 #define QM_X      TH_MARGIN
 #define QM_Y      64
 #define QM_W      480
 #define QM_HEAD   76
-#define QM_ROW_H  33   /* 33 for the 10 rows of 1.7.0-beta.4 (36 left the menu below the screen); 9 since rc.1 */
+#define QM_ROW_H  36
+#define QM_COUNT  8    /* rows of the longest page: the window keeps its height */
 #define QM_FOOT   54
 #define QM_H      (QM_HEAD + 10 + QM_COUNT * QM_ROW_H + QM_FOOT)
 #define QM_NAME_W (QM_W - 48)
@@ -58,6 +61,7 @@ void quickmenu_set_context(const char *host, const char *game) {
   theme_ellipsize(TS_LEAD, game && game[0] ? game : tr("Game"), QM_NAME_W, game_name, sizeof(game_name));
   theme_ellipsize(TS_SMALL, host ? host : "", QM_NAME_W, host_name, sizeof(host_name));
   theme_prepare_text(TS_LEAD, game_name);
+  theme_prepare_text(TS_LEAD, tr("Measuring tools"));
   theme_prepare_text(TS_SMALL, host_name);
   // The second line of the header changes during play (header_info): its
   // characters are rendered here too.
@@ -75,6 +79,8 @@ void quickmenu_set_context(const char *host, const char *game) {
   theme_prepare_text(TS_BODY, tr("Stop the delay test"));
   theme_prepare_text(TS_BODY, tr("Mark this moment (statistics)"));
   theme_prepare_text(TS_BODY, tr("Trace every frame for 5 min"));
+  theme_prepare_text(TS_BODY, tr("Measuring tools"));
+  theme_prepare_text(TS_BODY, tr("Restart the connection"));
   char trace_sample[128];
   snprintf(trace_sample, sizeof(trace_sample), "%s 0123456789", tr("Stop the frame trace (%d:%02d left)"));
   theme_prepare_text(TS_BODY, trace_sample);
@@ -111,6 +117,7 @@ static void header_info(char *out, size_t n) {
 }
 
 static void publish(void) {
+  shown_page = st.page;
   shown_selected = st.selected;
   shown_confirm_quit = st.confirm_quit;
   shown_open = st.open;
@@ -162,6 +169,12 @@ bool quickmenu_handle_input(uint32_t buttons) {
       case QM_ACT_TRACE:
         frame_trace_toggle();
         break;
+      case QM_ACT_RESTART:
+        // The menu thread, which waits for the stream to end, starts it again.
+        LOGI("menu", "quick menu: restart the connection");
+        restart_request = true;
+        connection_minimize();
+        break;
       case QM_ACT_PAUSE:
         LOGI("menu", "quick menu: pause");
         connection_minimize();
@@ -190,6 +203,12 @@ bool quickmenu_take_quit_request(void) {
   return r;
 }
 
+bool quickmenu_take_restart_request(void) {
+  bool r = restart_request;
+  restart_request = false;
+  return r;
+}
+
 bool quickmenu_take_config_changed(void) {
   bool r = config_changed;
   config_changed = false;
@@ -198,11 +217,49 @@ bool quickmenu_take_config_changed(void) {
 
 /* ---------------- drawing ---------------- */
 
+static const char *row_label(qm_row row, bool confirm_quit, char *buf, size_t n) {
+  switch (row) {
+    case QM_RESUME: return tr("Back to the game");
+    case QM_DISPLAY: return tr("Display");
+    case QM_STATS: return tr("Statistics while streaming");
+    case QM_KEYBOARD: return tr("Keyboard");
+    case QM_RESTART: return tr("Restart the connection");
+    case QM_TOOLS: return tr("Measuring tools");
+    case QM_LATENCY: return latency_test_running() ? tr("Stop the delay test") : tr("Measure the delay (test page)");
+    case QM_MARK: return tr("Mark this moment (statistics)");
+    case QM_TRACE:
+      if (frame_trace_active()) {
+        int left = (int)frame_trace_seconds_left();
+        snprintf(buf, n, tr("Stop the frame trace (%d:%02d left)"), left / 60, left % 60);
+        return buf;
+      }
+      return tr("Trace every frame for 5 min");
+    case QM_PAUSE: return tr("Pause: back to the menus");
+    case QM_QUIT: return confirm_quit ? tr("Quit the game? Press again.") : tr("Quit game");
+  }
+  return "";
+}
+
+/* What the right of a row shows: the display in use, the buttons that do the
+ * same without the menu. */
+static const char *row_value(qm_row row) {
+  switch (row) {
+    case QM_DISPLAY:
+      return config.display_mode == DISPLAY_MODE_LOW_LATENCY ? tr("Low latency")
+             : config.display_mode == DISPLAY_MODE_PACED     ? tr("Paced")
+                                                             : tr("Smooth");
+    case QM_KEYBOARD: return tr("START + Left");
+    case QM_TOOLS: return ">";
+    case QM_PAUSE: return "START + L + R";
+    default: return NULL;
+  }
+}
 
 void quickmenu_draw(void) {
   if (!shown_open)
     return;
   int selected = shown_selected;
+  qm_page page = shown_page;
   bool confirm_quit = shown_confirm_quit;
 
   theme_set_alpha(1.0f);
@@ -211,70 +268,39 @@ void quickmenu_draw(void) {
 
   const int x = QM_X, y = QM_Y, w = QM_W, h = QM_H;
   theme_glass(x, y, w, h, 14);
-  theme_text(x + 24, y + 38, TH_TEXT, TS_LEAD, game_name);
+  theme_text(x + 24, y + 38, TH_TEXT, TS_LEAD, page == QM_PAGE_TOOLS ? tr("Measuring tools") : game_name);
   char info[192];
   header_info(info, sizeof(info));
   theme_text_fit(x + 24, y + 60, TH_TEXT3, TS_SMALL, info, QM_NAME_W);
   theme_rect(x + 24, y + QM_HEAD, w - 48, 1, TH_DIVIDER);
 
-  char trace_label[96];
-  for (int i = 0; i < QM_COUNT; i++) {
+  const qm_row *rows;
+  int count = qm_rows(page, &rows);
+  int right = x + w - 28;
+  for (int i = 0; i < count; i++) {
     float ry = y + QM_HEAD + 10 + i * QM_ROW_H;
     float cy = ry + (QM_ROW_H - 4) / 2.0f;
     if (i == selected)
       theme_focus(x + 12, ry, w - 24, QM_ROW_H - 4);
-    const char *label = "";
-    const char *shortcut = NULL;
-    unsigned int color = TH_TEXT;
-    switch (i) {
-      case QM_RESUME: label = tr("Back to the game"); break;
-      case QM_STATS: label = tr("Statistics while streaming"); break;
-      case QM_DISPLAY: label = tr("Display"); break;
-      case QM_KEYBOARD: label = tr("Keyboard"); shortcut = tr("START + Left"); break;
-      case QM_LATENCY:
-        label = latency_test_running() ? tr("Stop the delay test") : tr("Measure the delay (test page)");
-        break;
-      case QM_MARK: label = tr("Mark this moment (statistics)"); break;
-      case QM_TRACE:
-        if (frame_trace_active()) {
-          uint32_t left = frame_trace_seconds_left();
-          snprintf(trace_label, sizeof(trace_label), tr("Stop the frame trace (%d:%02d left)"), (int)(left / 60),
-                   (int)(left % 60));
-          label = trace_label;
-        } else {
-          label = tr("Trace every frame for 5 min");
-        }
-        break;
-      case QM_PAUSE: label = tr("Pause: library and settings"); shortcut = "START + L + R"; break;
-      case QM_QUIT:
-        label = confirm_quit ? tr("Quit the game? Press again.") : tr("Quit game");
-        color = confirm_quit ? TH_WARN : TH_TEXT;
-        break;
-    }
-    int right = x + w - 28;
+    char buf[96];
+    const char *label = row_label(rows[i], confirm_quit, buf, sizeof(buf));
     int label_max = w - 56;
-    if (i == QM_STATS) {
+    const char *value = row_value(rows[i]);
+    if (rows[i] == QM_STATS) {
       theme_toggle(right - 44, cy, config.show_fps ? 1.0f : 0.0f);
       label_max -= 60;
-    } else if (i == QM_DISPLAY) {
-      // the display of this stream; confirm switches to the other one
-      const char *value = config.display_mode == DISPLAY_MODE_LOW_LATENCY ? tr("Low latency")
-                          : config.display_mode == DISPLAY_MODE_PACED     ? tr("Paced")
-                                                                          : tr("Smooth");
-      int vw = theme_text_width(TS_BODY, value);
-      theme_text_right(right, cy + 6, i == selected ? TH_TEXT : TH_TEXT2, TS_BODY, value);
-      label_max -= vw + 16;
-    } else if (shortcut) {
-      int sw = theme_text_width(TS_SMALL, shortcut);
-      theme_text_right(right, cy + 5, TH_TEXT3, TS_SMALL, shortcut);
-      label_max -= sw + 16;
+    } else if (value) {
+      int style = rows[i] == QM_DISPLAY || rows[i] == QM_TOOLS ? TS_BODY : TS_SMALL;
+      theme_text_right(right, cy + (style == TS_BODY ? 6 : 5), style == TS_SMALL ? TH_TEXT3 : i == selected ? TH_TEXT : TH_TEXT2,
+                       style, value);
+      label_max -= theme_text_width(style, value) + 16;
     }
-    theme_text_fit(x + 28, cy + 6, color, TS_BODY, label, label_max);
+    theme_text_fit(x + 28, cy + 6, rows[i] == QM_QUIT && confirm_quit ? TH_WARN : TH_TEXT, TS_BODY, label, label_max);
   }
 
   theme_hint_item hints[2] = {
     {theme_confirm_glyph(), tr("OK")},
-    {theme_cancel_glyph(), tr("Back to the game")},
+    {theme_cancel_glyph(), page == QM_PAGE_TOOLS ? tr("Back") : tr("Back to the game")},
   };
   theme_hints_at(hints, 2, x + w / 2.0f, y + h - 22);
 }

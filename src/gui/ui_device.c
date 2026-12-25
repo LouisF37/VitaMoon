@@ -7,6 +7,7 @@
 #include "../config.h"
 #include "../device.h"
 #include "../device_name.h"
+#include "../text.h"
 #include "../connection.h"
 //#include "../debug.h"
 #include "../input/vita.h"
@@ -86,8 +87,7 @@ static void moonlight_found_callback(int idx, const char* host, const char* pcna
     }
     // The name becomes a folder name: keep it a plain one.
     char name[sizeof(devices[0].name)];
-    strncpy(name, pcname, sizeof(name) - 1);
-    name[sizeof(name) - 1] = '\0';
+    TEXT_SET(name, pcname);
     device_name_sanitize(name, sizeof(name), "PC");
     // Skip a device with the same name and IP
     for (int i = 0; i < found_device; i++) {
@@ -100,7 +100,7 @@ static void moonlight_found_callback(int idx, const char* host, const char* pcna
     // Same name but a different IP is added
     memset(&devices[found_device], 0, sizeof(device_info_t));
     snprintf(devices[found_device].name, sizeof(devices[found_device].name), "%s", name);
-    strncpy(devices[found_device].internal, ip, sizeof(devices[found_device].internal)-1);
+    TEXT_SET(devices[found_device].internal, ip);
     devices[found_device].port = port;
     found_device++;
 }

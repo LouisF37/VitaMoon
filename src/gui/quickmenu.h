@@ -4,8 +4,9 @@
 /* In-game quick menu, opened with L + R + SELECT during a stream. It is drawn
  * over the live picture by the display thread and driven by the input thread,
  * while the game keeps running on the PC; the game receives no button while it
- * is open. Rows: back to the game, statistics on screen, keyboard, pause
- * (VitaMoon's menus), quit the game. The decisions are in quickmenu_logic.h. */
+ * is open. First what serves to play (display, statistics, keyboard, restart
+ * the connection, pause, quit), then the measuring tools behind one row. The
+ * decisions are in quickmenu_logic.h. */
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -31,6 +32,7 @@ bool quickmenu_is_open(void);
 /* Menu thread, once the stream is paused or over: what was asked from the
  * menu, each returned once. */
 bool quickmenu_take_quit_request(void);
+bool quickmenu_take_restart_request(void);
 bool quickmenu_take_config_changed(void);
 
 #endif // QUICKMENU_H

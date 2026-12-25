@@ -4,6 +4,7 @@
  * decisions of the automatic reconnection (src/reconnect.h).
  */
 #include "test.h"
+#include "wake_logic.h"
 #include "url.h"
 #include "histogram.h"
 #include "reconnect.h"
@@ -130,5 +131,22 @@ int main(void) {
   CHECK(oldest_only, "only the 5 oldest streams are chosen");
   CHECK(others_kept, "per-game summaries, delay test results and other files are never chosen");
   CHECK(stats_prune_choose(list, 4, STATS_KEEP_SESSIONS, del) == 0, "fewer than 100 streams: nothing chosen");
+  /* Wake-on-LAN (src/wake_logic.h) */
+  uint8_t mac[6], magic[WOL_PACKET_SIZE];
+  char broadcast[32];
+  CHECK(wol_parse_mac("a4:BB:6d:00:1f:09", mac) && mac[0] == 0xA4 && mac[5] == 0x09, "network address read");
+  CHECK(!wol_parse_mac("00:00:00:00:00:00", mac), "Sunshine's unknown address is refused");
+  CHECK(!wol_parse_mac("a4:bb:6d:00:1f", mac) && !wol_parse_mac("", mac) && !wol_parse_mac(NULL, mac) &&
+        !wol_parse_mac("a4:bb:6d:00:1f:09:11", mac), "and so is anything else");
+  wol_parse_mac("a4:bb:6d:00:1f:09", mac);
+  wol_build_packet(mac, magic);
+  CHECK(magic[0] == 0xFF && magic[5] == 0xFF && memcmp(magic + 6, mac, 6) == 0 && memcmp(magic + 96, mac, 6) == 0,
+        "wake-up packet: six FF, then the address sixteen times");
+  CHECK(wol_broadcast_address("192.168.1.24", broadcast, sizeof(broadcast)) && strcmp(broadcast, "192.168.1.255") == 0,
+        "sent to the whole network of the PC");
+  CHECK(!wol_broadcast_address("my-pc.example", broadcast, sizeof(broadcast)) &&
+        !wol_broadcast_address("192.168.1.300", broadcast, sizeof(broadcast)) &&
+        !wol_broadcast_address("", broadcast, sizeof(broadcast)), "not without an address at home");
+
   return TEST_END();
 }

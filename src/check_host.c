@@ -14,6 +14,7 @@
 #include "route.h"
 #include "net_address.h"
 #include "log.h"
+#include "text.h"
 #include <string.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -52,7 +53,7 @@ static char scan_mdns_hostname_ref[256] = "";
 
 static void scan_mdns_found_cb(int idx, const char* host, const char* pcname, const char* ip, int port) {
     if (strcmp(pcname, scan_mdns_hostname_ref) == 0) {
-        strncpy((char*)scan_mdns_found_ip, ip, sizeof(scan_mdns_found_ip)-1);
+        TEXT_SET(scan_mdns_found_ip, ip);
         scan_mdns_found = 1;
     }
 }
@@ -162,15 +163,93 @@ static void scan_sleep(int ms) {
         sceKernelDelayThread(100 * 1000);
 }
 
+/* Listens for the PC under its name, 1 s at most (mDNS): scan_mdns_found, and
+ * scan_mdns_found_ip, maybe a new address. */
+static void listen_for(const device_info_t *info) {
+    scan_mdns_found = 0;
+    scan_mdns_found_ip[0] = '\0';
+    TEXT_SET(scan_mdns_hostname_ref, info->name);
+    udp_sniffer_vita_set_callback(scan_mdns_found_cb);
+    // The PCs answer each question once: ask again for each PC, or only the
+    // first round of a scan would hear them.
+    udp_sniffer_vita_query();
+    for (int ticks = 0; !scan_mdns_found && ticks < 10 && scan_running(); ticks++) {
+        udp_sniffer_vita_poll();
+        sceKernelDelayThread(1000 * 100);
+    }
+    udp_sniffer_vita_set_callback(NULL);
+}
+
+/* One PC, with the Away connection. Heard on this network, or answering at its
+ * home address (a private one: a public one answers from anywhere): the Vita is
+ * at home, whatever the Internet address answers (the box may send it back
+ * inside). The address kept is the one it was found at here (a switch back to
+ * Home offers it as the home address). */
+static void check_away(int i, device_info_t *info) {
+    bool heard = scan_mdns_found != 0;
+    bool home_answers = !heard && route_is_private_ipv4(info->internal) && ping_host(info->internal, info->port);
+    if (!scan_running())
+        return;
+    if (heard || home_answers) {
+        set_status(i, HOST_ONLINE, heard ? (const char *)scan_mdns_found_ip : info->internal, true, false,
+                   heard ? "heard on this network" : "answers at its home address", info->name);
+        return;
+    }
+    if (!route_internet_address_usable(info->external)) {
+        set_status(i, HOST_OFFLINE, "", false, false, "no Internet address", info->name);
+        return;
+    }
+    bool answers = internet_answers(i, info);
+    if (scan_running())
+        set_status(i, answers ? HOST_ONLINE : HOST_OFFLINE, "", false, false,
+                   answers ? "answers over the Internet" : "no answer over the Internet", info->name);
+}
+
+/* One PC, with the Home connection. False when it was found at a new address:
+ * the menu offers it, and the scan stops there. */
+static bool check_home(int i, device_info_t *info) {
+    extern int pending_ip_update_idx;
+    extern char pending_ip_update[64];
+
+    if (scan_mdns_found && ping_host(scan_mdns_found_ip, info->port)) {
+        if (strcmp(scan_mdns_found_ip, info->internal) != 0) {
+            set_status(i, HOST_IP_CHANGED, scan_mdns_found_ip, false, false, "found at a new address", info->name);
+            pending_ip_update_idx = i;
+            TEXT_SET(pending_ip_update, scan_mdns_found_ip);
+            return false;
+        }
+        set_status(i, HOST_ONLINE, scan_mdns_found_ip, false, false, "heard at its address", info->name);
+        if (route_is_private_ipv4(scan_mdns_found_ip))
+            ask_public_ip();
+        return true;
+    }
+    if (!scan_running())
+        return true;
+    if (ping_host(info->internal, info->port)) {
+        set_status(i, HOST_ONLINE, info->internal, false, false, "answers at its address", info->name);
+        if (route_is_private_ipv4(info->internal))
+            ask_public_ip();
+        return true;
+    }
+    // Silent at home: if it answers at its Internet address, the Vita is away
+    // (the menus offer the Away connection). Not when it was heard here, nor
+    // when its home address is a public one (tried just above).
+    bool via_internet = !scan_mdns_found && route_is_private_ipv4(info->internal) && internet_answers(i, info);
+    if (scan_running())
+        set_status(i, HOST_OFFLINE, info->internal, false, via_internet,
+                   via_internet ? "no answer at home, answers over the Internet" : "no answer", info->name);
+    return true;
+}
+
 static int host_scan_thread(SceSize args, void *argp) {
-    int ticks = 0;
     vita_debug_log("[SCAN] Scan thread started\n");
     memset(internet_ip, 0, sizeof(internet_ip));
     memset(internet_lookup_us, 0, sizeof(internet_lookup_us));
     udp_sniffer_vita_deinit();
     udp_sniffer_vita_init();
-    while (scan_running() && ticks < 1000) { // 1000 rounds: several minutes
-        for (int i = 0; scan_running(); i++) {
+    bool go_on = true;
+    for (int round = 0; go_on && scan_running() && round < 1000; round++) {   // several minutes
+        for (int i = 0; go_on && scan_running(); i++) {
             /* A copy of the host: the menus may change the list meanwhile. */
             device_info_t host;
             devices_lock();
@@ -180,133 +259,20 @@ static int host_scan_thread(SceSize args, void *argp) {
             devices_unlock();
             if (!more)
                 break;
-            device_info_t *info = &host;
-            if (!info->paired) {
-                if (g_host_status[i].status != HOST_OFFLINE) {
-                    vita_debug_log("[SCAN] Host %s marked OFFLINE (not paired)\n", info->name);
-                    g_host_status_changed = 1;
-                }
-                g_host_status[i].status = HOST_OFFLINE;
-                g_host_status[i].on_lan = false;
-                g_host_status[i].via_internet = false;
-                g_host_status[i].current_ip[0] = '\0';
+            if (!host.paired) {
+                set_status(i, HOST_OFFLINE, "", false, false, "not paired", host.name);
                 continue;
             }
-            // mDNS: the PC answers under its name, maybe at a new address
-            scan_mdns_found = 0;
-            scan_mdns_found_ip[0] = '\0';
-            strncpy(scan_mdns_hostname_ref, info->name, sizeof(scan_mdns_hostname_ref)-1);
-            scan_mdns_hostname_ref[sizeof(scan_mdns_hostname_ref)-1] = '\0';
-            udp_sniffer_vita_set_callback(scan_mdns_found_cb);
-            // The PCs answer each question once: ask again for each PC, or only
-            // the first round of a scan would hear them.
-            udp_sniffer_vita_query();
-            int mdns_ticks = 0;
-            while (!scan_mdns_found && mdns_ticks < 10 && scan_running()) { // 1 s max
-                udp_sniffer_vita_poll();
-                sceKernelDelayThread(1000 * 100); // 100ms
-                mdns_ticks++;
-            }
-            udp_sniffer_vita_set_callback(NULL);
+            listen_for(&host);
             if (!scan_running())
                 break;
-            if (config.away) {
-                // Away. Heard on this network, or answering at its home address
-                // (a private one: a public one answers from anywhere): the Vita
-                // is at home, whatever the Internet address answers (the box may
-                // send it back inside). The address kept is the one it was found
-                // at here (a switch back to Home offers it as the home address).
-                bool heard = scan_mdns_found != 0;
-                bool home_answers = !heard && route_is_private_ipv4(info->internal) &&
-                                    ping_host(info->internal, info->port);
-                if (!scan_running())
-                    break;
-                if (heard || home_answers) {
-                    set_status(i, HOST_ONLINE, heard ? (const char *)scan_mdns_found_ip : info->internal, true, false,
-                               heard ? "heard on this network" : "answers at its home address", info->name);
-                    continue;
-                }
-                if (!route_internet_address_usable(info->external)) {
-                    set_status(i, HOST_OFFLINE, "", false, false, "no Internet address", info->name);
-                    continue;
-                }
-                bool answers = internet_answers(i, info);
-                if (!scan_running())
-                    break;
-                set_status(i, answers ? HOST_ONLINE : HOST_OFFLINE, "", false, false,
-                           answers ? "answers over the Internet" : "no answer over the Internet", info->name);
-                continue;
-            }
-            if (scan_mdns_found) {
-                vita_debug_log("[SCAN] Host %s found over mDNS: IP=%s\n", info->name, scan_mdns_found_ip);
-                if (strcmp(scan_mdns_found_ip, info->internal) == 0) {
-                    if (ping_host(scan_mdns_found_ip, info->port)) {
-                        if (g_host_status[i].status != HOST_ONLINE) {
-                            vita_debug_log("[SCAN] Host %s ONLINE (mDNS IP same as internal)\n", info->name);
-                            g_host_status_changed = 1;
-                        }
-                        g_host_status[i].status = HOST_ONLINE;
-                        g_host_status[i].on_lan = false;
-                        g_host_status[i].via_internet = false;
-                        strncpy(g_host_status[i].current_ip, scan_mdns_found_ip, sizeof(g_host_status[i].current_ip)-1);
-                        g_host_status[i].current_ip[sizeof(g_host_status[i].current_ip)-1] = '\0';
-                        if (route_is_private_ipv4(scan_mdns_found_ip))
-                            ask_public_ip();
-                        continue;
-                    }
-                } else {
-                    if (ping_host(scan_mdns_found_ip, info->port)) {
-                        if (g_host_status[i].status != HOST_IP_CHANGED) {
-                            vita_debug_log("[SCAN] Host %s IP CHANGED: old=%s, new=%s\n", info->name, info->internal, scan_mdns_found_ip);
-                            g_host_status_changed = 1;
-                        }
-                        g_host_status[i].status = HOST_IP_CHANGED;
-                        g_host_status[i].on_lan = false;
-                        g_host_status[i].via_internet = false;
-                        strncpy(g_host_status[i].current_ip, scan_mdns_found_ip, sizeof(g_host_status[i].current_ip)-1);
-                        g_host_status[i].current_ip[sizeof(g_host_status[i].current_ip)-1] = '\0';
-                        // Set the global flags for the menu
-                        extern int pending_ip_update_idx;
-                        extern char pending_ip_update[64];
-                        pending_ip_update_idx = i;
-                        strncpy(pending_ip_update, scan_mdns_found_ip, sizeof(pending_ip_update)-1);
-                        pending_ip_update[sizeof(pending_ip_update)-1] = '\0';
-                        // The menu offers the new address: the scan stops here
-                        vita_debug_log("[SCAN] IP change detected, stopping the scan thread and the sniffer\n");
-                        udp_sniffer_vita_deinit();
-                        g_host_scan_thread_status = 0;
-                        return 0;
-                    }
-                }
-            }
-            if (!scan_running())
-                break;
-            if (ping_host(info->internal, info->port)) {
-                if (g_host_status[i].status != HOST_ONLINE) {
-                    vita_debug_log("[SCAN] Host %s ONLINE (internal IP)\n", info->name);
-                    g_host_status_changed = 1;
-                }
-                g_host_status[i].status = HOST_ONLINE;
-                g_host_status[i].on_lan = false;
-                g_host_status[i].via_internet = false;
-                strncpy(g_host_status[i].current_ip, info->internal, sizeof(g_host_status[i].current_ip)-1);
-                g_host_status[i].current_ip[sizeof(g_host_status[i].current_ip)-1] = '\0';
-                if (route_is_private_ipv4(info->internal))
-                    ask_public_ip();
-                continue;
-            }
-            // Silent at home: if it answers at its Internet address, the Vita is
-            // away (the menus offer the Away connection). Not when it was heard
-            // here, nor when its home address is a public one (tried just above).
-            bool via_internet = !scan_mdns_found && route_is_private_ipv4(info->internal) &&
-                                internet_answers(i, info);
-            if (!scan_running())
-                break;
-            set_status(i, HOST_OFFLINE, info->internal, false, via_internet,
-                       via_internet ? "no answer at home, answers over the Internet" : "no answer", info->name);
+            if (config.away)
+                check_away(i, &host);
+            else
+                go_on = check_home(i, &host);
         }
-        scan_sleep(500);
-        ticks++;
+        if (go_on)
+            scan_sleep(500);
     }
     udp_sniffer_vita_deinit();
     vita_debug_log("[SCAN] Scan thread stopped\n");

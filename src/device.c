@@ -8,13 +8,13 @@
 #include <psp2/io/fcntl.h>
 #include <psp2/io/stat.h>
 #include <psp2/io/dirent.h>
-#include "wake_on_lan.h"
 
 #include "device.h"
 #include "route.h"
 #include "device_name.h"
 #include "debug.h"
 #include "config.h"
+#include "text.h"
 
 #define DEVICE_FILE "device.ini"
 
@@ -80,7 +80,7 @@ bool remove_device(const char *name) {
   if (dfd >= 0) {
     while (sceIoDread(dfd, &dirent) > 0) {
       if (strcmp(dirent.d_name, ".") == 0 || strcmp(dirent.d_name, "..") == 0) continue;
-      char full_path[512];
+      char full_path[sizeof(dir_path) + sizeof(dirent.d_name) + 1];
       snprintf(full_path, sizeof(full_path), "%s/%s", dir_path, dirent.d_name);
       sceIoRemove(full_path);
     }
@@ -119,12 +119,11 @@ static int device_ini_handle(void *out, const char *section, const char *name,
   if (strcmp(name, "paired") == 0) {
     info->paired = BOOL(value);
   } else if (strcmp(name, "internal") == 0) {
-    strncpy(info->internal, value, 255);
+    TEXT_SET(info->internal, value);
   } else if (strcmp(name, "external") == 0) {
-    strncpy(info->external, value, 255);
+    TEXT_SET(info->external, value);
   } else if (strcmp(name, "mac") == 0) {
-    strncpy(info->mac, value, 17);
-    info->mac[17] = '\0';
+    TEXT_SET(info->mac, value);
   } else if (strcmp(name, "port") == 0) {
     info->port = INT(value);
   }
@@ -217,7 +216,7 @@ void load_all_known_devices() {
     }
 
     memset(&info, 0, sizeof(device_info_t));
-    strncpy(info.name, ent.d_name, 255);
+    TEXT_SET(info.name, ent.d_name);
     if (!load_device_info(&info)) {
       continue;
     }

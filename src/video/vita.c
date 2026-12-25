@@ -45,6 +45,7 @@
 #include <psp2/videodec.h>
 #include "../gui/quickmenu.h"
 #include <vita2d.h>
+#include "vita2d_smoothing.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -68,7 +69,7 @@ enum {
   VITA_VIDEO_ERROR_ALLOC_MEM            = 0x80010004,
   VITA_VIDEO_ERROR_GET_MEMBASE          = 0x80010005,
   VITA_VIDEO_ERROR_CREATE_DEC           = 0x80010006,
-  VITA_VIDEO_ERROR_CREATE_PACER_THREAD  = 0x80010007,
+  VITA_VIDEO_ERROR_CREATE_DISPLAY       = 0x80010007,
 };
 
 #define DECODER_BUFFER_SIZE (128 * 1024)
@@ -95,10 +96,8 @@ enum VideoStatus {
   INIT_AVC_LIB,
   INIT_DECODER_MEMBLOCK,
   INIT_AVC_DEC,
-  INIT_FRAME_PACER_THREAD,
 };
 
-vita2d_texture *frame_texture = NULL;
 enum VideoStatus video_status = NOT_INIT;
 
 /*
@@ -109,7 +108,6 @@ enum VideoStatus video_status = NOT_INIT;
  * (dubleyu/vita-moonlight-relay, juanjsebgarcia/vita-moonlight).
  *
  * Display modes (setting "Display mode"):
- *   DIRECT      original path: the decode thread decodes, draws and swaps.
  *   LOW_LATENCY the decode thread only decodes; a display thread draws the
  *               newest decoded frame as soon as it is ready (older ones are
  *               skipped).
@@ -184,7 +182,7 @@ static volatile uint32_t latch_budget_us = LATCH_BUDGET_MIN_US;
 
 static video_slot slots[VIDEO_SLOTS_PACED];
 static int slot_count = 0;
-static int display_mode = DISPLAY_MODE_DIRECT;
+static int display_mode = DISPLAY_MODE_SMOOTH;
 /* Fixed for a stream at setup, as the textures are created for one format. */
 static bool decode_yuv = false;
 static uint32_t ready_seq = 0;
@@ -218,6 +216,12 @@ static uint64_t pull_floor_change_us = 0;
  * thrown away by an overflow, which then waits for a key frame. */
 int LiVitaDecodeQueueSize(void) {
   return 60;
+}
+
+/* moonlight-common-c (third_party/patches, 0006): Settings > Keep going after
+ * a loss. */
+bool LiVitaContinueOnLoss(void) {
+  return config.continue_on_loss;
 }
 
 /* The stronger catch-up (a test of 1.6.0-beta.4 to 1.7.0-beta.3, T5: an
@@ -345,13 +349,11 @@ static bool immediate_failed_logged = false;
 SceAvcdecCtrl *decoder = NULL;
 SceUID displayblock = -1;
 SceUID decoderblock = -1;
-SceUID pacer_thread = -1;
 SceVideodecQueryInitInfoHwAvcdec *init = NULL;
 SceAvcdecQueryDecoderInfo *decoder_info = NULL;
 
 //static unsigned numframes;
 static bool active_video_thread = true;
-static bool active_pacer_thread = false;
 
 /* General > Connection warning (net_indicator_logic.h). net_poor is set by
  * moonlight-common-c's callback, the rest belongs to the display thread. */
@@ -369,10 +371,6 @@ static volatile int pending_display_mode = -1;
 /* Late frames (adaptive_logic.h), counted for the statistics by the decode
  * thread. The Adaptive Smooth test of 1.7.0-beta.4 used them; removed in rc.1. */
 static adapt_arrivals adapt_arr;               /* decode thread */
-
-uint32_t frame_count = 0;
-uint32_t need_drop = 0;
-uint32_t curr_fps[2] = {0, 0};
 
 typedef struct {
   unsigned int texture_width;
@@ -441,43 +439,6 @@ void update_scaling_settings(int width, int height) {
   printf("update_scaling_settings: image_scaling.region_y1 = %f\n", image_scaling.region_y1);
   printf("update_scaling_settings: image_scaling.region_x2 = %f\n", image_scaling.region_x2);
   printf("update_scaling_settings: image_scaling.region_y2 = %f\n", image_scaling.region_y2);
-}
-
-/*
- * Original frame pacer (enabled by "frame pacer" in the settings, DIRECT mode).
- * Once per second it compares the number of frames shown with the target fps
- * and schedules the excess to be dropped during the next second. It does not
- * follow the screen refresh; the other display modes replace it.
- */
-static int vita_pacer_thread_main(SceSize args, void *argp) {
-  const int wait = 1000000; // 1 s
-  int max_fps = config.stream.fps;
-  uint64_t last_check_time = sceKernelGetSystemTimeWide();
-  need_drop = 0;
-  frame_count = 0;
-  while (active_pacer_thread) {
-    uint32_t curr_frame_count = frame_count;
-    frame_count = 0;
-
-    // More frames shown than the stream rate during the last second: drop the
-    // excess over the next second (only used in DIRECT display mode).
-    if (active_video_thread && config.enable_frame_pacer && curr_frame_count > max_fps)
-      need_drop += curr_frame_count - max_fps;
-
-    curr_fps[0] = curr_frame_count;
-    curr_fps[1] = max_fps;
-
-    // Sleep so that iterations stay one second apart on average.
-    uint64_t curr_check_time = sceKernelGetSystemTimeWide();
-    uint32_t lapse = curr_check_time - last_check_time;
-    last_check_time = curr_check_time;
-    if (lapse > wait && (lapse - wait) < wait) {
-      sceKernelDelayThread(wait * 2 - lapse);
-    } else {
-      sceKernelDelayThread(wait);
-    }
-  }
-  return 0;
 }
 
 static void display_stop(void);
@@ -832,16 +793,6 @@ static void vita_cleanup() {
   }
   stream_stats_session_end();
 
-  if (video_status == INIT_FRAME_PACER_THREAD) {
-    active_pacer_thread = false;
-    // wait 10sec
-    SceUInt timeout = 10000000;
-    int ret;
-    sceKernelWaitThreadEnd(pacer_thread, &ret, &timeout);
-    sceKernelDeleteThread(pacer_thread);
-    video_status--;
-  }
-
   decoder_release();
 
   if (video_status == INIT_FRAMEBUFFER) {
@@ -851,7 +802,6 @@ static void vita_cleanup() {
       slots[i].tex = NULL;
     }
     slot_count = 0;
-    frame_texture = NULL;
 
     if (decoder_buffer != NULL) {
       free(decoder_buffer);
@@ -889,12 +839,9 @@ static int vita_setup(int videoFormat, int width, int height, int redrawRate, vo
     } 
 
     display_mode = config.display_mode;
-    if (display_mode < DISPLAY_MODE_DIRECT || display_mode > DISPLAY_MODE_PACED)
-      display_mode = DISPLAY_MODE_DIRECT;
     decode_yuv = config.decode_yuv;
     printf("video output: %s\n", decode_yuv ? "YUV (NV21), converted by the GPU" : "RGBA from the decoder");
-    int wanted = display_mode == DISPLAY_MODE_DIRECT ? 1
-                 : (display_mode == DISPLAY_MODE_PACED ? VIDEO_SLOTS_PACED : VIDEO_SLOTS);
+    int wanted = display_mode == DISPLAY_MODE_PACED ? VIDEO_SLOTS_PACED : VIDEO_SLOTS;
     for (slot_count = 0; slot_count < wanted; slot_count++) {
       memset(&slots[slot_count], 0, sizeof(video_slot));
       // YUV: the decoder writes NV21 (a Y plane, then interleaved V/U, hence
@@ -914,8 +861,6 @@ static int vita_setup(int videoFormat, int width, int height, int redrawRate, vo
         goto cleanup;
       }
     }
-    frame_texture = slots[0].tex;
-
     printf("Initalized Framebuffer");
 
     video_status++;
@@ -929,20 +874,6 @@ static int vita_setup(int videoFormat, int width, int height, int redrawRate, vo
     ret = decoder_open(width, height, DECODER_REF_FRAMES);
     if (ret < 0)
       goto cleanup;
-  }
-
-  if (video_status == INIT_AVC_DEC) {
-    // INIT_FRAME_PACER_THREAD
-    ret = sceKernelCreateThread("frame_pacer", vita_pacer_thread_main, 0, 0x10000, 0, 0, NULL);
-    if (ret < 0) {
-      LOGE("video", "frame pacer thread not created: 0x%x", ret);
-      ret = VITA_VIDEO_ERROR_CREATE_PACER_THREAD;
-      goto cleanup;
-    }
-    pacer_thread = ret;
-    active_pacer_thread = true;
-    sceKernelStartThread(pacer_thread, 0, NULL);
-    video_status++;
   }
 
   // Screen timing for the just-in-time display and the latency statistics.
@@ -978,10 +909,8 @@ static int vita_setup(int videoFormat, int width, int height, int redrawRate, vo
   ts_waited = ts_capped = 0;
   ts_poll_us_total = ts_read_us_total = 0;
 
-  // Every mode draws under this lock, so that vitavideo_stop() can wait for a
-  // frame being drawn before the menus take the screen back (the original
-  // DIRECT path had no such lock: the menus and the decoder thread could drive
-  // vita2d at the same time).
+  // Frames are drawn under this lock, so that vitavideo_stop() can wait for the
+  // one being drawn before the menus take the screen back.
   if (draw_mutex < 0)
     draw_mutex = sceKernelCreateMutex("vid_draw", 0, 0, NULL);
 
@@ -991,30 +920,34 @@ static int vita_setup(int videoFormat, int width, int height, int redrawRate, vo
   pull_disabled = false;
   pull_floor_change_us = 0;
 
-  if (display_mode != DISPLAY_MODE_DIRECT && !display_start()) {
-    LOGW("video", "display thread not created: direct display instead");
-    display_stop();
-    display_mode = DISPLAY_MODE_DIRECT;
+  if (!display_start()) {
+    LOGE("video", "display thread not created");
+    ret = VITA_VIDEO_ERROR_CREATE_DISPLAY;
+    goto cleanup;
   }
-  // SMOOTH and PACED follow the vertical blank themselves; the others need the clock.
-  if (display_mode != DISPLAY_MODE_SMOOTH && display_mode != DISPLAY_MODE_PACED)
+  // SMOOTH and PACED follow the vertical blank themselves; LOW_LATENCY needs the clock.
+  if (display_mode == DISPLAY_MODE_LOW_LATENCY)
     vblank_clock_start();
 
   stream_stats_session_start(width, height, redrawRate, refresh_period_us);
   {
-    static const char *const mode_names[] = { "direct (original)", "low latency", "smooth", "paced" };
+    static const char *const mode_names[] = { "", "low latency", "smooth", "paced" };
     LOGI("video", "%dx%d at %d fps, decoder %ux%u with %u reference frames, frame memory %u KiB, %s, "
          "display %s with %d frame slots, screen %.3f Hz",
          width, height, redrawRate, (unsigned)init->horizontal, (unsigned)init->vertical,
          (unsigned)init->numOfRefFrames, (unsigned)(decoder->frameBuf.size / 1024),
          decode_yuv ? "YUV converted by the GPU" : "RGBA from the decoder",
-         mode_names[display_mode >= 0 && display_mode <= 3 ? display_mode : 0], slot_count, refresh_hz);
+         mode_names[display_mode & 3], slot_count, refresh_hz);
     LOGI("video", "show frames at once %s%s, spaced decoder calls %s, two-step decoder %s%s; frame queue 60 frames",
          immediate_flip ? "on" : "off",
          config.test_immediate_flip && !immediate_flip ? " (asked, but only for the Low latency display)" : "",
          decode_spacing ? "on" : "off",
          two_step ? "on" : "off",
          config_decoder_tuned(display_mode) && !two_step ? " (refused: the usual decoder, see above)" : "");
+    LOGI("video", "edge smoothing (4x): %s",
+         vita2d_smoothing_optional() ? "menus only, the game is drawn without it"
+         : config.ui_msaa            ? "could not be turned off for the game"
+                                     : "off");
     if (!two_step && two_step_used_this_run)
       LOGW("video", "the two-step decoder was used earlier since VitaMoon started: its settings stay in the "
            "decoder until VitaMoon is restarted, so this usual decoder may not behave as usual");
@@ -1174,7 +1107,7 @@ static uint64_t visible_time(uint64_t t_queued) {
 }
 
 /* Keeps the screen timing up to date in the modes whose display code does not
- * wait for the vertical blank itself (DIRECT, LOW_LATENCY). */
+ * wait for the vertical blank itself (LOW_LATENCY). */
 static int vblank_thread_main(SceSize args, void *argp) {
   while (vblank_running) {
     sceDisplayWaitVblankStart();
@@ -1203,6 +1136,9 @@ static bool present_now(void) {
  * *render_us covers drawing until the GPU is done, *swap_us the flip call. */
 static uint64_t draw_and_flip(vita2d_texture *tex, uint32_t *render_us, uint32_t *swap_us, bool new_picture) {
   uint64_t t0 = LiGetMicroseconds();
+  // Four samples per pixel do nothing for a picture that covers the screen, and
+  // cost the GPU time: only the quick menu's shapes need them.
+  vita2d_set_smoothing(quickmenu_is_open());
   vita2d_start_drawing();
   draw_streaming(tex);
   // Under the open quick menu the statistics would be dimmed anyway: not drawn,
@@ -1230,8 +1166,8 @@ static uint64_t draw_and_flip(vita2d_texture *tex, uint32_t *render_us, uint32_t
  * clock of the vertical blank, which Smooth and Paced keep themselves. The
  * setting is saved by the quick menu, for the next streams. */
 static void switch_display_mode(int mode) {
-  static const char *const names[] = { "direct", "low latency", "smooth", "paced" };
-  if (mode == display_mode || display_mode == DISPLAY_MODE_DIRECT)
+  static const char *const names[] = { "", "low latency", "smooth", "paced" };
+  if (mode == display_mode)
     return;
   int was = display_mode;
   if (mode == DISPLAY_MODE_LOW_LATENCY && !vblank_running)
@@ -1338,7 +1274,6 @@ static int display_thread_main(SceSize args, void *argp) {
     slot_set_free(slot);                // drawing is finished: the texture can be reused
     sceKernelUnlockMutex(draw_mutex, 1);
     draws_this_refresh++;
-    frame_count++;
 
     uint64_t visible_us;
     if (latched) {
@@ -1517,7 +1452,7 @@ static int handed_frame(const struct SceAvcdecPicture *picture, int fed_frame) {
   return by_pts >= 0 ? by_pts : by_order;
 }
 
-/* ---- Tests (beta) > Two-step decoder: the decode calls ---- */
+/* ---- Two-step decoder: the decode calls ---- */
 
 /* One read: a ready picture into the texture of pictures->pPicture[0]; no
  * work picture (numOfElm 0, as every other project leaves it). */
@@ -1620,266 +1555,257 @@ static int two_step_poll(SceAvcdecArrayPicture *pictures, struct SceAvcdecPictur
   return got;
 }
 
-/*
- * Called by moonlight-common-c for each complete video frame, on its VideoDec
- * thread (priority and core set in thread_policy.c). Steps:
- *   1. statistics: arrival times of the frame
- *   2. copy the frame into one buffer for the decoder (SPS header patched on the way)
- *   3. hardware H.264 decode, written straight into a texture
- *   4. DIRECT mode: draw that texture and swap the screen buffers here;
- *      the other modes: hand the texture to the display thread and return.
- */
-static int vita_submit_decode_unit(PDECODE_UNIT decodeUnit) {
-  SceAvcdecAu au = {0};
-  SceAvcdecArrayPicture array_picture = {0};
-  struct SceAvcdecPicture picture = {0};
-  struct SceAvcdecPicture *pictures = { &picture };
-  array_picture.numOfElm = 1;
-  array_picture.pPicture = &pictures;
+/* A frame on its way through the decoder (vita_submit_decode_unit). */
+typedef struct {
+  PDECODE_UNIT unit;
+  uint32_t length;                       /* bytes in decoder_buffer */
+  int slot;                              /* the texture it is decoded into */
+  struct SceAvcdecPicture picture;
+  bool has_output;                       /* the decoder gave a picture */
+  int shown_frame;                       /* its frame number, -1 when not known */
+  uint64_t out_us;                       /* when it came out */
+  uint32_t decode_us;                    /* length of the decoder call */
+  int how;                               /* FRAME_TRACE_*: which call gave it */
+} decoding;
 
-  pts_ring[(uint32_t)decodeUnit->frameNumber % PTS_RING] = decodeUnit->presentationTimeUs;
-  host_ring[(uint32_t)decodeUnit->frameNumber % PTS_RING] = decodeUnit->frameHostProcessingLatency;
-
-  // 1. Statistics: frame number, size and arrival timestamps (see stream_stats.c),
-  //    and the frame trace when one runs (Quick menu, frame_trace.h).
+/* 1. Statistics: frame number, size and arrival times (stream_stats.c), and the
+ * frame trace when one runs (Quick menu, frame_trace.h). */
+static void note_arrival(PDECODE_UNIT unit) {
+  pts_ring[(uint32_t)unit->frameNumber % PTS_RING] = unit->presentationTimeUs;
+  host_ring[(uint32_t)unit->frameNumber % PTS_RING] = unit->frameHostProcessingLatency;
   uint64_t t_submit = LiGetMicroseconds();
-  stream_stats_on_frame(decodeUnit->frameNumber, decodeUnit->frameType, decodeUnit->fullLength,
-                        decodeUnit->receiveTimeUs, decodeUnit->enqueueTimeUs,
-                        decodeUnit->frameHostProcessingLatency, t_submit,
-                        decodeUnit->presentationTimeUs);
-  frame_trace_on_frame(decodeUnit->frameNumber, decodeUnit->frameType == FRAME_TYPE_IDR,
-                       decodeUnit->fullLength > 0 ? (uint32_t)decodeUnit->fullLength : 0,
-                       decodeUnit->frameHostProcessingLatency, decodeUnit->presentationTimeUs,
-                       decodeUnit->receiveTimeUs, decodeUnit->enqueueTimeUs, t_submit);
+  stream_stats_on_frame(unit->frameNumber, unit->frameType, unit->fullLength, unit->receiveTimeUs, unit->enqueueTimeUs,
+                        unit->frameHostProcessingLatency, t_submit, unit->presentationTimeUs);
+  frame_trace_on_frame(unit->frameNumber, unit->frameType == FRAME_TYPE_IDR,
+                       unit->fullLength > 0 ? (uint32_t)unit->fullLength : 0, unit->frameHostProcessingLatency,
+                       unit->presentationTimeUs, unit->receiveTimeUs, unit->enqueueTimeUs, t_submit);
+}
 
+/* How many reference frames the PC's encoder declares, before the rewrite sets
+ * 1: logged once per stream, and when it changes. More than the decoder was
+ * made for would break the picture. */
+static void log_source_refs(void) {
+  int source_refs = gs_sps_source_ref_frames();
+  if (source_refs == sps_refs_logged)
+    return;
+  sps_refs_logged = source_refs;
+  if (source_refs > (int)init->numOfRefFrames)
+    LOGW("video", "the PC's encoder declares %d reference frames, the decoder was made for %u: the picture may break up",
+         source_refs, (unsigned)init->numOfRefFrames);
+  else
+    LOGI("video", "the PC's encoder declares %d reference frame%s (decoder made for %u)", source_refs,
+         source_refs == 1 ? "" : "s", (unsigned)init->numOfRefFrames);
+}
+
+/* 2. The frame arrives as a chain of buffers: puts them one after the other in
+ * decoder_buffer. The SPS (stream parameters) goes through gs_sps_fix
+ * (libgamestream/sps.c), which sets the low-latency hints for the decoder: no
+ * reordering, max_dec_frame_buffering = 1. False when there is no memory. */
+static bool gather_frame(decoding *d) {
   // The patched SPS can be a few bytes longer than the one received.
-  size_t needed = (size_t)decodeUnit->fullLength + SPS_GROWTH_MAX + AV_INPUT_BUFFER_PADDING_SIZE;
+  size_t needed = (size_t)d->unit->fullLength + SPS_GROWTH_MAX + AV_INPUT_BUFFER_PADDING_SIZE;
   if (decoder_buffer_size < needed) {
-    printf("Reallocating decoder buffer to %u bytes", (unsigned)needed);
     char *bigger = realloc(decoder_buffer, needed);
     if (bigger == NULL) {
       // Keep the old buffer and skip this frame: the next key frame resynchronises.
       LOGE("video", "could not grow the decoder buffer to %u bytes", (unsigned)needed);
-      return DR_NEED_IDR;
+      return false;
     }
     decoder_buffer = bigger;
     decoder_buffer_size = needed;
   }
-
-  // 2. The frame arrives as a chain of NAL buffers; concatenate them. The SPS
-  //    (stream parameters) goes through gs_sps_fix (libgamestream/sps.c), which sets the
-  //    low-latency hints for the decoder: no reordering, max_dec_frame_buffering = 1.
-  PLENTRY entry = decodeUnit->bufferList;
   uint32_t length = 0;
-  while (entry != NULL) {
+  for (PLENTRY entry = d->unit->bufferList; entry != NULL; entry = entry->next) {
     if (entry->bufferType == BUFFER_TYPE_SPS) {
       gs_sps_fix(entry, GS_SPS_BITSTREAM_FIXUP, decoder_buffer, &length);
-      // Logged once per stream (and when it changes): how many reference
-      // frames the PC's encoder declares, before the rewrite sets 1. More than
-      // the decoder was made for would break the picture.
-      int source_refs = gs_sps_source_ref_frames();
-      if (source_refs != sps_refs_logged) {
-        sps_refs_logged = source_refs;
-        if (source_refs > (int)init->numOfRefFrames)
-          LOGW("video", "the PC's encoder declares %d reference frames, the decoder was made for %u: "
-               "the picture may break up",
-               source_refs, (unsigned)init->numOfRefFrames);
-        else
-          LOGI("video", "the PC's encoder declares %d reference frame%s (decoder made for %u)", source_refs,
-               source_refs == 1 ? "" : "s", (unsigned)init->numOfRefFrames);
-      }
+      log_source_refs();
     } else {
-      memcpy(decoder_buffer+length, entry->data, entry->length);
+      memcpy(decoder_buffer + length, entry->data, entry->length);
       length += entry->length;
     }
-    entry = entry->next;
   }
   // Zero padding after the data, as hardware bitstream readers expect.
   memset(decoder_buffer + length, 0, AV_INPUT_BUFFER_PADDING_SIZE);
-
-  picture.size = sizeof(picture);
-  picture.frame.pixelType = decode_yuv ? SCE_AVCDEC_PIXELFORMAT_YUV420_PACKED_RASTER
-                                       : SCE_AVCDEC_PIXELFORMAT_RGBA8888;
-  picture.frame.framePitch = image_scaling.texture_width;
-  picture.frame.frameWidth = image_scaling.texture_width;
-  picture.frame.frameHeight = image_scaling.texture_height;
-  // Outside DIRECT mode, decode into a texture nobody is drawing.
-  int slot = display_mode == DISPLAY_MODE_DIRECT ? 0 : slot_acquire_for_decode();
-  picture.frame.pPicture[0] = vita2d_texture_get_datap(slots[slot].tex);
-  if (decode_yuv) {
-    // GXM's two-plane YUV420 texture expects the V/U plane right after the Y plane.
-    picture.frame.pPicture[1] = (uint8_t *)picture.frame.pPicture[0]
-                                + image_scaling.texture_width * image_scaling.texture_height;
-  }
-
-  au.es.pBuf = decoder_buffer;
   // The real length: the original code passed fullLength, which is wrong
   // whenever patching the SPS changed its size (key frames).
-  au.es.size = length;
+  d->length = length;
+  return true;
+}
+
+/* Where the decoder writes the picture: a texture nobody is drawing. */
+static void prepare_picture(decoding *d) {
+  struct SceAvcdecPicture *picture = &d->picture;
+  d->slot = slot_acquire_for_decode();
+  picture->size = sizeof(*picture);
+  picture->frame.pixelType = decode_yuv ? SCE_AVCDEC_PIXELFORMAT_YUV420_PACKED_RASTER : SCE_AVCDEC_PIXELFORMAT_RGBA8888;
+  picture->frame.framePitch = image_scaling.texture_width;
+  picture->frame.frameWidth = image_scaling.texture_width;
+  picture->frame.frameHeight = image_scaling.texture_height;
+  picture->frame.pPicture[0] = vita2d_texture_get_datap(slots[d->slot].tex);
+  // GXM's two-plane YUV420 texture expects the V/U plane right after the Y plane.
+  if (decode_yuv)
+    picture->frame.pPicture[1] = (uint8_t *)picture->frame.pPicture[0] + image_scaling.texture_width * image_scaling.texture_height;
+  picture->info.pts.lower = 0xFFFFFFFF;
+  picture->info.pts.upper = 0xFFFFFFFF;
+}
+
+/* Spaced decoder calls: waits when the previous one is too recent. Returns the
+ * time at which the decoder is called. */
+static uint64_t wait_for_spacing(void) {
+  uint64_t now = LiGetMicroseconds();
+  if (!decode_spacing || last_feed_us == 0 || now - last_feed_us >= SPACING_MIN_US ||
+      LiGetPendingVideoFrames() >= SPACING_SKIP_QUEUE)
+    return now;
+  uint32_t wait_us = (uint32_t)(SPACING_MIN_US - (now - last_feed_us));
+  sceKernelDelayThread(wait_us);
+  spacing_waits++;
+  spacing_wait_total_us += wait_us;
+  return LiGetMicroseconds();
+}
+
+/* A picture came out of the decoder: which frame it is. */
+static void take_picture(decoding *d, int how, uint64_t out_us) {
+  d->shown_frame = handed_frame(&d->picture, d->unit->frameNumber);
+  d->has_output = true;
+  d->how = how;
+  d->out_us = out_us;
+}
+
+/* 3. Decodes the frame, then takes back what the decoder still holds: by the
+ * later reads of the two-step decoder, or by the catch-up. False when the
+ * decoder failed: a key frame is needed. */
+static bool decode_frame(decoding *d) {
+  SceAvcdecAu au = {0};
+  struct SceAvcdecPicture *pictures = &d->picture;
+  SceAvcdecArrayPicture array_picture = {.numOfElm = 1, .pPicture = &pictures};
+  const int frame_number = d->unit->frameNumber;
+  au.es.pBuf = decoder_buffer;
+  au.es.size = d->length;
   au.dts.lower = 0xFFFFFFFF;
   au.dts.upper = 0xFFFFFFFF;
   // Tag the access unit with its frame number: the decoder copies the pts of the
   // picture it outputs into picture.info.pts, which tells which frame is shown and
   // how many frames the decoder is holding back.
-  au.pts.lower = (uint32_t)decodeUnit->frameNumber;
-  au.pts.upper = 0;
-  picture.info.pts.lower = 0xFFFFFFFF;
-  picture.info.pts.upper = 0xFFFFFFFF;
+  au.pts.lower = (uint32_t)frame_number;
 
-  // 3. Decode. The output picture is written directly into the texture.
-  uint64_t t_dec0 = LiGetMicroseconds();
-  if (decode_spacing && last_feed_us != 0 && t_dec0 - last_feed_us < SPACING_MIN_US &&
-      LiGetPendingVideoFrames() < SPACING_SKIP_QUEUE) {
-    uint32_t wait_us = (uint32_t)(SPACING_MIN_US - (t_dec0 - last_feed_us));
-    sceKernelDelayThread(wait_us);
-    spacing_waits++;
-    spacing_wait_total_us += wait_us;
-    t_dec0 = LiGetMicroseconds();
-  }
+  uint64_t t_fed = wait_for_spacing();
   bool gap_known = last_feed_us != 0;
-  int gap_idx = gap_known && t_dec0 - last_feed_us < SPACING_CLOSE_US ? 0 : 1;
-  last_feed_us = t_dec0;
+  int gap = gap_known && t_fed - last_feed_us < SPACING_CLOSE_US ? 0 : 1;
+  last_feed_us = t_fed;
   int ret = two_step ? two_step_decode(&au, &array_picture) : sceAvcdecDecode(decoder, &au, &array_picture);
-  uint64_t t_dec1 = LiGetMicroseconds();
-  uint32_t dec_us = (uint32_t)(t_dec1 - t_dec0);
-  frame_trace_on_decode(decodeUnit->frameNumber, t_dec0, t_dec1);
+  uint64_t t_done = LiGetMicroseconds();
+  d->decode_us = (uint32_t)(t_done - t_fed);
+  frame_trace_on_decode(frame_number, t_fed, t_done);
   if (ret < 0) {
-    if (display_mode != DISPLAY_MODE_DIRECT)
-      slot_set_free(slot);
-    stream_stats_on_decode(dec_us, ret, false, STREAM_STATS_HOLD_UNKNOWN);
-    LOGW("video", "decode error 0x%x on frame %d (%u bytes)", ret, decodeUnit->frameNumber, (unsigned)length);
-    return DR_NEED_IDR;
+    stream_stats_on_decode(d->decode_us, ret, false, STREAM_STATS_HOLD_UNKNOWN);
+    LOGW("video", "decode error 0x%x on frame %d (%u bytes)", ret, frame_number, (unsigned)d->length);
+    return false;
   }
 
-  bool has_output = array_picture.numOfOutput == 1;
-  fed_ring[dec_fed % FED_RING] = decodeUnit->frameNumber;
+  bool at_once = array_picture.numOfOutput == 1;
+  fed_ring[dec_fed % FED_RING] = frame_number;
   dec_fed++;
-  if (has_output)
+  if (at_once)
     dec_handed++;
   if (gap_known) {
-    gap_calls[gap_idx]++;
-    if (!has_output)
-      gap_empty[gap_idx]++;
+    gap_calls[gap]++;
+    if (!at_once)
+      gap_empty[gap]++;
   }
-  int shown_frame = has_output ? handed_frame(&picture, decodeUnit->frameNumber) : -1;
-  if (has_output)
-    frame_trace_on_picture(shown_frame >= 0 ? shown_frame : decodeUnit->frameNumber, t_dec1, dec_fed - dec_handed,
+  if (at_once) {
+    take_picture(d, FRAME_TRACE_FROM_DECODE, t_done);
+    frame_trace_on_picture(d->shown_frame >= 0 ? d->shown_frame : frame_number, t_done, dec_fed - dec_handed,
                            FRAME_TRACE_FROM_DECODE);
+  }
 
-  int how = FRAME_TRACE_FROM_DECODE;   /* frame trace: which call gave the picture */
-  uint64_t t_out = t_dec1;
   if (two_step) {
-    // Two-step decoder: the picture asked for again until the next frame.
-    if (has_output)
+    // The picture asked for again until the next frame.
+    if (at_once)
       ts_at_once++;
-    int polled = two_step_poll(&array_picture, &picture, t_dec1, decodeUnit->frameNumber, has_output, &shown_frame,
-                               &t_out);
+    int polled = two_step_poll(&array_picture, &d->picture, t_done, frame_number, at_once, &d->shown_frame, &d->out_us);
     if (polled < 0) {
-      if (display_mode != DISPLAY_MODE_DIRECT)
-        slot_set_free(slot);
-      stream_stats_on_decode(dec_us, -1, false, STREAM_STATS_HOLD_UNKNOWN);
-      return DR_NEED_IDR;
+      stream_stats_on_decode(d->decode_us, -1, false, STREAM_STATS_HOLD_UNKNOWN);
+      return false;
     }
     if (polled > 0) {
-      has_output = true;
-      how = FRAME_TRACE_FROM_POLL;
-    } else if (!has_output) {
+      d->has_output = true;
+      d->how = FRAME_TRACE_FROM_POLL;
+    } else if (!at_once) {
       ts_none++;
     }
+  } else {
+    // Catch-up: take one more picture out when the decoder is holding some back.
+    // A pulled picture replaces the one just decoded (same texture), which is
+    // therefore skipped on screen: that skip is the delay being recovered.
+    switch (decoder_pull(&au, &array_picture, &d->picture, t_done)) {
+      case PULL_NO_PICTURE:
+        stream_stats_on_decoder_pull(false);
+        break;
+      case PULL_GOT_PICTURE:
+        stream_stats_on_decoder_pull(true);
+        if (at_once) {
+          stream_stats_on_frame_replaced();
+          frame_trace_on_replaced(d->shown_frame >= 0 ? d->shown_frame : frame_number);
+        }
+        take_picture(d, FRAME_TRACE_FROM_PULL, LiGetMicroseconds());
+        break;
+      case PULL_FAILED:
+        // The texture may be partly written: show nothing from this call.
+        stream_stats_on_decode(d->decode_us, -1, false, STREAM_STATS_HOLD_UNKNOWN);
+        return false;
+      default:
+        break;
+    }
   }
+  stream_stats_on_decode(d->decode_us, ret, d->has_output, dec_fed - dec_handed);
+  return true;
+}
 
-  // Catch-up: take one more picture out when the decoder is holding some back.
-  // A pulled picture replaces the one just decoded (same texture), which is
-  // therefore skipped on screen: that skip is the delay being recovered. Not
-  // with the two-step decoder (its own reads do it).
-  pull_result pulled = two_step ? PULL_NOT_TRIED : decoder_pull(&au, &array_picture, &picture, t_dec1);
-  if (pulled == PULL_NO_PICTURE) {
-    stream_stats_on_decoder_pull(false);
-  } else if (pulled == PULL_GOT_PICTURE) {
-    stream_stats_on_decoder_pull(true);
-    how = FRAME_TRACE_FROM_PULL;
-  }
-  switch (pulled) {
-    case PULL_GOT_PICTURE:
-      if (has_output) {
-        stream_stats_on_frame_replaced();
-        frame_trace_on_replaced(shown_frame >= 0 ? shown_frame : decodeUnit->frameNumber);
-      }
-      has_output = true;
-      shown_frame = handed_frame(&picture, decodeUnit->frameNumber);
-      t_out = LiGetMicroseconds();
-      break;
-    case PULL_FAILED:
-      // The texture may be partly written: show nothing from this call.
-      if (display_mode != DISPLAY_MODE_DIRECT)
-        slot_set_free(slot);
-      stream_stats_on_decode(dec_us, -1, false, STREAM_STATS_HOLD_UNKNOWN);
-      return DR_NEED_IDR;
-    default:
-      break;
-  }
-
-  stream_stats_on_decode(dec_us, ret, has_output, dec_fed - dec_handed);
-
-  if (!has_output) {
-    if (display_mode != DISPLAY_MODE_DIRECT)
-      slot_set_free(slot);
-    return DR_OK;
-  }
-  if (shown_frame < 0)
-    shown_frame = decodeUnit->frameNumber;
-  uint64_t shown_receive_us = stream_stats_receive_time(shown_frame);
-  if (how != FRAME_TRACE_FROM_DECODE)
-    frame_trace_on_picture(shown_frame, t_out, dec_fed - dec_handed, how);
+/* 4. Hands the picture to the display thread, after the measures that look at
+ * it. */
+static void show_picture(decoding *d) {
+  const int frame = d->shown_frame >= 0 ? d->shown_frame : d->unit->frameNumber;
+  const uint64_t receive_us = stream_stats_receive_time(frame);
+  const uint64_t pts_us = pts_ring[(uint32_t)frame % PTS_RING];
+  if (d->how != FRAME_TRACE_FROM_DECODE)
+    frame_trace_on_picture(frame, d->out_us, dec_fed - dec_handed, d->how);
   // In-game delay meter: a picture of this frame left the decoder (before it is
   // handed to the display thread, which completes the measure).
-  press_meter_on_decoded(shown_frame, t_out);
+  press_meter_on_decoded(frame, d->out_us);
 
   // Press-to-picture test (quick menu): the centre of the picture tells when
   // the test page turned white.
   if (latency_test_watching())
-    latency_test_on_decoded(shown_frame, picture.frame.pPicture[0], decode_yuv,
-                            (int)image_scaling.texture_width, (int)image_scaling.texture_height, t_out,
-                            shown_receive_us, (uint32_t)host_ring[(uint32_t)shown_frame % PTS_RING] * 100u);
+    latency_test_on_decoded(frame, d->picture.frame.pPicture[0], decode_yuv, (int)image_scaling.texture_width,
+                            (int)image_scaling.texture_height, d->out_us, receive_us,
+                            (uint32_t)host_ring[(uint32_t)frame % PTS_RING] * 100u);
 
   // A frame much later than the previous one (adaptive_logic.h), for the
   // statistics, in every mode.
-  if (adapt_lateness(&adapt_arr, shown_frame, shown_receive_us, pts_ring[(uint32_t)shown_frame % PTS_RING]) >=
-      ADAPT_LATE_US)
+  if (adapt_lateness(&adapt_arr, frame, receive_us, pts_us) >= ADAPT_LATE_US)
     stream_stats_on_late_arrival();
 
-  // 4. Hand the picture to the display thread (all modes but DIRECT).
-  if (display_mode != DISPLAY_MODE_DIRECT) {
-    slot_publish(slot, shown_frame, shown_receive_us, pts_ring[(uint32_t)shown_frame % PTS_RING]);
-    return DR_OK;
-  }
+  slot_publish(d->slot, frame, receive_us, pts_us);
+}
 
-  // DIRECT: draw here, unless the original frame pacer asked to drop this frame.
-  if (need_drop > 0 && active_video_thread) {
-    need_drop--;
-    stream_stats_on_pacer_drop();
-  } else {
-    if (draw_mutex >= 0)
-      sceKernelLockMutex(draw_mutex, 1, NULL);
-    // Checked with the lock held: vitavideo_stop() clears the flag, then takes
-    // the lock, so the menus never draw while this thread does.
-    if (active_video_thread) {
-      uint32_t render_us, swap_us;
-      uint64_t t_pick = LiGetMicroseconds();
-      uint64_t t_done = draw_and_flip(frame_texture, &render_us, &swap_us, true);
-      frame_count++;
-      uint64_t visible_us = visible_time(t_done);
-      stream_stats_on_present(render_us, swap_us, shown_receive_us, t_done, visible_us, true);
-      frame_trace_on_pick(shown_frame, t_pick);
-      frame_trace_on_flip(shown_frame, t_done, visible_us, true);
-      latency_test_on_visible(shown_frame, visible_us);
-      press_meter_on_visible(shown_frame, visible_us);
-    }
-    if (draw_mutex >= 0)
-      sceKernelUnlockMutex(draw_mutex, 1);
-  }
-
-  return DR_OK;
+/*
+ * Called by moonlight-common-c for each complete video frame, on its VideoDec
+ * thread (priority and core set in thread_policy.c): statistics, the frame
+ * copied for the decoder, the hardware decoding straight into a texture, and
+ * that texture handed to the display thread.
+ */
+static int vita_submit_decode_unit(PDECODE_UNIT unit) {
+  decoding d = {.unit = unit, .shown_frame = -1, .how = FRAME_TRACE_FROM_DECODE};
+  note_arrival(unit);
+  if (!gather_frame(&d))
+    return DR_NEED_IDR;
+  prepare_picture(&d);
+  bool decoded = decode_frame(&d);
+  if (decoded && d.has_output)
+    show_picture(&d);
+  else
+    slot_set_free(d.slot);
+  return decoded ? DR_OK : DR_NEED_IDR;
 }
 
 void draw_streaming(vita2d_texture *frame_texture) {
@@ -1968,7 +1894,7 @@ void vitavideo_start() {
   adapt_arrivals_reset(&adapt_arr);   /* the pause is not a late frame (decode thread idle while paused) */
   active_video_thread = true;
   // The display thread paces itself; vita2d must not block its swaps.
-  vita2d_set_vblank_wait(display_mode == DISPLAY_MODE_DIRECT ? config.enable_vita_vblank_wait : false);
+  vita2d_set_vblank_wait(false);
 }
 
 void vitavideo_stop() {

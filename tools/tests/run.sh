@@ -3,7 +3,7 @@
 # the "Paced" display, connection warning, adaptive Smooth test, press-to-picture test, in-game delay meter, frame trace, settings file, SPS rewrite, URL encoding, session
 # percentiles, quick menu, log ring, title font coverage, waiting moon,
 # start-up screen, library order, home screen, rounded covers, twinkling stars, trackpad tap and
-# the Home and Away connections (addresses of a PC).
+# the Home and Away connections (addresses of a PC), what follows a lost frame, the pairing key.
 # Built with AddressSanitizer and UBSan.
 #   VITASDK=/path/to/vitasdk tools/tests/run.sh
 set -e
@@ -49,10 +49,21 @@ $cc -w -I"$here" -I"$root/libgamestream" -I"$hb" -I"$root/third_party/moonlight-
     "$here/test_sps.c" "$root/libgamestream/sps.c" "$hb/h264_stream.c" "$hb/h264_nal.c" "$hb/h264_sei.c" \
     -o "$out/test_sps"
 
+$cc -w -D__vita__ -I"$here" -I"$out/inc" -I"$root/third_party/moonlight-common-c/src" -I"$root/third_party/enet/include" \
+    "$here/test_loss.c" -o "$out/test_loss"
+$cc -D__vita__ -I"$here" -I"$out/inc" -I"$root/libgamestream" "$here/test_identity.c" "$root/libgamestream/identity.c" \
+    "$root/libgamestream/mkcert.c" -lcrypto -o "$out/test_identity"
+$cc -w -fcommon -D__vita__ -I"$here" -I"$out/inc" -I"$root/libgamestream" -I"$root/src" \
+    -I"$root/third_party/moonlight-common-c/src" -I"$root/third_party/libuuid/src" "$here/test_pair.c" \
+    "$root/libgamestream/client.c" "$root/libgamestream/xml.c" "$root/libgamestream/url.c" \
+    "$root/libgamestream/mkcert.c" "$root/libgamestream/identity.c" \
+    -lssl -lcrypto -lexpat -o "$out/test_pair"
+
 status=0
-for t in test_pacing test_latency test_press test_trace test_netind test_adaptive test_misc test_config test_sps test_quickmenu test_log test_ui test_mdns test_splash test_library test_home test_cover test_route; do
+for t in test_pacing test_latency test_press test_trace test_netind test_adaptive test_misc test_config test_sps test_quickmenu test_log test_ui test_mdns test_splash test_library test_home test_cover test_route test_loss test_identity test_pair; do
   "$out/$t" || status=1
 done
+python3 "$root/tools/i18n/check.py" || status=1
 # The release archiving script (tools/dev/archive_betas.py), against an imitation of GitHub.
 python3 "$root/tools/dev/test_archive_betas.py" > "$out/test_archive_betas.log" 2>&1 || { cat "$out/test_archive_betas.log"; status=1; }
 tail -1 "$out/test_archive_betas.log"

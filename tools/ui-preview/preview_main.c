@@ -124,7 +124,8 @@ static bool fake_trace_running = false;
 void frame_trace_toggle(void) { fake_trace_running = !fake_trace_running; }
 bool frame_trace_active(void) { return fake_trace_running; }
 uint32_t frame_trace_seconds_left(void) { return 4 * 60 + 12; }
-bool send_wol_packet(const char *mac, const char *ip_broadcast, int port) { return true; }
+bool wake_pc_start(const char *mac, const char *ip) { return true; }
+void wake_pc_stop(void) { }
 int sceKernelGetModelForCDialog(void) { return 0; }
 int sceIoMkdir(const char *dir, int mode) { return 0; }
 int sceDisplayGetRefreshRate(float *fps) { *fps = 59.94f; return 0; }
@@ -819,8 +820,8 @@ static void scenario_reconnect(void) {
 }
 
 /* In-game quick menu over a picture standing in for the game (the LiveArea
- * background): opened, statistics turned on, the question of Quit, the delay
- * test's row, then the frame trace's row while a trace runs. */
+ * background): opened, statistics turned on, the question of Quit, the
+ * measuring tools, then the frame trace's row while a trace runs. */
 static void scenario_quickmenu(void) {
   preview_snap("quickmenu_1_open");
   preview_snap("quickmenu_2_stats");
@@ -833,12 +834,12 @@ static void scenario_quickmenu(void) {
   const unsigned combo = SCE_CTRL_SELECT | SCE_CTRL_L1 | SCE_CTRL_R1;
   static const unsigned script[5][10] = {
     {combo, 0},
-    {SCE_CTRL_DOWN, 0, SCE_CTRL_CROSS, 0},
+    {SCE_CTRL_DOWN, 0, SCE_CTRL_DOWN, 0, SCE_CTRL_CROSS, 0},
+    {SCE_CTRL_UP, 0, SCE_CTRL_UP, 0, SCE_CTRL_UP, 0, SCE_CTRL_CROSS, 0},
     {SCE_CTRL_UP, 0, SCE_CTRL_UP, 0, SCE_CTRL_CROSS, 0},
-    {SCE_CTRL_DOWN, 0, SCE_CTRL_DOWN, 0, SCE_CTRL_DOWN, 0, SCE_CTRL_DOWN, 0, SCE_CTRL_DOWN, 0},
     {SCE_CTRL_DOWN, 0, SCE_CTRL_DOWN, 0},
   };
-  static const int lengths[5] = {2, 4, 6, 10, 4};
+  static const int lengths[5] = {2, 6, 8, 6, 4};
   quickmenu_set_context("MINI-PC", "Final Fantasy IX");
   quickmenu_reset();
   config.show_fps = false;

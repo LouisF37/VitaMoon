@@ -280,3 +280,10 @@ void log_session_mark(void) {}
 uint32_t log_copy_session(int out) { return 0; }
 void log_system_state(const char *when) {}
 void log_mcc(const char *fmt, ...) {}
+
+/* The console identifier the pairing key is encrypted with (libgamestream/identity.c). */
+#include <psp2/kernel/openpsid.h>
+int sceKernelGetOpenPsId(SceKernelOpenPsId *id) {
+  memset(id->id, 7, sizeof(id->id));
+  return 0;
+}

@@ -47,6 +47,7 @@ typedef enum { AT_PLAYING = 1, AT_PAUSED, AT_RECONNECTING, AT_MENUS } bg_when;
 typedef enum {
   DO_PAUSE = 1,   /* quick menu: Pause */
   DO_QUIT,        /* quick menu: Quit the game, twice */
+  DO_RESTART,     /* quick menu: Restart the connection */
   DO_LOSE,        /* moonlight-common-c ends the stream with an error (Wi-Fi drop) */
   DO_PC_ENDS,     /* the PC ends the stream; arg 1: the game was closed on it */
   DO_CANCEL,      /* the user presses O */
@@ -106,6 +107,12 @@ static const journey k_journeys[] = {
    {{"library", {X}}, {"library", {O}}},
    {{AT_PLAYING, 3000, DO_QUIT}},
    {"open*", "library", "launch 1000", "connect", "stop", "quit 1000", "library", "home"}},
+
+  {"j_quickmenu_restart", PC_IDLE, true, 1,
+   {{"library", {X}}},
+   {{AT_PLAYING, 3000, DO_RESTART}, {AT_PLAYING, 3000, DO_RESTART}, {AT_PLAYING, 3000, DO_PC_ENDS, 1}},
+   {"open*", "library", "launch 1000", "connect", "stop", "resume 1000", "connect", "stop", "resume 1000",
+    "connect", "stop", "home"}},
 
   {"j_lost_reconnect", PC_IDLE, true, 1,
    {{"library", {X}}},
@@ -349,6 +356,11 @@ static void fire(const bg_event *e) {
     case DO_PAUSE: {
       const unsigned keys[] = {combo, UP, UP, X};
       quickmenu_keys(keys, 4);
+      break;
+    }
+    case DO_RESTART: {
+      const unsigned keys[] = {combo, UP, UP, UP, UP, X};
+      quickmenu_keys(keys, 6);
       break;
     }
     case DO_QUIT: {

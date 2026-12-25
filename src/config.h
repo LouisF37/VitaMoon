@@ -34,7 +34,8 @@
 /* How a poor or lost connection shows during a stream (Settings > General). */
 enum { NET_INDICATOR_PILL = 0, NET_INDICATOR_LINE = 1, NET_INDICATOR_OFF = 2, NET_INDICATOR_COUNT };
 
-enum { DISPLAY_MODE_DIRECT = 0, DISPLAY_MODE_LOW_LATENCY = 1, DISPLAY_MODE_SMOOTH = 2,
+/* 0 was the original path of vita-moonlight, removed in 2.0. */
+enum { DISPLAY_MODE_LOW_LATENCY = 1, DISPLAY_MODE_SMOOTH = 2,
        DISPLAY_MODE_PACED = 3 };
 
 /* Video packet sizes offered in the settings. 1024 is Moonlight's own value. */
@@ -74,7 +75,7 @@ typedef struct _CONFIGURATION {
   char* platform;
   uint32_t model;
   char* config_file;
-  char key_dir[4096];
+  char key_dir[128];        // data folder, with its last slash (check_dir.c)
   bool sops;
   bool localaudio;
   bool fullscreen;
@@ -86,14 +87,12 @@ typedef struct _CONFIGURATION {
   bool disable_powersave;
   bool jp_layout;
   bool show_fps;
-  bool enable_frame_pacer;
   bool center_region_only;
   bool save_debug_log;
   struct input_config inputs[MAX_INPUTS];
   int inputsCount;
   int mouse_acceleration;
   bool enable_ref_frame_invalidation;
-  bool enable_vita_vblank_wait;
   bool boost_clocks;        // CPU/GPU/bus at max frequency while streaming
   bool match_refresh_rate;  // tell the host the Vita's exact refresh rate
   bool low_latency_audio;   // 5 ms audio port fed from a ring buffer
@@ -107,6 +106,7 @@ typedef struct _CONFIGURATION {
   bool ui_msaa;             // 4x multisampling (read once, when the graphics start)
   bool decode_yuv;          // the decoder outputs YUV and the GPU converts it (faster)
   int video_reorder_wait_ms; // wait for late video packets before giving a frame up (0 = off)
+  bool continue_on_loss;    // go on with a damaged picture after a lost frame (LiVitaContinueOnLoss)
   bool thread_pinning;      // place the streaming threads on fixed CPU cores
   bool input_sync;          // read the controls once per controller sample instead of every 2 ms
   bool auto_reconnect;      // start a lost stream again (Wi-Fi drop, sleep), src/reconnect.h
