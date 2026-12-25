@@ -134,7 +134,7 @@ Every option, the rating of the sessions, playing away and what to do when somet
   kept): the files to attach to a bug report. The `.txt` ends with the log of the stream.
 - Every run writes its log, `ux0:data/vitamoon/logs/vitamoon-<date>.log` (the last 100 runs are
   kept): attach the one of the run with the problem. *Settings > Advanced > Detailed log* adds every
-  detail line. Both hold the Internet address of your box when you play away: hide it first.
+  detail line. The Internet address of your box is cut in both (since 1.7.0-beta.2), so they can be shared.
 - A crash leaves `ux0:data/psp2core-*.psp2dmp`; `tools/dev/crash-dump.sh` decodes it with the symbols of the
   version (`.elf.xz`, on its page).
 - Bugs and ideas: [Issues](../../issues).

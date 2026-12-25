@@ -229,9 +229,16 @@ int scePowerGetBatteryLifeTime(void) { return 130; }
 
 int sceNetCtlInetGetState(int *state) { *state = SCE_NETCTL_STATE_CONNECTED; return 0; }
 
+const char *preview_vita_ip = "192.168.1.40";
+
 int sceNetCtlInetGetInfo(int code, SceNetCtlInfo *info) {
   memset(info, 0, sizeof(*info));
-  info->rssi_percentage = 82;
+  if (code == SCE_NETCTL_INFO_GET_IP_ADDRESS)
+    snprintf(info->ip_address, sizeof(info->ip_address), "%s", preview_vita_ip);
+  else if (code == SCE_NETCTL_INFO_GET_NETMASK)
+    snprintf(info->netmask, sizeof(info->netmask), "%s", "255.255.255.0");
+  else
+    info->rssi_percentage = 82;
   return 0;
 }
 

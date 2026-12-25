@@ -82,6 +82,15 @@ int main(void) {
             !strcmp(d.internal, "192.168.1.24"),
         "an old copy of the home address (versions up to 1.5) is replaced");
 
+  CHECK(route_same_network("192.168.1.40", "192.168.1.24", "255.255.255.0") &&
+            route_same_network("10.1.2.3", "10.9.8.7", "255.0.0.0"),
+        "the Vita and the PC on the same network");
+  CHECK(!route_same_network("10.20.30.40", "192.168.1.24", "255.255.255.0") &&
+            !route_same_network("192.168.0.40", "192.168.1.24", "255.255.255.0"),
+        "or not");
+  CHECK(route_same_network("", "192.168.1.24", "255.255.255.0") && route_same_network("192.168.0.40", "192.168.1.24", ""),
+        "nothing known: the PC is tried as before");
+
   /* ---- what the menus say: Home ---- */
   d = pc("192.168.1.24", "198.51.100.20");
   CHECK(route_host_state(false, &d, HOST_ONLINE, "192.168.1.24", false, false, false) == HOST_STATE_ONLINE,

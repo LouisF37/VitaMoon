@@ -16,9 +16,9 @@ Tout est dans `ux0:data/vitamoon/`, à copier avec VitaShell.
 | `logs/vitamoon-<date>.log` | tout un lancement de VitaMoon, menus compris |
 | `ux0:data/psp2core-*.psp2dmp` | ce que la Vita laisse après un plantage ; à lire avec `tools/dev/crash-dump.sh` et le fichier `.elf.xz` de la version |
 
-Les 100 derniers streams et les 100 derniers lancements sont gardés. Le journal contient l'adresse Internet de
-votre box quand vous jouez à distance : masquez-la avant de le publier. *Réglages > Avancé > Journal détaillé*
-écrit tout, à n'activer que pour reproduire un problème.
+Les 100 derniers streams et les 100 derniers lancements sont gardés. Depuis la 1.7.0-beta.2,
+l'adresse Internet de votre box y est coupée (`203.0.x.x`) : ils peuvent être publiés. *Réglages > Avancé >
+Journal détaillé* écrit tout, à n'activer que pour reproduire un problème.
 
 ## Comparer deux réglages
 

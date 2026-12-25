@@ -46,6 +46,16 @@ bool route_is_private_ipv4(const char *s) {
          (n[0] == 192 && n[1] == 168);
 }
 
+bool route_same_network(const char *a, const char *b, const char *mask) {
+  unsigned int x[4], y[4], m[4];
+  if (!parse_ipv4(a, x) || !parse_ipv4(b, y) || !parse_ipv4(mask, m))
+    return true;
+  for (int i = 0; i < 4; i++)
+    if ((x[i] & m[i]) != (y[i] & m[i]))
+      return false;
+  return true;
+}
+
 bool route_internet_address_usable(const char *external) {
   return external != NULL && external[0] != '\0' && !route_is_private_ipv4(external);
 }

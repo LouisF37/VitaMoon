@@ -31,6 +31,9 @@ typedef struct {
 } preview_pc_t;
 extern preview_pc_t preview_pc;
 
+/* The Vita's address: on the PCs' network, unless a journey changes it. */
+extern const char *preview_vita_ip;
+
 /* What the Vita asked of the PC, in order ("launch 1005", "connect", "stop"...). */
 void preview_record(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 int preview_log_count(void);

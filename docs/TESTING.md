@@ -106,14 +106,14 @@ screen to the end of a game, through the real menus, the real `src/connection.c`
 A journey gives the buttons for each screen as it comes (sections, sheets, start, messages), what other
 threads do meanwhile (in-game menu, stream lost, stream ended by the PC, game closed on the PC, PC waking up)
 and what the Vita must ask the PC, in order. Any other request, screen or message fails it, as does a stream
-left open. 39 journeys: the first launch, from the search of the PC to a game; play; pause, resume, quit;
+left open. 41 journeys: the first launch, from the search of the PC to a game; play; pause, resume, quit;
 quit and restart from the in-game menu; a start cancelled; stream lost and resumed, cancelled, given up, lost
 three times quickly, lost while the game was closed; another game, accepted or declined, also from a paused
 one; a game already open on the PC resumed or quit; settings changed during a pause, with and without the
 restart; a bitrate chosen for one game; stream start failing, PC refusing, then working; PC ending the stream,
 with and without the game; PC ending it or the Wi-Fi dropping during a pause; game closed on the PC while in the
 menus; pairing again, cancelled, or refused because a request is still pending; PC not answering, asleep then
-woken, asleep for good; the Away connection offered and taken, played with its bitrate, a DynDNS name looked up
+woken, asleep for good, the wait cancelled, no wait when the Vita is on another network; the Away connection offered and taken, played with its bitrate, a DynDNS name looked up
 first, no Internet address known; quitting VitaMoon with a game paused. The PC is opened at an address the log
 shows (`open 192.168.1.24:47989`) and a stream's bitrate is logged (`bitrate 8000`), checked where a journey
 expects it. Failures are written in `report.txt`; `PREVIEW_JOURNEY_LOG=1` prints every log:

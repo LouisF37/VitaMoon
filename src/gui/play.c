@@ -277,6 +277,15 @@ static outcome say_no_answer(const device_info_t *pc) {
   return STOP;
 }
 
+/* Whether the Vita is on the PC's network: the signal that wakes it up goes no
+ * further, and waiting for a PC left at home would be for nothing. */
+static bool on_network_of(const char *ip) {
+  SceNetCtlInfo own, mask;
+  return sceNetCtlInetGetInfo(SCE_NETCTL_INFO_GET_IP_ADDRESS, &own) < 0 ||
+         sceNetCtlInetGetInfo(SCE_NETCTL_INFO_GET_NETMASK, &mask) < 0 ||
+         route_same_network(own.ip_address, ip, mask.netmask);
+}
+
 /* A PC that does not answer at home is woken up, and waited for this long. */
 #define WAKE_WAIT_S 75
 
@@ -289,7 +298,8 @@ static outcome find_pc(device_info_t *pc) {
   int ret = play_open_pc(&server, pc->name, server_address, pc->port);
   if (ret == GS_IO_ERROR || ret == GS_FAILED || ret == GS_CANCELLED) {
     /* asleep? A signal wakes it up, then it needs half a minute or more */
-    if (!start.cancelled && !config.away && pc->mac[0] && wake_pc_start(pc->mac, pc->internal)) {
+    if (!start.cancelled && !config.away && pc->mac[0] && on_network_of(pc->internal) &&
+        wake_pc_start(pc->mac, pc->internal)) {
       SceUInt64 began = sceKernelGetProcessTimeWide();
       LOGI("host", "%s does not answer: woken up, waited for %d s", pc->name, WAKE_WAIT_S);
       while (!start.cancelled && ret != GS_OK) {

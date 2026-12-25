@@ -44,3 +44,13 @@ languages and five themes, 39 journeys, memory checks. On the Vita, in this orde
 What is not known: how long a page takes to draw on the console (the longest one uses 11 % of the memory for
 shapes on a PC), whether the Vita's own list of certificates still accepts GitHub's, and whether three fingers
 suit games that use the touch screen a lot.
+
+## Since 2.0.0-beta.2
+
+Corrected in the code, for the next version:
+
+- **No waiting for a PC left at home.** A PC that does not answer is woken up and waited for, up to a minute and a
+  quarter. Away from home that wait was for nothing: when the Vita is on another network than the PC, VitaMoon now
+  says at once that it does not answer, with *I am away* to try over the Internet. In beta.2, ○ ends the wait, and
+  *Settings > General > Connection* switches to *Away*.
+- The journeys that wake a PC up did not wait for it (their clock started one step too far): they do, and pass.

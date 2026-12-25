@@ -29,6 +29,9 @@ bool route_is_ipv4(const char *s);
  * (10/8, 172.16/12, 192.168/16), shared carrier space (100.64/10), link-local
  * (169.254/16), loopback (127/8) and 0.0.0.0/8. */
 bool route_is_private_ipv4(const char *s);
+/* Whether two IPv4 addresses are on the same network, for that mask. True when
+ * one of the three cannot be read: nothing is known then. */
+bool route_same_network(const char *a, const char *b, const char *mask);
 /* An Internet address to try: not empty and not a private IPv4 (older
  * versions could copy the home address there). */
 bool route_internet_address_usable(const char *external);

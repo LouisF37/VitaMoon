@@ -78,6 +78,7 @@ typedef struct {
   bool away;                   /* the Away connection (config.away) */
   const char *external;        /* the PC's Internet address ("" when none) */
   bool can_wake;               /* its network address is known */
+  const char *vita_ip;         /* the Vita is on another network */
   bool no_pc;                  /* the first launch */
 } journey;
 
@@ -266,6 +267,18 @@ static const journey k_journeys[] = {
    {{0}},
    {"games", "start", "open 192.168.1.24:47989", "alert: MINI-PC does not answer", "games"}, .can_wake = true},
 
+  {"j_pc_asleep_cancelled", PC_OFF,
+   {{"games", {X}}},
+   {{AT_MENUS, 12000, DO_CANCEL}, {AT_MENUS, 1000, DO_WAKE}},
+   {"games", "start", "open 192.168.1.24:47989", "games"}, .can_wake = true},
+
+  /* Away from home without having said so: nothing to wake up on this network, said at once. */
+  {"j_pc_silent_from_another_network", PC_OFF,
+   {{"games", {X}}, {"alert", {O}}},
+   {{AT_MENUS, 25000, DO_WAKE}},
+   {"games", "start", "open 192.168.1.24:47989", "alert: MINI-PC does not answer", "games"},
+   .can_wake = true, .vita_ip = "10.20.30.40"},
+
   /* No answer at home, an Internet address known: "I am away" tries it at once. */
   {"j_pc_does_not_answer_switch_away", PC_OFF,
    {{"games", {X}}, {"alert", {LT, X}}, {"alert", {O}}},
@@ -388,8 +401,10 @@ void preview_background(void) {
     return;
   }
   SceUInt64 now = sceKernelGetProcessTimeWide();
-  if (state_since == 0)
+  if (state_since == 0) {
     state_since = now ? now : 1;
+    return;
+  }
   if (now - state_since < (SceUInt64)e->after_ms * 1000)
     return;
   event_next++;
@@ -506,6 +521,8 @@ bool journey_run(const char *name) {
       snprintf(d->name, sizeof(d->name), "MINI-PC");
       snprintf(d->internal, sizeof(d->internal), "192.168.1.24");
       snprintf(d->external, sizeof(d->external), "%s", cur->external ? cur->external : "");
+      if (cur->vita_ip)
+        preview_vita_ip = cur->vita_ip;
       if (cur->can_wake)
         snprintf(d->mac, sizeof(d->mac), "AA:BB:CC:DD:EE:FF");
       d->port = 47989;
