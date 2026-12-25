@@ -124,6 +124,10 @@ class ReleasePages(unittest.TestCase):
             page = self.github.page('v' + v)
             self.assertEqual(page['prerelease'], '-' in v)
             self.assertIn(e['brought']['en'], page['body'])
+            # what the app shows before it updates: each on its own line, closed
+            for language in ('en', 'fr'):
+                self.assertIn('\n\n<!-- vitamoon:%s ' % language, page['body'])
+            self.assertEqual(page['body'].count('<!-- vitamoon:'), page['body'].count(' -->'))
             if v != self.last:
                 self.assertEqual(self.github.data('v' + v, release_pages.vpk_name(e)), v.encode())
         self.assertEqual({a['name'] for a in self.github.page('v' + self.last)['assets']},

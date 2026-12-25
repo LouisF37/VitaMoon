@@ -20,7 +20,7 @@
 #include "../config.h"
 #include "../i18n.h"
 #include "../log.h"
-#include "../new_version.h"
+#include "../update.h"
 
 #include <psp2/ctrl.h>
 
@@ -183,7 +183,9 @@ void shell_run(void) {
     add_pc();   /* the first launch: the guided way in */
   intro = splash_take_intro() && config.transitions ? 0.0f : 1.0f;
   gui_touch_reset();
-  new_version_check();
+  update_daily();
+  if (update_just_done())
+    kit_toast(tr("VitaMoon is now %s"), VERSION_TEXT);
   for (;;) {
     if (at != MENU_QUIT) {
       if (stale) {

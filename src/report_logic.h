@@ -91,7 +91,7 @@ static inline size_t report_ipv4(const char *p, const char *end) {
     if (digits == 0 || digits > 3)
       return 0;
   }
-  /* "1.2.3.4.5" or "1.2.3.45a" is something else */
+  /* "1.2.3.4.5" or "1.2.3.4a" is something else */
   if (at < end && (isalnum((unsigned char)*at) || (*at == '.' && at + 1 < end && isdigit((unsigned char)at[1]))))
     return 0;
   return (size_t)(at - p);

@@ -49,6 +49,7 @@ static CONFIGURATION sample(void) {
   c.stats_level = STATS_FULL;
   snprintf(c.active_pc, sizeof(c.active_pc), "MINI-PC");
   c.check_versions = false;
+  c.check_betas = true;
   c.save_debug_log = true;
   c.enable_front_touchzones = true;
   c.mouse_acceleration = 175;
@@ -109,7 +110,7 @@ int main(void) {
   SAME(auto_bitrate); SAME(away); SAME(away_bitrate); SAME(away_auto_bitrate);
   SAME(stream.packetSize); SAME(sops); SAME(localaudio);
   SAME(center_region_only); SAME(disable_powersave); SAME(jp_layout);
-  SAME(stats_level); SAME(check_versions); SAME(save_debug_log); SAME(enable_front_touchzones); SAME(mouse_acceleration);
+  SAME(stats_level); SAME(check_versions); SAME(check_betas); SAME(save_debug_log); SAME(enable_front_touchzones); SAME(mouse_acceleration);
   SAME(enable_ref_frame_invalidation);
   SAME(boost_clocks); SAME(low_latency_audio); SAME(display_mode);
  

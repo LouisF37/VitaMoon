@@ -5,7 +5,7 @@ address, a PC's name as Windows makes them, a mail, a dynamic DNS name, a Window
     python3 tools/dev/private_check.py      # run by tools/tests/run.sh, so by every build
 
 The logs and statistics people send hold such things. Tests and documents use made-up values: the addresses
-kept for documentation (192.0.2.x, 198.51.100.x, 203.0.113.x), example.org, MINI-PC. A value that is not
+kept for documentation (192.0.2.x, 198.51.100.x, 203.0.113.x, 00:00:5E:00:53:xx), example.org, MINI-PC. A value that is not
 someone's is added to ALLOWED, with what it is.
 """
 import ipaddress
@@ -36,7 +36,7 @@ RULES = {
 
 def suspicious(rule, value):
     value = value.lower().replace('-', ':') if rule == 'network card' else value
-    if value in ALLOWED:
+    if value in ALLOWED or (rule == 'network card' and value.startswith('00:00:5e:00:53:')):
         return False
     if rule == 'Internet address':
         try:
@@ -54,7 +54,7 @@ def findings(text):
 
 
 def main():
-    names = subprocess.run(['git', '-C', ROOT, 'ls-files', '-z'], capture_output=True, check=True).stdout
+    names = subprocess.run(['git', '-C', ROOT, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], capture_output=True, check=True).stdout
     count = errors = 0
     for name in names.decode().split('\0'):
         if not name or name.startswith(SKIPPED) or not os.path.isfile(os.path.join(ROOT, name)):

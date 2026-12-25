@@ -24,13 +24,5 @@
         </liveitem>
     </frame>
 
-    <frame id="frame5">
-        <liveitem>
-            <text origin="background" align="right" line-align="right" text-valign="bottom" margin-bottom="0" margin-right="20">
-                <str size="18" bold="off" shadow="on" color="#999999">@VERSION_TEXT@</str>
-            </text>
-        </liveitem>
-    </frame>
-
 
 </livearea>

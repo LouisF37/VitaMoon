@@ -41,6 +41,8 @@ void shell_stale(void);
 /* Shows it all until the user quits. */
 void shell_run(void);
 
+/* Looks for a new version, downloads and installs it (update_screen.c). */
+void update_screen(void);
 /* Gives the files of a session to a phone (report_screen.c). */
 void report_screen(const session_entry *s, const char *next);
 

@@ -43,7 +43,7 @@
 #include "gui/boxart.h"
 #include "gui/cover_shape.h"
 #include "conn_test.h"
-#include "new_version.h"
+#include "update.h"
 #include "sessions.h"
 #include "udp_sniffer_vita.h"
 #include "video/stream_stats.h"
@@ -128,6 +128,8 @@ int vitapower_wifi_power_save(void) { return fake_wifi_power_save; }
 static int fake_bluetooth = 0;
 int vitapower_bluetooth(void) { return fake_bluetooth; }
 int sceKernelPowerTick(int type) { return 0; }
+int sceShellUtilLock(int type) { return 0; }
+int sceShellUtilUnlock(int type) { return 0; }
 void vitapower_busy_begin(void) {}
 void vitapower_busy_end(void) {}
 void LiSetVideoReorderWaitUs(uint32_t wait_us) {}
@@ -275,8 +277,45 @@ bool conn_test_load(const char *pc, conn_result *out) {
 }
 void conn_test_save(const char *pc, const conn_result *r) {}
 
-void new_version_check(void) {}
-const char *new_version_available(void) { return getenv("PREVIEW_NEW_VERSION"); }
+/* The update (src/update.c, tested by tools/tests/test_update.c). PREVIEW_UPDATE:
+ * "latest", "offline", "damaged", "stuck"; otherwise a version is offered. Each step
+ * takes two seconds. */
+void update_daily(void) {}
+const char *update_known(void) { return getenv("PREVIEW_NEW_VERSION"); }
+bool update_just_done(void) { return getenv("PREVIEW_JUST_UPDATED") != NULL; }
+static update_state fake_update = UPDATE_IDLE;
+static SceUInt64 fake_update_at;
+static bool fake_update_is(const char *what) { const char *is = getenv("PREVIEW_UPDATE"); return is && !strcmp(is, what); }
+static void fake_update_go(update_state s) { fake_update = s; fake_update_at = sceKernelGetProcessTimeWide(); preview_record("update %d", (int)s); }
+void update_ask(void) { fake_update_go(UPDATE_ASKING); }
+void update_download(void) { fake_update_go(UPDATE_DOWNLOADING); }
+void update_install(void) { fake_update_go(UPDATE_INSTALLING); }
+float update_progress(void) {
+  float part = (float)(sceKernelGetProcessTimeWide() - fake_update_at) / 2000000.0f;
+  return part > 1.0f ? 1.0f : part;
+}
+update_state update_get_state(void) {
+  if (update_progress() < 1.0f)
+    return fake_update;
+  switch (fake_update) {
+    case UPDATE_ASKING: return fake_update = fake_update_is("latest") ? UPDATE_LATEST : fake_update_is("offline") ? UPDATE_FAILED : UPDATE_OFFERED;
+    case UPDATE_DOWNLOADING: return fake_update = fake_update_is("damaged") ? UPDATE_FAILED : UPDATE_READY;
+    case UPDATE_INSTALLING: return fake_update = fake_update_is("stuck") ? UPDATE_FAILED : UPDATE_INSTALLED;
+    default: return fake_update;
+  }
+}
+update_failure update_why(void) {
+  return fake_update_is("damaged") ? UPDATE_DAMAGED : fake_update_is("stuck") ? UPDATE_NOT_WRITTEN : UPDATE_NO_ANSWER;
+}
+const update_offer *update_offered(void) {
+  static update_offer o = {.version = "2.1.0", .date = "2027-01-10", .size = 3812711};
+  snprintf(o.notes, sizeof(o.notes), "%s", config.language == LANG_FR ?
+    "Un exemple de ce que dit une nouvelle version : ce qui change pour vous, en quelques phrases, dans votre langue. Les notes complètes restent sur GitHub, avec les fichiers de chaque version et ce que les essais ont montré." :
+    "An example of what a new version says: what changes for you, in a few sentences, in your language. The full notes stay on GitHub, with the files of each version and what its tests showed.");
+  return &o;
+}
+void update_stop(void) { fake_update = UPDATE_IDLE; }
+bool update_restart(void) { preview_record("restart"); return false; }
 
 /* ---------------- scenarios ---------------- */
 
@@ -454,6 +493,39 @@ static void scenario_games_hidden(void) {
   PRESS(X);
   snap("hidden_7_all_back");
   preview_wait(2);
+  shell_run();
+}
+
+/* Help, About, then a whole update; PREVIEW_UPDATE gives it another end. */
+static void scenario_update(void) {
+  fake_all();
+  const char *end = getenv("PREVIEW_UPDATE");
+  char name[64];
+  PRESS(O, DN, DN, DN, DN, X, DN, DN, DN, DN, DN);
+  if (!end)
+    snap("update_1_about");
+  PRESS(X);
+  preview_wait(30);
+  if (!end)
+    preview_snap("update_2_asking");
+  preview_wait(130);
+  snprintf(name, sizeof(name), "update_3_%s", end ? end : "offered");
+  if (!end || strcmp(end, "damaged"))
+    preview_snap(name);
+  if (!end || !strcmp(end, "damaged")) {
+    PRESS(X);
+    preview_wait(80);
+    if (!end)
+      preview_snap("update_4_downloading");
+    preview_wait(60);
+    snprintf(name, sizeof(name), "update_5_%s", end ? end : "installing");
+    preview_wait(end ? 30 : 60);
+    preview_snap(name);
+    preview_wait(80);
+    if (!end)
+      preview_snap("update_6_installed");
+  }
+  preview_wait(4);
   shell_run();
 }
 
@@ -933,7 +1005,7 @@ static const struct {
   void (*run)(void);
 } k_scenarios[] = {
   {"games", scenario_games}, {"games_open", scenario_games_open}, {"games_states", scenario_games_states},
-  {"games_hidden", scenario_games_hidden}, {"pcs", scenario_pcs}, {"sessions", scenario_sessions}, {"sessions_none", scenario_sessions_none},
+  {"games_hidden", scenario_games_hidden}, {"update", scenario_update}, {"pcs", scenario_pcs}, {"sessions", scenario_sessions}, {"sessions_none", scenario_sessions_none},
   {"settings", scenario_settings}, {"settings_all", scenario_settings_all}, {"help", scenario_help},
   {"start", scenario_start}, {"messages", scenario_messages}, {"messages_start", scenario_messages_start},
   {"messages_other", scenario_messages_other}, {"first_launch", scenario_first_launch},

@@ -39,6 +39,7 @@ execute_process(COMMAND
 )
 string(REPLACE "\n" "" APP_VER "${APP_VER}")
 
+add_definitions(-DAPP_TITLE_ID=\"${TITLE_ID}\")
 add_definitions(-DVERSION_MAJOR=${VERSION_MAJOR})
 add_definitions(-DVERSION_MINOR=${VERSION_MINOR})
 add_definitions(-DVERSION_PATCH=${VERSION_PATCH})
@@ -109,7 +110,8 @@ add_executable(${PROJECT_NAME}.elf
 	src/connection.c
 	src/sessions.c
 	src/conn_test.c
-	src/new_version.c
+	src/update.c
+	src/vpk.c
 	src/debug.c
 	src/log.c
 	src/log_core.c
@@ -134,6 +136,7 @@ add_executable(${PROJECT_NAME}.elf
 	src/gui/say.c
 	src/gui/sound.c
 	src/gui/report_screen.c
+	src/gui/update_screen.c
 	src/report.c
 	third_party/qrcodegen/qrcodegen.c
 	src/gui/shell.c
@@ -236,8 +239,10 @@ add_custom_target(param.sfo ALL
 	COMMAND vita-mksfoex -s TITLE_ID=${TITLE_ID} -s APP_VER=${APP_VER} "${TITLE}" param.sfo
 )
 
-# LiveArea text with the title and version, written into the build folder
-# (the source tree is not modified by a build).
+# LiveArea text with the title, written into the build folder (the source tree
+# is not modified by a build). No version in it: the Vita keeps its own copy of
+# this page, which an update made from the app itself (src/update.c) does not
+# change. The version is in Help, About.
 configure_file(${CMAKE_SOURCE_DIR}/sce_sys/livearea/contents/template.xml.in
                ${CMAKE_BINARY_DIR}/livearea/template.xml @ONLY)
 
@@ -265,6 +270,7 @@ add_custom_target(${PROJECT_NAME}.vpk ALL
 			--add ${CMAKE_SOURCE_DIR}/assets/bg_aurora_sky.png=assets/bg_aurora_sky.png
 			--add ${CMAKE_SOURCE_DIR}/assets/bg_twilight_sky.png=assets/bg_twilight_sky.png
 			--add ${CMAKE_SOURCE_DIR}/assets/bg_eclipse_sky.png=assets/bg_eclipse_sky.png
+			--add ${CMAKE_SOURCE_DIR}/assets/roots.pem=assets/roots.pem
 			--add ${CMAKE_SOURCE_DIR}/assets/logo_mark.png=assets/logo_mark.png
 			--add ${CMAKE_SOURCE_DIR}/assets/moon.png=assets/moon.png
 			${PROJECT_NAME}.vpk

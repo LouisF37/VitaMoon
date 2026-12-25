@@ -139,6 +139,8 @@ static int ini_handle(void *out, const char *section, const char *name,
       TEXT_SET(config->active_pc, value);
     } else if (strcmp(name, "check_versions") == 0) {
       config->check_versions = BOOL(value);
+    } else if (strcmp(name, "check_betas") == 0) {
+      config->check_betas = BOOL(value);
     } else if (strcmp(name, "save_debug_log") == 0) {
       config->save_debug_log = BOOL(value);
     } else if (strcmp(name, "mapping") == 0) {
@@ -317,6 +319,7 @@ void config_save(const char* filename, PCONFIGURATION config) {
   if (config->active_pc[0])
     write_config_string(fd, "active_pc", config->active_pc);
   write_config_bool(fd, "check_versions", config->check_versions);
+  write_config_bool(fd, "check_betas", config->check_betas);
   write_config_bool(fd, "save_debug_log", config->save_debug_log);
   write_config_bool(fd, "enable_front_touchzones", config->enable_front_touchzones);
 
@@ -454,6 +457,7 @@ void config_set_defaults(PCONFIGURATION config) {
   config->stats_level = STATS_NONE;
   config->active_pc[0] = 0;
   config->check_versions = true;
+  config->check_betas = false;
   config->center_region_only = false;
 
   config->enable_front_touchzones = false;

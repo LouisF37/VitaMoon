@@ -144,8 +144,8 @@ static const setting k_settings[] = {
    N_("The screen does not dim and the Vita does not go to sleep during a game.")},
   {S_LOG, TAB_ADVANCED, ROW_SWITCH, N_("Detailed log"),
    N_("Writes everything in the logs folder, to report a problem. Leave it off otherwise.")},
-  {S_VERSIONS, TAB_ADVANCED, ROW_SWITCH, N_("New versions"),
-   N_("Says when a new VitaMoon is out. GitHub is asked for its number once a day; nothing is sent.")},
+  {S_VERSIONS, TAB_ADVANCED, ROW_LIST, N_("New versions"),
+   N_("Which ones are told, and offered in Help, About. GitHub is asked once a day; nothing is sent.")},
 };
 #define SETTING_COUNT ((int)(sizeof(k_settings) / sizeof(k_settings[0])))
 
@@ -272,7 +272,6 @@ static bool *switch_of(int id) {
     case S_PS: return &config.enable_psbutton_capture;
     case S_AWAKE: return &config.disable_powersave;
     case S_LOG: return &config.save_debug_log;
-    case S_VERSIONS: return &config.check_versions;
     default: return NULL;
   }
 }
@@ -486,6 +485,13 @@ static void values_of(int id, values *v) {
         add(v, ms, v->text[i], NULL, ms == TAP_TIME_DEFAULT, config.tap_time_ms);
       }
       break;
+    case S_VERSIONS: {
+      int now = !config.check_versions ? 0 : config.check_betas ? 2 : 1;
+      add(v, 1, tr("Final versions"), tr("Those that were tried first"), true, now);
+      add(v, 2, tr("Betas too"), tr("To try what comes, and report it"), false, now);
+      add(v, 0, tr("None"), tr("GitHub is not asked"), false, now);
+      break;
+    }
     case S_ACCEL:
       add(v, 0, tr("Off"), NULL, false, config.mouse_acceleration);
       add(v, 75, tr("Low"), NULL, false, config.mouse_acceleration);
@@ -574,6 +580,10 @@ static void set_value(int id, int value) {
       break;
     case S_TAP: config.tap_time_ms = value; break;
     case S_ACCEL: config.mouse_acceleration = value; break;
+    case S_VERSIONS:
+      config.check_versions = value != 0;
+      config.check_betas = value == 2;
+      break;
     default: break;
   }
 }

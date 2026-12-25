@@ -21,12 +21,5 @@ int main(void) {
   version v;
   THAT(!version_parse("build-main", &v) && !version_parse("2.0", &v) && !version_parse("2.0.0-alpha", &v));
   THAT(!version_parse("2.0.0-beta.1x", &v) && !version_parse("", &v) && !version_parse(NULL, &v));
-  char out[32];
-  THAT(version_from_answer("{\"url\":\"x\",\"tag_name\":\"v2.1.0\",\"name\":\"VitaMoon\"}", out, sizeof(out)) &&
-       !strcmp(out, "2.1.0"));
-  THAT(version_from_answer("{\"tag_name\": \"v2.1.0\"}", out, sizeof(out)));
-  THAT(!version_from_answer("{\"message\":\"Not Found\"}", out, sizeof(out)));
-  THAT(!version_from_answer("{\"tag_name\":\"sdk-export\"}", out, sizeof(out)));
-  THAT(!version_from_answer("{\"tag_name\":\"", out, sizeof(out)) && !version_from_answer(NULL, out, sizeof(out)));
   return TEST_END();
 }

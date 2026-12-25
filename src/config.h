@@ -90,7 +90,8 @@ typedef struct _CONFIGURATION {
   bool jp_layout;
   int stats_level;          // STATS_*
   char active_pc[128];      // the PC whose games are shown; empty: the first one paired
-  bool check_versions;      // say when a new version of VitaMoon is out (src/new_version.h)
+  bool check_versions;      // say when a new version of VitaMoon is out (src/update.h)
+  bool check_betas;         // ... betas too
   bool center_region_only;
   bool save_debug_log;
   struct input_config inputs[MAX_INPUTS];

@@ -12,7 +12,7 @@
 #include "guilib.h"
 #include "../config.h"
 #include "../i18n.h"
-#include "../new_version.h"
+#include "../update.h"
 #include "../power/vita.h"
 
 #include <psp2/ctrl.h>
@@ -81,25 +81,22 @@ static const char *vita_text(bool *warn) {
   return tr("Nothing to change: Wi-Fi power save and Bluetooth are off.");
 }
 
+#define ZONE_UPDATE 100
+
 static void draw_about(float x, float w) {
   char line[96];
-  snprintf(line, sizeof(line), "%s", VERSION_TEXT);
-  theme_text(x, K_TOP + 70, TH_ACCENT, TS_BODY, line);
-  const char *news = new_version_available();
-  if (news) {
-    snprintf(line, sizeof(line), tr("Version %s is out"), news);
-    kit_tag(x + theme_text_width(TS_BODY, VERSION_TEXT) + 12, K_TOP + 64, line, TH_ACCENT);
-  }
-  float y = kit_text(x, K_TOP + 104, TS_SMALL, TH_TEXT2,
-                     tr("Free software (GPL). Every version and its story: github.com/LouisF37/VitaMoon"),
-                     (int)w, 4, 21);
-  y = kit_text(x, y + 12, TS_SMALL, TH_TEXT2,
-               tr("Born from vita-moonlight, by xyzz and its contributors, and from Moonlight Embedded, by Iwan Timmer."),
-               (int)w, 4, 21);
-  y = kit_text(x, y + 12, TS_SMALL, TH_TEXT2,
-               tr("With ideas from VitaRPS5 (Mauricio), and from the versions by juanjsebgarcia, dubleyu, NowaLone and alex4580."),
-               (int)w, 4, 21);
-  kit_text(x, y + 12, TS_SMALL, TH_TEXT3, tr("Not affiliated with Moonlight, Sunshine or Sony."), (int)w, 2, 21);
+  theme_text(x, K_TOP + 68, TH_ACCENT, TS_BODY, VERSION_TEXT);
+  const char *news = update_known();
+  if (news)
+    snprintf(line, sizeof(line), tr("Update to %s"), news);
+  else
+    snprintf(line, sizeof(line), "%s", tr("Look for an update"));
+  kit_button(ZONE_UPDATE, x, K_TOP + 84, 38, NULL, line, true, false);
+  float y = kit_text(x, K_TOP + 152, TS_SMALL, TH_TEXT2, tr("Free software (GPL): github.com/LouisF37/VitaMoon"), (int)w, 2, 20);
+  y = kit_text(x, y + 9, TS_SMALL, TH_TEXT2, tr("From vita-moonlight (xyzz) and Moonlight Embedded (Iwan Timmer)."), (int)w, 3, 20);
+  y = kit_text(x, y + 9, TS_SMALL, TH_TEXT2,
+               tr("Ideas from VitaRPS5 (Mauricio), juanjsebgarcia, dubleyu, NowaLone and alex4580."), (int)w, 3, 20);
+  kit_text(x, y + 9, TS_SMALL, TH_TEXT3, tr("Not affiliated with Moonlight, Sunshine or Sony."), (int)w, 2, 20);
 }
 
 static void draw(bool on) {
@@ -131,13 +128,18 @@ static void draw(bool on) {
 
 static bool act(const kit_input *in, bool first) {
   kit_list_move(&list, in->pressed);
-  shell_touch(in, first, list.count, &list.at);
+  bool again = shell_touch(in, first, list.count, &list.at);
+  if (list.at == TOPIC_ABOUT && (again || in->tap == ZONE_UPDATE || kit_confirm(in)))
+    update_screen();
   return kit_cancel(in) || (in->pressed & SCE_CTRL_LEFT);
 }
 
 static int hints(theme_hint_item *out) {
-  out[0] = (theme_hint_item){theme_cancel_glyph(), tr("Menu")};
-  return 1;
+  int n = 0;
+  if (list.at == TOPIC_ABOUT)
+    out[n++] = (theme_hint_item){theme_confirm_glyph(), update_known() ? tr("Update") : tr("Look for an update")};
+  out[n++] = (theme_hint_item){theme_cancel_glyph(), tr("Menu")};
+  return n;
 }
 
 const section section_help = {"help", enter, NULL, draw, act, hints};

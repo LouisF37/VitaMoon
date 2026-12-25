@@ -25,9 +25,9 @@
 #include "../config.h"
 #include "../i18n.h"
 #include "../log.h"
-#include "../new_version.h"
 #include "../route.h"
 #include "../sessions.h"
+#include "../update.h"
 
 #include <psp2/ctrl.h>
 
@@ -263,7 +263,7 @@ static void draw(bool on) {
   }
   char pill[320];
   int state = pcs_state(games_pc_index());
-  const char *news = new_version_available();
+  const char *news = update_known();
   snprintf(pill, sizeof(pill), "%s \xC2\xB7 %s", pc->name,
            state == HOST_STATE_ONLINE ? (config.away ? tr("Away") : tr("At home")) : pcs_state_text(state));
   kit_pill(pill, pcs_state_color(state));

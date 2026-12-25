@@ -76,6 +76,7 @@
 #include "debug.h"
 #include "log.h"
 #include "check_dir.h"
+#include "update.h"
 #include "i18n.h"
 
 // Network memory pool. Socket receive buffers are carved from it: Moonlight asks
@@ -216,6 +217,9 @@ int main(int argc, char* argv[]) {
          sceKernelGetModel() == SCE_KERNEL_MODEL_VITATV ? "PS TV" : "PS Vita", config.key_dir,
          config.language, config.save_debug_log ? "on" : "off");
   }
+
+  // An update made from the menus: its last steps, or its files put away.
+  update_settle();
 
   // Interface language (English unless the user picked another one in Settings).
   i18n_set_language(config.language);

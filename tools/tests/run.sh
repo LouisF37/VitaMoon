@@ -3,7 +3,7 @@
 # the "Paced" display, connection warning, adaptive Smooth test, press-to-picture test, in-game delay meter, frame trace, settings file, SPS rewrite, URL encoding, session
 # percentiles, quick menu (buttons and fingers), log ring, title font coverage, waiting moon,
 # start-up screen, order of the games, what the Games section says, sessions and their rating,
-# connection test, report given to a phone, version numbers, sounds of the menus, touch zones, rounded and empty covers, twinkling stars, trackpad tap and
+# connection test, report given to a phone, version numbers, update from the app, sounds of the menus, touch zones, rounded and empty covers, twinkling stars, trackpad tap and
 # the Home and Away connections (addresses of a PC), what follows a lost frame, the exchanges that start
 # a stream, the pairing key.
 # Built with AddressSanitizer and UBSan.
@@ -48,6 +48,12 @@ $cc -Wno-format-truncation -I"$here" -I"$out/inc" -I"$root/src" -I"$root/src/vid
     "$here/test_report.c" "$root/src/report.c" -lpthread -o "$out/test_report"
 $cc -I"$here" -I"$root/src" "$here/test_conn_test.c" -o "$out/test_conn_test" -lm
 $cc -I"$here" -I"$root/src/gui" "$here/test_sounds.c" -o "$out/test_sounds" -lm
+# its own folder and server in the place of the Vita's card and of GitHub
+echo 'extern char test_app[200], test_api[100];' > "$out/inc/test_update_places.h"
+$cc -w -DVERSION_TEXT='"v2.0.0"' -DAPP_TITLE_ID='"VMOON0001"' -DUPDATE_APP=test_app -DUPDATE_API=test_api \
+    -DUPDATE_FILES='"http://127.0.0.1:"' -DUPDATE_ROOTS='"/dev/null"' -DUPDATE_BY='"http"' -include "$out/inc/test_update_places.h" \
+    -I"$here" -I"$out/inc" -I"$root/src" -I"$root/third_party/moonlight-common-c/src" "$here/test_update.c" "$root/src/update.c" \
+    "$root/src/vpk.c" -lcurl -lcrypto -lz -lpthread -o "$out/test_update"
 $cc -I"$here" -I"$root/src" "$here/test_version.c" -o "$out/test_version"
 $cc -I"$here" -I"$root/src/input" "$here/test_touch_zones.c" -o "$out/test_touch_zones"
 $cc -I"$here" -I"$root/src/gui" "$here/test_cover.c" "$root/src/gui/cover_shape.c" -o "$out/test_cover" -lm
@@ -73,8 +79,8 @@ $cc -w -fcommon -D__vita__ -I"$here" -I"$out/inc" -I"$root/libgamestream" -I"$ro
     -lssl -lcrypto -lexpat -o "$out/test_pair"
 
 status=0
-for t in test_pacing test_latency test_press test_trace test_netind test_adaptive test_misc test_config test_sps test_quickmenu test_log test_ui test_mdns test_splash test_library test_games test_sessions test_conn_test test_report test_version test_sounds test_touch_zones test_cover test_route test_loss test_rtsp test_identity test_pair; do
-  "$out/$t" || status=1
+for t in test_pacing test_latency test_press test_trace test_netind test_adaptive test_misc test_config test_sps test_quickmenu test_log test_ui test_mdns test_splash test_library test_games test_sessions test_conn_test test_report test_update test_version test_sounds test_touch_zones test_cover test_route test_loss test_rtsp test_identity test_pair; do
+  no_proxy="127.0.0.1" TESTS_DIR="$here" "$out/$t" || status=1
 done
 python3 "$root/tools/i18n/check.py" || status=1
 # Nothing that could tell where or on what someone plays.

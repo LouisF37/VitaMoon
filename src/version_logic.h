@@ -54,19 +54,3 @@ static inline int version_compare(const version *a, const version *b) {
       return x[i] - y[i];
   return 0;
 }
-
-/* The value of "tag_name" in GitHub's answer; false when it is not there or
- * is not a version. */
-static inline bool version_from_answer(const char *json, char *out, size_t n) {
-  const char *key = json ? strstr(json, "\"tag_name\"") : NULL;
-  const char *start = key ? strchr(key + 10, '"') : NULL;
-  const char *end = start ? strchr(start + 1, '"') : NULL;
-  version v;
-  if (!end || (size_t)(end - start) > n || end - start > 32)
-    return false;
-  start++;
-  if (*start == 'v')
-    start++;
-  snprintf(out, n, "%.*s", (int)(end - start), start);
-  return version_parse(out, &v);
-}

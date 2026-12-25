@@ -142,6 +142,11 @@ def body(entries, i, has_zip=False):
                      'Each beta also has its own page.')
     parts.append('<details%s><summary>Full notes</summary>\n\n%s\n\n</details>'
                  % (' open' if i + 1 == len(entries) else '', unwrap(absolute(history.changelog_section(e['version']), tag))))
+    # What the app itself shows before it updates (src/update_logic.h), in its three languages; the
+    # page does not show it.
+    for language in ('en', 'fr', 'es'):
+        if e['brought'].get(language):
+            parts.append('<!-- vitamoon:%s %s -->' % (language, e['brought'][language].replace('--', '\u2013')))
     return '\n\n'.join(parts) + '\n'
 
 
