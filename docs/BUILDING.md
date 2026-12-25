@@ -26,14 +26,16 @@ The result is `build/vitamoon.vpk` (and `build/vitamoon.elf` with debug symbols,
 - `-DVITA_OPT_LEVEL=-O0` builds without optimisation, for debugging (default `-O2`).
 - The home screen shows the version and the build (`branch-commit`), so a tester can tell which
   build is installed.
-- Submodules: ENet and inih. moonlight-common-c and mdnsniff are copies in the repository with their patches
+- A copy of the SDK that CI uses is on the page [sdk-export](https://github.com/LouisF37/VitaMoon/releases/tag/sdk-export):
+  unpack it, set `VITASDK` to its folder, and the build gives the same app, without warnings.
+- Submodules: ENet and inih. moonlight-common-c, mdnsniff and one file of libvita2d are copies in the repository with their patches
   ([third_party/patches/README.md](../third_party/patches/README.md)), so no patch step is needed.
 
 ## Continuous integration
 
 Every push builds the VPK and runs the PC tests; the VPK is kept as an artifact of the workflow run.
-Pushes to `main` also refresh the development build, a single pre-release named `build-main` with a
-fixed download link (`vitamoon-main.vpk`), and publish the version set in `CMakeLists.txt`
+Pushes to `main` also refresh the development build, a single page named `build-main` with a fixed
+download link (`vitamoon-main.vpk`), and publish the version set in `CMakeLists.txt`
 ([RELEASING.md](RELEASING.md)). Build and test logs go to the `ci-logs` branch (`<branch>/build.log`,
 `tests.log`, `status.txt`), readable with plain git.
 
@@ -46,13 +48,14 @@ Set the Vita's address in `VITA_IP` or in `tools/dev/vita_ip.txt` (not committed
 | `deploy-vpk.sh` | build, send the VPK to VitaShell's FTP (`ux0:/ABM/`), open VitaShell |
 | `deploy-eboot.sh` | build and replace only `eboot.bin` of the installed app, then start it (vitacompanion) |
 | `crash-dump.sh` | fetch the newest `psp2core` dump and decode it against `build/vitamoon.elf` |
-| `release_info.py` | tag, title and notes of the version CI will release ([RELEASING.md](RELEASING.md)) |
+| `history.py` | writes the history pages from `docs/history/versions.json`, and checks them ([RELEASING.md](RELEASING.md)) |
+| `release_pages.py` | keeps one page per version under Releases, made from the history and the changelog |
 
 ## Translations
 
-Interface strings are written in English in the sources (`N_("...")` / `tr("...")`). The French and
-Spanish texts are in `tools/i18n/table.py` and `table2.py`; `python3 tools/i18n/gen.py` regenerates
-`src/i18n.c`, and `python3 tools/i18n/check.py missing` lists strings without a translation.
+Interface strings are written in English in the sources (`N_("...")` / `tr("...")`); their French and
+Spanish are in the table of `src/i18n.c`. `python3 tools/i18n/check.py`, run by the tests, fails on a text
+without a translation; `--unused` lists the entries no source uses any more, `--prune` removes them.
 
 ## Other tools
 

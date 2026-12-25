@@ -15,5 +15,7 @@
   1.7.0-rc.1 (the decoder's tuning always on but with Paced, no test left, the keyboard fixed, one .txt
   per stream).
 
-Elsewhere: [building](../BUILDING.md), [testing](../TESTING.md), [releasing](../RELEASING.md), the
+- [tests-2.0.md](tests-2.0.md): what to look at in the betas of 2.0.
+
+Elsewhere: [the history of every version](../HISTORY.md), [building](../BUILDING.md), [testing](../TESTING.md), [releasing](../RELEASING.md), the
 [checkpoint reports](../checkpoints/) and the French user guide ([GUIDE-FR.md](../GUIDE-FR.md)).

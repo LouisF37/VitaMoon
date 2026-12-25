@@ -1,83 +1,70 @@
-# Releasing
+# Publishing a version
 
-## Identity and version
+A version is published by pushing to `main` with a new number. Everything else follows: the build, the
+tests, the tag, the page under Releases with its files, and the links between versions.
 
-The package identity and the version are set at the top of `CMakeLists.txt`:
+## Numbers and names
+
+The version is set at the top of `CMakeLists.txt`:
 
 ```cmake
-set(TITLE_ID "VMOON0001")          # the app's own: installs next to Moonlight (XYZZ00002)
-set(TITLE "VitaMoon")              # name under the LiveArea bubble
-set(LIVEAREA_TITLE "VITAMOON")
-set(LIVEAREA_SUBTITLE "GAME STREAMING\nFROM YOUR PC")
-set(VERSION_MAJOR "1")
+set(VERSION_MAJOR "2")
 set(VERSION_MINOR "0")
 set(VERSION_PATCH "0")
-set(VERSION_LABEL "")               # empty for a final release, e.g. "beta.1" before one
-set(VERSION_NAME "Nouvelle Lune")  # milestone name
+set(VERSION_LABEL "beta.1")         # empty for a final version, e.g. "beta.1" or "rc.1" before one
+set(VERSION_NAME "Pleine Lune")
 ```
 
-From them the build derives the version shown on the home screen (`v1.0.0`, followed by the
-branch and commit), the LiveArea text (generated from `sce_sys/livearea/contents/template.xml.in` into
-the build folder) and the `APP_VER` of the VPK (`01.00`).
+Numbering follows [Semantic Versioning](https://semver.org): the patch number for fixes, the minor for
+features, the major for a change of the whole. Names are the phases of the moon, in French: *Nouvelle Lune*
+(1.0), *Premier Croissant* (1.1 to 1.6), *Premier Quartier* (1.7), *Pleine Lune* (2.0).
 
-The name used by the code (top bar, logs, statistics) and the data folder (`ux0:data/vitamoon`) are in
-`src/app_info.h`. Changing the title ID makes a different app for the Vita (a new bubble); changing
-the data folder leaves the settings and pairings behind unless the old folder is moved, as
-`src/check_dir.c` does for Lune's (`APP_OLD_DATA_DIR`). The logo and every image made from it (LiveArea
-bubble, gate and background, the mark of the top bar, the README logo, the GitHub preview) are drawn
-by `tools/art/make_brand.py`.
-
-The app was named *Lune* (title ID `LUNE00001`, folder `ux0:data/lune`) for 1.0.0-beta.1, and
-*VitaMoon* from 1.0.0-beta.2. The changelog of the eleven pre-releases of 1.0.0 (beta.1 to beta.11)
-is in [history/betas.md](history/betas.md), that of 1.1.0-beta.1 to beta.4 (which led to 1.5.0) in
-[CHANGELOG.md](../CHANGELOG.md).
-
-Numbering follows [Semantic Versioning](https://semver.org): the patch number for fixes, the minor
-for features, the major for changes that break settings or pairing. Milestones are named after the
-phases of the moon, in French: *Nouvelle Lune* (1.0), then *Premier Croissant*, *Premier Quartier*,
-*Gibbeuse Croissante*, *Pleine Lune*.
+A beta is worth publishing when it brings something to try or to measure; two changes that could be
+mistaken for one another in a game go in two betas.
 
 ## Steps
 
-1. Update `CHANGELOG.md`: move the *Unreleased* items under the new version and date.
-2. Set the version in `CMakeLists.txt`.
-3. Run the PC tests and the interface preview ([TESTING.md](TESTING.md)).
-4. For a release that changes the stream, write a checkpoint report with Vita measurements in
-   `docs/checkpoints/`.
-5. Commit and push to `main` (the `RELEASE_BRANCH` of the CI workflow). Once the VPK is built and
-   the PC tests pass, CI publishes the version if it is not published yet:
-   - a final version (no label): tag `v<version>` on that commit, a GitHub release with the version's
-     `CHANGELOG.md` section as notes and the VPK as `vitamoon-v<version>.vpk`; then the VPKs of
-     pre-release versions waiting on the development build go into `vitamoon-v<version>-betas.zip` on
-     that release (below);
-   - a pre-release version (a label such as `beta.1`): only the tag `v<version>`, and the VPK parked
-     on the development build as `vitamoon-v<version>.vpk`. No release page.
+1. **The notes**: a section `## <version> "<name>" (<date>)` at the top of `CHANGELOG.md`.
+2. **The history**: an entry at the end of `docs/history/versions.json`, in English and French: `title`,
+   `brought`, and an empty `learned`. In the entry **before** it, fill `learned`: what that version showed.
+   Then `python3 tools/dev/history.py`, which writes [HISTORY.md](HISTORY.md),
+   [HISTORIQUE.md](HISTORIQUE.md) and the list at the top of the changelog.
+3. **The version** in `CMakeLists.txt`.
+4. **The checks**: the PC tests and the interface preview ([TESTING.md](TESTING.md)). The tests refuse a
+   version without its notes or its history.
+5. **Push to `main`.** When the build and the tests pass, CI tags the commit `v<version>` and runs
+   `tools/dev/release_pages.py`: the version's page under Releases, with
+   - `vitamoon-v<version>.vpk`, to install;
+   - `vitamoon-v<version>.elf.xz`, its symbols, to read a crash file (`tools/dev/crash-dump.sh`).
 
-   Later pushes with the same version change nothing.
+A push that keeps the same version publishes nothing new; the pages are still put in line with the history
+and the changelog, so a text corrected there is corrected under Releases too.
+`python3 tools/dev/release_pages.py` says what would change, without changing anything.
 
-`python3 tools/dev/release_info.py` prints the tag and title CI will use and writes the notes, to
-check them before pushing. Every push to `main` also refreshes the development build `build-main`
-(fixed link `releases/download/build-main/vitamoon-main.vpk`), updated in place so that the parked
-VPKs stay on it.
+## The Releases page
 
-## Releases page
+One page per version, betas included (marked *Pre-release*), all made alike from `versions.json` and the
+changelog: what it brought, what it showed, the versions around it, its full notes, its files. *Latest* is
+the last final version. Two pages are not versions, and say so: `build-main`, the last build of the code,
+replaced at every push; and `sdk-export`, a copy of the Vita SDK that the builds use, to compile elsewhere.
 
-It lists only the final versions and the development build. Nothing of the pre-releases is lost: each
-final release carries `vitamoon-v<version>-betas.zip`, with, for each pre-release of that version, the
-VPK as it was published, its notes, the data of its former GitHub release (`release.json`: dates,
-download counts) and an index with each file's SHA-256; the code of each one stays under its git tag
-(`v1.0.0-beta.1`...). `tools/dev/archive_betas.py` builds the zip, uploads it, reads it back and checks
-it file by file before deleting anything; `tools/dev/test_archive_betas.py` checks it against an
-imitation of GitHub. The workflow *Archive pre-releases* (`.github/workflows/archive-betas.yml`) runs
-it by hand, as a dry run unless *apply* is ticked.
+The pages of the betas have a story of their own. Until 22 November 2026 each one had its page; that day
+they were moved into a zip on the final version they led to (`vitamoon-v1.0.0-betas.zip`,
+`vitamoon-v1.5.0-betas.zip`), and the next ones waited on the development build. Since 2.0.0-beta.1 every
+beta has its page again: GitHub shows the day it was made again, the text gives the real one. The files are
+the ones first published, and the zips stay, with the figures of the first pages.
 
-Until 22 November 2026 every pre-release had its own release page. That day they were archived:
-1.0.0-beta.1 to beta.11 into `vitamoon-v1.0.0-betas.zip` on the 1.0.0 release, with the last rolling
-builds of the former `dev` and `phase2` branches under `builds/`; 1.1.0-beta.1 to beta.4 into
-`vitamoon-v1.5.0-betas.zip` on the 1.5.0 release.
+## Identity
 
-Other branches: `dev` (last at `d9ca626`) and `phase2` (`39f8447`) are entirely part of `main`, and
-`vita` (`984603b`) is the same commit as `legacy/vita-moonlight-0.13.2`, the version VitaMoon started
-from; none of them is needed any more. `sdk-export` holds two commits outside `main`: a temporary
-workflow that copied the Vita SDK used by CI (release `sdk-export`, a copy of that public SDK) for
-compile checks outside CI.
+The package identity is set in `CMakeLists.txt` too (`TITLE_ID` `VMOON0001`, `TITLE`, the LiveArea texts).
+The name used by the code and the data folder (`ux0:data/vitamoon`) are in `src/app_info.h`. Changing the
+title ID makes a different app for the Vita; changing the data folder leaves the settings and pairings behind
+unless the old folder is moved, as `src/check_dir.c` does for the one of *Lune*, the name of 1.0.0-beta.1.
+The logo and every image made from it are drawn by `tools/art/make_brand.py`.
+
+## Branches and tags
+
+`main` is the code; every version has its tag. `legacy/vita-moonlight-0.13.2` is the version VitaMoon started
+from, untouched (`vita` is the same commit). `ci-logs` holds the logs of the builds. `release-1.7` follows
+`main` up to 1.7.0-rc.1. `dev` and `phase2`, from the first days, are entirely part of `main`; `sdk-export`
+holds the workflow that copied the SDK.

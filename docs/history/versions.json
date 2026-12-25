@@ -1,0 +1,462 @@
+[
+ {
+  "version": "1.0.0-beta.1",
+  "date": "2026-11-15",
+  "title": {
+   "en": "The first version, named Lune",
+   "fr": "La première version, nommée Lune"
+  },
+  "brought": {
+   "en": "An app of its own next to Moonlight. Pictures decoded away from the network, three displays (Smooth, Paced, Lowest latency), a sound buffer that adapts, new menus, statistics for each session, 129 tests on a PC.",
+   "fr": "Une appli à part, à côté de Moonlight. Images décodées à l'écart du réseau, trois affichages (Fluide, Cadencé, Latence minimale), un tampon de son qui s'adapte, de nouveaux menus, des statistiques par session, 129 tests sur PC."
+  },
+  "learned": {
+   "en": "Nothing had run on a Vita yet. The app needed a name and a look of its own.",
+   "fr": "Rien n'avait encore tourné sur une Vita. Il fallait à l'appli un nom et une allure à elle."
+  },
+  "name": "Nouvelle Lune",
+  "file": "lune-v1.0.0-beta.1.vpk"
+ },
+ {
+  "version": "1.0.0-beta.2",
+  "date": "2026-11-16",
+  "title": {
+   "en": "Named VitaMoon",
+   "fr": "Elle devient VitaMoon"
+  },
+  "brought": {
+   "en": "The name and the logo, automatic reconnection after a Wi-Fi drop or a sleep, the in-game quick menu (L + R + SELECT), five colour themes, a log at every run.",
+   "fr": "Le nom et le logo, la reconnexion automatique après une coupure Wi-Fi ou une mise en veille, le menu rapide en jeu (L + R + SELECT), cinq thèmes de couleurs, un journal à chaque lancement."
+  },
+  "learned": {
+   "en": "The menus still looked too much like VitaRPS5's.",
+   "fr": "Les menus ressemblaient encore trop à ceux de VitaRPS5."
+  },
+  "name": "Nouvelle Lune"
+ },
+ {
+  "version": "1.0.0-beta.3",
+  "date": "2026-11-16",
+  "title": {
+   "en": "The lunar sky",
+   "fr": "Le ciel lunaire"
+  },
+  "brought": {
+   "en": "A sky of its own behind the menus, Poppins and Inter for the texts, a moon that fills while a stream starts.",
+   "fr": "Un ciel à elle derrière les menus, Poppins et Inter pour les textes, une lune qui se remplit pendant qu'un stream démarre."
+  },
+  "learned": {
+   "en": "The new look must cost nothing during a game.",
+   "fr": "La nouvelle allure ne doit rien coûter pendant un jeu."
+  },
+  "name": "Nouvelle Lune"
+ },
+ {
+  "version": "1.0.0-beta.4",
+  "date": "2026-11-16",
+  "title": {
+   "en": "Nothing of the menus during a game",
+   "fr": "Rien des menus pendant un jeu"
+  },
+  "brought": {
+   "en": "Everything the quick menu draws is prepared before the stream, and the moon's picture is freed before the video starts.",
+   "fr": "Tout ce que dessine le menu rapide est préparé avant le stream, et l'image de la lune est libérée avant la vidéo."
+  },
+  "learned": {
+   "en": "Reading the code again showed that a PC's name was used as a folder name without being checked.",
+   "fr": "La relecture du code a montré que le nom d'un PC servait de nom de dossier sans être vérifié."
+  },
+  "name": "Nouvelle Lune"
+ },
+ {
+  "version": "1.0.0-beta.5",
+  "date": "2026-11-16",
+  "title": {
+   "en": "PC names checked",
+   "fr": "Les noms de PC vérifiés"
+  },
+  "brought": {
+   "en": "A PC's name is checked before its folder is used or emptied, and the list of PCs found on the network is bounded.",
+   "fr": "Le nom d'un PC est vérifié avant que son dossier soit utilisé ou vidé, et la liste des PC trouvés sur le réseau est bornée."
+  },
+  "learned": {
+   "en": "First test on a real Vita: changing the theme froze it.",
+   "fr": "Premier essai sur une vraie Vita : changer de thème la figeait."
+  },
+  "name": "Nouvelle Lune"
+ },
+ {
+  "version": "1.0.0-beta.6",
+  "date": "2026-11-16",
+  "title": {
+   "en": "The freeze on a change of theme",
+   "fr": "Le gel au changement de thème"
+  },
+  "brought": {
+   "en": "The old background is freed once the picture that uses it is finished. The PC preview now enforces this rule of the Vita.",
+   "fr": "L'ancien fond est libéré une fois finie l'image qui s'en sert. L'aperçu sur PC fait désormais respecter cette règle de la Vita."
+  },
+  "learned": {
+   "en": "What else could the PC preview not see? The limits of the Vita and of the network were reviewed.",
+   "fr": "Que ne voyait pas encore l'aperçu sur PC ? Les limites de la Vita et du réseau ont été passées en revue."
+  },
+  "name": "Nouvelle Lune"
+ },
+ {
+  "version": "1.0.0-beta.7",
+  "date": "2026-11-16",
+  "title": {
+   "en": "A pairing that can be cancelled",
+   "fr": "Un appairage qui s'annule"
+  },
+  "brought": {
+   "en": "Pairing can be cancelled and gives the PC's reason when it fails. No character is drawn for the first time during a game.",
+   "fr": "L'appairage s'annule, et donne la raison du PC quand il échoue. Plus aucun caractère n'est dessiné pour la première fois en plein jeu."
+  },
+  "learned": {
+   "en": "On the Vita, Play in the library did nothing.",
+   "fr": "Sur la Vita, Jouer dans la bibliothèque ne faisait rien."
+  },
+  "name": "Nouvelle Lune"
+ },
+ {
+  "version": "1.0.0-beta.8",
+  "date": "2026-11-16",
+  "title": {
+   "en": "Play starts the game",
+   "fr": "Jouer lance le jeu"
+  },
+  "brought": {
+   "en": "Play in the library starts the stream again; a press that cannot start one says why.",
+   "fr": "Jouer dans la bibliothèque relance le stream ; un appui qui ne peut rien lancer dit pourquoi."
+  },
+  "learned": {
+   "en": "Such a fault had to be caught before the Vita: every journey of a user needed a test.",
+   "fr": "Un tel défaut devait être vu avant la Vita : il fallait un test pour chaque parcours."
+  },
+  "name": "Nouvelle Lune"
+ },
+ {
+  "version": "1.0.0-beta.9",
+  "date": "2026-11-16",
+  "title": {
+   "en": "Every journey replayed on a PC",
+   "fr": "Chaque parcours rejoué sur PC"
+  },
+  "brought": {
+   "en": "29 journeys through the real menus and connection code, against an imitation of Sunshine, and the faults they found: a refused game that stayed running, a search that could freeze, memory leaks.",
+   "fr": "29 parcours à travers les vrais menus et le vrai code de connexion, face à une imitation de Sunshine, et les défauts qu'ils ont montrés : un jeu refusé qui restait « en cours », une recherche qui pouvait se figer, des fuites de mémoire."
+  },
+  "learned": {
+   "en": "First figures on a Vita: 94 to 98 % of the pictures shown. The start of the app and the first opening of Settings felt slow.",
+   "fr": "Premiers chiffres sur une Vita : 94 à 98 % des images affichées. Le démarrage de l'appli et la première ouverture des Réglages paraissaient lents."
+  },
+  "name": "Nouvelle Lune"
+ },
+ {
+  "version": "1.0.0-beta.10",
+  "date": "2026-11-16",
+  "title": {
+   "en": "A start-up screen",
+   "fr": "Un écran de démarrage"
+  },
+  "brought": {
+   "en": "The sky and a growing moon from the first instant; Settings open at once.",
+   "fr": "Le ciel et une lune qui grandit dès le premier instant ; les Réglages s'ouvrent tout de suite."
+  },
+  "learned": {
+   "en": "The library needed an order that follows what is really played.",
+   "fr": "Il manquait à la bibliothèque un ordre qui suive ce qu'on joue vraiment."
+  },
+  "name": "Nouvelle Lune"
+ },
+ {
+  "version": "1.0.0-beta.11",
+  "date": "2026-11-16",
+  "title": {
+   "en": "Last played and favourites",
+   "fr": "Derniers joués et favoris"
+  },
+  "brought": {
+   "en": "Favourites, then the games played last, with when. Tap to click on the touch screen. Stars that twinkle and turn around the moon.",
+   "fr": "Les favoris, puis les derniers jeux joués, avec la date. Un appui sur l'écran tactile clique. Des étoiles qui scintillent et tournent autour de la lune."
+  },
+  "learned": {
+   "en": "A session of 34 minutes without a crash: ready for a first final version.",
+   "fr": "Une session de 34 minutes sans plantage : prêt pour une première version finale."
+  },
+  "name": "Nouvelle Lune"
+ },
+ {
+  "version": "1.0.0",
+  "date": "2026-11-17",
+  "title": {
+   "en": "The first final version",
+   "fr": "La première version finale"
+  },
+  "brought": {
+   "en": "Everything above, with one log per launch.",
+   "fr": "Tout ce qui précède, avec un journal par lancement."
+  },
+  "learned": {
+   "en": "97 ms on the Vita's side, about 60 of them spent waiting inside its video decoder; short gaps in the sound. Finding out why became the subject of the next versions.",
+   "fr": "97 ms du côté de la Vita, dont environ 60 à attendre dans son décodeur vidéo ; de courts trous dans le son. Comprendre pourquoi est devenu le sujet des versions suivantes."
+  },
+  "name": "Nouvelle Lune"
+ },
+ {
+  "version": "1.1.0-beta.1",
+  "date": "2026-11-17",
+  "title": {
+   "en": "Five options to measure",
+   "fr": "Cinq options à mesurer"
+  },
+  "brought": {
+   "en": "Five options for the decoder, the display and the sound, all off, and a test that measures the time from a press to the picture.",
+   "fr": "Cinq options pour le décodeur, l'affichage et le son, toutes sur Non, et un test qui mesure le temps entre un appui et l'image."
+  },
+  "learned": {
+   "en": "The options stayed for the weeks of tests that followed. Meanwhile, the home screen no longer fitted the app.",
+   "fr": "Les options sont restées pour les semaines de tests qui ont suivi. Entre-temps, l'accueil n'était plus à la hauteur."
+  },
+  "name": "Premier Croissant"
+ },
+ {
+  "version": "1.1.0-beta.2",
+  "date": "2026-11-17",
+  "title": {
+   "en": "A new home screen",
+   "fr": "Un nouvel accueil"
+  },
+  "brought": {
+   "en": "A side menu with a preview of each page, the last game one press away. The statistics over the game fit on one line.",
+   "fr": "Un menu latéral avec l'aperçu de chaque page, le dernier jeu à un appui. Les statistiques en jeu tiennent sur une ligne."
+  },
+  "learned": {
+   "en": "On the Vita, one could not tell what was selected.",
+   "fr": "Sur la Vita, on ne voyait pas ce qui était sélectionné."
+  },
+  "name": "Premier Croissant"
+ },
+ {
+  "version": "1.1.0-beta.3",
+  "date": "2026-11-18",
+  "title": {
+   "en": "The home screen reworked",
+   "fr": "L'accueil retravaillé"
+  },
+  "brought": {
+   "en": "One thing selected at a time, clearly shown; the right arrow enters each preview; a Help page. Eclipse becomes the starting theme.",
+   "fr": "Une seule chose sélectionnée à la fois, bien visible ; la flèche droite entre dans chaque aperçu ; une page d'aide. Éclipse devient le thème de départ."
+  },
+  "learned": {
+   "en": "The covers were too small to be read on the Vita's screen.",
+   "fr": "Les jaquettes étaient trop petites pour être lisibles sur l'écran de la Vita."
+  },
+  "name": "Premier Croissant"
+ },
+ {
+  "version": "1.1.0-beta.4",
+  "date": "2026-11-19",
+  "title": {
+   "en": "Bigger covers",
+   "fr": "Des jaquettes plus grandes"
+  },
+  "brought": {
+   "en": "Bigger covers on the home screen and in the library.",
+   "fr": "Des jaquettes plus grandes sur l'accueil et dans la bibliothèque."
+  },
+  "learned": {
+   "en": "The selection frame got lost on light covers.",
+   "fr": "Le cadre de sélection se perdait sur les jaquettes claires."
+  },
+  "name": "Premier Croissant"
+ },
+ {
+  "version": "1.5.0",
+  "date": "2026-11-22",
+  "title": {
+   "en": "The new home screen, final",
+   "fr": "Le nouvel accueil, en version finale"
+  },
+  "brought": {
+   "en": "The four betas of 1.1, rounded covers, and a selection frame that shows on any cover.",
+   "fr": "Les quatre bêtas de la 1.1, des jaquettes arrondies et un cadre de sélection visible sur n'importe laquelle."
+  },
+  "learned": {
+   "en": "The menus were in place. Two subjects were left: playing away from home, and the delay.",
+   "fr": "Les menus étaient en place. Restaient deux sujets : jouer loin de chez soi, et le délai."
+  },
+  "name": "Premier Croissant"
+ },
+ {
+  "version": "1.6.0-beta.1",
+  "date": "2026-11-22",
+  "title": {
+   "en": "Playing away from home",
+   "fr": "Jouer loin de chez soi"
+  },
+  "brought": {
+   "en": "A Home or Away connection, each with its address and its bitrate. The Internet address of the PC fills itself.",
+   "fr": "Une connexion À la maison ou À distance, chacune avec son adresse et son débit. L'adresse Internet du PC se remplit seule."
+  },
+  "learned": {
+   "en": "At home, the app believed it was away.",
+   "fr": "À la maison, l'appli se croyait à distance."
+  },
+  "name": "Premier Croissant"
+ },
+ {
+  "version": "1.6.0-beta.2",
+  "date": "2026-11-22",
+  "title": {
+   "en": "Where the Vita is",
+   "fr": "Où se trouve la Vita"
+  },
+  "brought": {
+   "en": "The PC is asked again at each pass whether it is on the same network, so the state shown is the right one, both ways.",
+   "fr": "Il est redemandé au PC à chaque passage s'il est sur le même réseau : l'état affiché est le bon, dans les deux sens."
+  },
+  "learned": {
+   "en": "Before changing anything about the delay, it had to be measured better.",
+   "fr": "Avant de toucher au délai, il fallait mieux le mesurer."
+  },
+  "name": "Premier Croissant"
+ },
+ {
+  "version": "1.6.0-beta.3",
+  "date": "2026-11-28",
+  "title": {
+   "en": "Measures for a week of tests",
+   "fr": "Des mesures pour une semaine de tests"
+  },
+  "brought": {
+   "en": "Nothing changes in the stream. The files of each session say where the time goes: network, PC, decoder, screen, controls; the delay in game is measured on the button presses.",
+   "fr": "Rien ne change dans le stream. Les fichiers de chaque session disent où passe le temps : réseau, PC, décodeur, écran, commandes ; le délai en jeu se mesure sur les appuis."
+  },
+  "learned": {
+   "en": "960 x 544 costs a frame less than 1280 x 720. Full clock speeds, 5 ms sound packets and the decoder's delay modes bring nothing.",
+   "fr": "960 x 544 coûte une image de moins que 1280 x 720. Les vitesses maximales, les paquets de son de 5 ms et les modes de délai du décodeur n'apportent rien."
+  },
+  "name": "Premier Croissant"
+ },
+ {
+  "version": "1.6.0-beta.4",
+  "date": "2026-12-06",
+  "title": {
+   "en": "What the week settled",
+   "fr": "Ce que la semaine a tranché"
+  },
+  "brought": {
+   "en": "The options that brought nothing are gone, with the original display. A trace of every frame for five minutes, and two options against Wi-Fi freezes.",
+   "fr": "Les options sans effet sont parties, avec l'affichage d'origine. Une trace de chaque image pendant cinq minutes, et deux options contre les gels du Wi-Fi."
+  },
+  "learned": {
+   "en": "The traces gave the cause of the delay: two calls to the decoder too close together leave one more picture inside it.",
+   "fr": "Les traces ont donné la cause du délai : deux appels trop rapprochés au décodeur y laissent une image de plus."
+  },
+  "name": "Premier Croissant"
+ },
+ {
+  "version": "1.7.0-beta.1",
+  "date": "2026-12-11",
+  "title": {
+   "en": "The decoder, first attempt",
+   "fr": "Le décodeur, premier essai"
+  },
+  "brought": {
+   "en": "Three options aimed at the pictures the decoder keeps. Settings open at once and say what the tests measured; the display changes from the quick menu; a readable connection warning.",
+   "fr": "Trois options visant les images que garde le décodeur. Les Réglages s'ouvrent tout de suite et disent ce que les tests ont mesuré ; l'affichage se change depuis le menu rapide ; une alerte de connexion lisible."
+  },
+  "learned": {
+   "en": "Spacing the calls works: 2.1 pictures kept instead of 3.2, 17 to 20 ms less. Frames without timestamps and 848 x 480 bring nothing.",
+   "fr": "Espacer les appels marche : 2,1 images gardées au lieu de 3,2, soit 17 à 20 ms de moins. Les images sans horodatage et le 848 x 480 n'apportent rien."
+  },
+  "name": "Premier Quartier"
+ },
+ {
+  "version": "1.7.0-beta.2",
+  "date": "2026-12-12",
+  "title": {
+   "en": "The two-step decoder",
+   "fr": "Le décodeur en deux temps"
+  },
+  "brought": {
+   "en": "Spaced calls become the default. A new test: feed the decoder with one call, read the picture with another, as soon as it is ready.",
+   "fr": "Les appels espacés deviennent la règle. Un nouvel essai : donner l'image au décodeur par un appel, la reprendre par un autre dès qu'elle est prête."
+  },
+  "learned": {
+   "en": "37 ms instead of 71 to 76, but one picture in ten was overwritten before being seen.",
+   "fr": "37 ms au lieu de 71 à 76, mais une image sur dix était écrasée avant d'être vue."
+  },
+  "name": "Premier Quartier"
+ },
+ {
+  "version": "1.7.0-beta.3",
+  "date": "2026-12-13",
+  "title": {
+   "en": "The lost pictures, found again",
+   "fr": "Les images perdues, retrouvées"
+  },
+  "brought": {
+   "en": "The two-step decoder waits for its picture before taking the next frame. The summary is also written at the pause.",
+   "fr": "Le décodeur en deux temps attend son image avant de prendre la suivante. Le résumé s'écrit aussi à la pause."
+  },
+  "learned": {
+   "en": "41 ms instead of 68 with the Smooth display, 28 instead of 56 with Lowest latency, and 0.5 % of the pictures lost.",
+   "fr": "41 ms au lieu de 68 en Fluide, 28 au lieu de 56 en Latence minimale, et 0,5 % des images perdues."
+  },
+  "name": "Premier Quartier"
+ },
+ {
+  "version": "1.7.0-beta.4",
+  "date": "2026-12-13",
+  "title": {
+   "en": "The two-step decoder, on by default",
+   "fr": "Le décodeur en deux temps, activé d'office"
+  },
+  "brought": {
+   "en": "The two-step decoder is on by default. One test left, Adaptive Smooth, for uneven Wi-Fi.",
+   "fr": "Le décodeur en deux temps est activé d'office. Un seul essai reste, Fluide adaptatif, pour les Wi-Fi irréguliers."
+  },
+  "learned": {
+   "en": "About nine hours of play: Adaptive Smooth has no effect. The on-screen keyboard did not open.",
+   "fr": "Environ neuf heures de jeu : Fluide adaptatif n'a aucun effet. Le clavier à l'écran ne s'ouvrait pas."
+  },
+  "name": "Premier Quartier"
+ },
+ {
+  "version": "1.7.0-rc.1",
+  "date": "2026-12-22",
+  "title": {
+   "en": "The version candidate of 1.7",
+   "fr": "La version candidate de la 1.7"
+  },
+  "brought": {
+   "en": "The keyboard opens, no test option is left, a game starts a little sooner from the home screen, and each stream leaves one file to send.",
+   "fr": "Le clavier s'ouvre, il ne reste aucune option d'essai, un jeu démarre un peu plus vite depuis l'accueil, et chaque stream laisse un seul fichier à envoyer."
+  },
+  "learned": {
+   "en": "There is no final 1.7: a review of the whole app (menus that repeat themselves, buttons that change role from one page to another) led straight to 2.0.",
+   "fr": "Il n'y a pas de 1.7 finale : la relecture de toute l'appli (des menus qui se répètent, des boutons qui changent de rôle d'une page à l'autre) a mené droit à la 2.0."
+  },
+  "name": "Premier Quartier"
+ },
+ {
+  "version": "2.0.0-beta.1",
+  "date": "2026-12-25",
+  "title": {
+   "en": "The engine of 2.0",
+   "fr": "Le moteur de la 2.0"
+  },
+  "brought": {
+   "en": "Lighter frames, a lost full picture asked for again sooner, an option to keep going after a loss, the connection restarted from the quick menu, the pairing key encrypted, and a clean-up of the code. The menus follow in beta.2.",
+   "fr": "Des images plus légères, une image complète perdue redemandée plus tôt, une option pour continuer malgré les pertes, la connexion relancée depuis le menu rapide, la clé d'appairage chiffrée, et un grand ménage dans le code. Les menus suivent dans la beta.2."
+  },
+  "learned": {
+   "en": "",
+   "fr": ""
+  },
+  "name": "Pleine Lune"
+ }
+]

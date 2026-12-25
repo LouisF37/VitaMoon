@@ -22,7 +22,7 @@ srcs="$here/fake_vita2d.c $here/preview_sys.c $here/preview_main.c $here/fake_pc
 san=""
 [ -n "$PREVIEW_SANITIZE" ] && san="-fsanitize=address,undefined -fno-sanitize=shift -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
 # The version shown in the screens comes from CMakeLists.txt.
-version=$(python3 "$root/tools/dev/release_info.py" --field tag 2>/dev/null || echo "v-preview")
+version=$(python3 "$root/tools/dev/history.py" --tag 2>/dev/null || echo "v-preview")
 flags="-std=gnu99 -O1 -g -w -fcommon $san -D__vita__ -DUI_PREVIEW"
 # libgamestream's client.c is the real one, over fake_http.c; only its pairing
 # is replaced (fake_pc.c), so its own is renamed.

@@ -32,7 +32,7 @@ Sources:
 | Paced display at the PC's capture cadence | *Display: Paced* | dubleyu (12 ms fixed); adaptive anchor: this project | PC simulations (`tools/tests/test_pacing.c`) |
 | Newest frame at once | *Display: Lowest latency* | this project | — |
 | No full-screen clear when the picture covers the screen | always | dubleyu | one full-screen write less per frame (no figure) |
-| 4x multisampling of the interface and stream | *Smooth edges* (on) | this project | cost on the stream not measured: compare `render_avg_us` |
+| 4x multisampling of the menus only (2.0.0-beta.1; of the stream too before) | *Smooth edges* (on) | this project | a frame of the game took about 4.7 ms to draw with it; without it, to be measured ([tests-2.0.md](tests-2.0.md)) |
 
 ## Audio
 

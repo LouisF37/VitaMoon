@@ -15,28 +15,22 @@
 ---
 
 VitaMoon is a [Moonlight](https://moonlight-stream.org) client for the PS Vita and PS TV: it plays the
-games of a PC running [Sunshine](https://github.com/LizardByte/Sunshine) on the Vita, on your home
-network.
+games of a PC running [Sunshine](https://github.com/LizardByte/Sunshine) on the Vita, at home or
+over the Internet.
 
-It started from vita-moonlight 0.13.2 ([origins](#origins)) and reworks the streaming path (decoding
-off the network thread, three display modes, adaptive audio, waiting for late Wi-Fi packets), the
-interface, and the tools to measure what the Vita actually does. What was taken from other forks, and
-what was measured by whom, is listed in [docs/design/performance.md](docs/design/performance.md). Up to
-1.0.0-beta.1 it was called *Lune*.
+It started in November 2026 from vita-moonlight 0.13.2 ([origins](#origins)) and has since reworked the way
+to the screen, the interface and the measuring tools: a picture now takes about **41 ms** to cross the Vita
+with the smooth display, instead of 97 in version 1.0.0
+([how it was measured](docs/HISTORY.md#the-delay-on-the-vitas-side)).
 
-> **Status: 1.5.0.** Since 1.0.0: a new home screen, a Help page, bigger covers with rounded corners
-> ([changelog](CHANGELOG.md)). The stream behaves as in 1.0.0, measured on a Vita with Sunshine at
-> 1280x720, 60 fps: 96 % of the frames the PC sends are shown, 97 ms median from a frame's arrival to
-> the screen, no crash over 34 minutes. Known: short gaps in the sound (cause not found yet). On a PC,
-> the menus are checked in three languages, every journey from opening a PC to the end of a game is
-> replayed against an imitation of Sunshine, and the stream logic is covered by tests. See
-> [the checkpoint report](docs/checkpoints/2026-11-17.md).
->
-> **To measure**: from the quick menu, a press-to-picture test and a trace of every frame for 5
-> minutes; each stream leaves a `.txt` (settings, summary and log) and a `.csv` (every second) in
-> `stats/`. The options tried during the betas, and what their tests decided, are in
-> [the tests of 1.1](docs/design/tests-1.1.md) and [of 1.7](docs/design/tests-1.7.md); 1.7.0-rc.1 has
-> no test option left.
+## Which version?
+
+| | |
+|---|---|
+| **To play** | [1.7.0-rc.1](../../releases/tag/v1.7.0-rc.1), the version candidate of 1.7: its betas were played for weeks, and a picture crosses the Vita twice as fast as in [1.5.0](../../releases/tag/v1.5.0), the last final version |
+| **To try what is coming** | the newest page of [Releases](../../releases): the betas of 2.0 |
+| **To follow the project** | [the journey](docs/HISTORY.md), every version since the first, what it brought and what its tests showed · [en français](docs/HISTORIQUE.md) |
+| **To find a document** | [docs/](docs/README.md): guide, history, tests, design, building |
 
 ## Screenshots
 
@@ -75,12 +69,12 @@ measurements).</sub>
   type in Sunshine, English, French and Spanish, five colour themes over a lunar sky (Eclipse by
   default; Night, Dawn, Aurora, Twilight) whose stars twinkle and turn around the moon, titles in
   Poppins and text in Inter, a moon that fills at each step while a stream starts or reconnects.
-- **In-game quick menu** (L + R + SELECT): statistics on or off, keyboard, the press-to-picture
-  test, pause or quit the game, with the battery, its time left, the clock and the stream's length,
-  without leaving the game.
+- **In-game quick menu** (L + R + SELECT): the display, statistics, keyboard, restart of the connection,
+  pause or quit the game, and the measuring tools, with the battery, its time left, the clock and the
+  stream's length, without leaving the game.
 - **Controls**: Xbox or PlayStation layout, rear touch, front touch as DS4 touchpad, mouse or tablet,
   motion controls, on-screen keyboard, button mapping files, PS button forwarding.
-- Wake-on-LAN, restart of the stream from the pause menu when a setting needs it, quit-and-start
+- Wake-on-LAN, a pairing key encrypted on the memory card, restart of the stream from the pause menu when a setting needs it, quit-and-start
   when another game runs on the PC, typing as text whatever the PC's keyboard layout.
 - **Log** on every run, with the main events and a health line per minute of play, written without
   slowing the stream.
@@ -95,8 +89,7 @@ measurements).</sub>
 
 ## Install
 
-1. Download `vitamoon-v<version>.vpk` from the [latest release](../../releases), or
-   `vitamoon-main.vpk` from [the latest development build](../../releases/tag/build-main).
+1. Download `vitamoon-v<version>.vpk` from the page of a version ([which one](#which-version)).
 2. Copy it to the Vita and install it with VitaShell.
 
 VitaMoon has its own title ID (`VMOON0001`) and data folder (`ux0:data/vitamoon`): it installs next
@@ -122,7 +115,7 @@ bubble can then be deleted.
 |-------|--------|
 | **START + L + R** | Pause the stream and go back to the menus (✕ on the game resumes it) |
 | **START + Left** | On-screen keyboard |
-| **L + R + SELECT** | In-game quick menu: back to the game, statistics, keyboard, delay test, pause, quit the game (the game keeps running; it gets no button while the menu is open) |
+| **L + R + SELECT** | In-game quick menu: back to the game, display, statistics, keyboard, restart the connection, measuring tools, pause, quit the game (the game keeps running; it gets no button while the menu is open) |
 | **PS** (twice) | Back to the LiveArea; a single press is sent to the PC as the guide button (option) |
 | Front touch | Mouse, DS4 touchpad or tablet (*Settings > Touch*), corner zones as extra buttons |
 | Rear touch | Four zones acting as the extra shoulder and stick buttons (*Settings > Controls*, *Touch*) |
@@ -140,12 +133,8 @@ bubble can then be deleted.
 Smooth and Lowest latency also use spaced decoder calls (at least 10 ms between two frames fed to the
 decoder: one picture less kept inside it, 17 to 20 ms less on the Vita side in the tests of
 1.7.0-beta.1) and the two-step decoder (each picture out as soon as it is ready: 41 ms on the Vita side
-instead of 68 in Smooth). Since 1.7.0-rc.1 they are no longer settings; Paced does without them, as it
-was never measured with them.
-
-The *Original* profile (the original code path, with all of them off) was removed in 1.6.0-beta.4: in
-the 1.6.0 tests it did a little worse than *Lowest latency* (about 12 ms more on the Vita side on the
-test page, 4 to 9 ms more in game, more frames lost).
+instead of 68 in Smooth); Paced does without them, as it was never measured with them. *Keep going after a
+loss* (off) shows a damaged picture for a moment instead of stopping when the Wi-Fi loses one.
 
 The French user and test guide, with every option and the test plan, is in
 [docs/GUIDE-FR.md](docs/GUIDE-FR.md).
@@ -157,7 +146,8 @@ The French user and test guide, with every option and the test plan, is in
 - Every run writes its log, `ux0:data/vitamoon/logs/vitamoon-<date>.log` (the last 100 runs are
   kept): attach the one of the run with the problem. *Settings > General > Detailed log* adds every
   detail line.
-- A crash leaves `ux0:data/psp2core-*.psp2dmp`; `tools/dev/crash-dump.sh` decodes it.
+- A crash leaves `ux0:data/psp2core-*.psp2dmp`; `tools/dev/crash-dump.sh` decodes it with the symbols of the
+  version (`.elf.xz`, on its page).
 - Bugs and ideas: [Issues](../../issues).
 
 ## How it works
@@ -185,8 +175,8 @@ VitaMoon is its own project. It started from **vita-moonlight 0.13.2**, the PS V
 at [xyzz/vita-moonlight](https://github.com/xyzz/vita-moonlight), as released by AorsiniYT in November
 2025 (commit `984603b`). That code is kept unchanged in the branch
 [`legacy/vita-moonlight-0.13.2`](../../tree/legacy/vita-moonlight-0.13.2), and the history of both
-projects is in the git log. Everything since is VitaMoon's (named *Lune* up to 1.0.0-beta.1):
-[CHANGELOG.md](CHANGELOG.md) lists it, and [docs/design/forks.md](docs/design/forks.md) says what came
+projects is in the git log. Everything since is VitaMoon's (named *Lune* for its first beta): [the
+journey](docs/HISTORY.md) tells it, [CHANGELOG.md](CHANGELOG.md) details it, and [docs/design/forks.md](docs/design/forks.md) says what came
 from the other Vita forks.
 
 ## Credits

@@ -64,8 +64,9 @@ for t in test_pacing test_latency test_press test_trace test_netind test_adaptiv
   "$out/$t" || status=1
 done
 python3 "$root/tools/i18n/check.py" || status=1
-# The release archiving script (tools/dev/archive_betas.py), against an imitation of GitHub.
-python3 "$root/tools/dev/test_archive_betas.py" > "$out/test_archive_betas.log" 2>&1 || { cat "$out/test_archive_betas.log"; status=1; }
-tail -1 "$out/test_archive_betas.log"
+# The history of the versions, and the tool that makes the Releases pages from it.
+python3 "$root/tools/dev/history.py" --check || status=1
+python3 "$root/tools/dev/test_release_pages.py" > "$out/test_release_pages.log" 2>&1 || { cat "$out/test_release_pages.log"; status=1; }
+echo "[release pages] $(tail -1 "$out/test_release_pages.log")"
 if [ $status -eq 0 ]; then echo "all tests passed"; else echo "SOME TESTS FAILED"; fi
 exit $status

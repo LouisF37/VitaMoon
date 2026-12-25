@@ -1,19 +1,12 @@
 # VitaMoon : guide d'utilisation et de test
 
-VitaMoon est un client Moonlight pour PS Vita. Version 1.5.0 « Premier Croissant » (22 novembre 2026) :
-nouvel accueil, page Aide, jaquettes plus grandes aux coins arrondis, après les quatre bêtas de la 1.1.0
-(détail dans [CHANGELOG.md](../CHANGELOG.md)). La 1.0.0 « Nouvelle Lune » avait été préparée par onze
-versions d'essai (bêta 1 à 11, les 15 et 16 novembre 2026 ; la bêta 1 s'appelait Lune), détaillées dans
-[history/betas.md](history/betas.md).
+VitaMoon est un client Moonlight pour PS Vita : il affiche sur la Vita les jeux d'un PC équipé de Sunshine.
+Ce guide décrit la version en cours, 2.0.0-beta.1 (25 décembre 2026).
 
-Téléchargement :
-- versions publiées : https://github.com/LouisF37/VitaMoon/releases (seulement les versions finales ;
-  les bêtas de chaque version, avec leurs VPK et leurs notes, sont dans le fichier
-  `vitamoon-v<version>-betas.zip` joint à cette version)
-- dernière compilation de la branche `main` (et VPK des bêtas en cours) :
-  https://github.com/LouisF37/VitaMoon/releases/download/build-main/vitamoon-main.vpk
-
-L'écran d'accueil affiche la version exacte en bas à gauche, par exemple `v1.5.0  main-xxxxxxx`.
+- **Le parcours**, version par version : [HISTORIQUE.md](HISTORIQUE.md).
+- **Télécharger** : la [page Releases](https://github.com/LouisF37/VitaMoon/releases) a une page par version,
+  bêtas comprises. L'accueil affiche la version installée en bas à gauche.
+- **Tous les documents** : [docs/](README.md).
 
 **Installation à côté de Moonlight.** VitaMoon a son propre identifiant (`VMOON0001`), sa propre bulle et
 son propre dossier (`ux0:data/vitamoon`) : il ne touche pas à Moonlight, qui reste installé. Il faut donc
@@ -25,19 +18,9 @@ d'essai précédente de ce projet y est peut-être installée.
 `ux0:data/vitamoon` : les PC appairés, les réglages, les statistiques et les journaux suivent, sans
 nouvel appairage. La bulle Lune peut ensuite être supprimée.
 
-**État des vérifications.** Mesuré sur une Vita le 16 novembre (8 sessions, Sunshine, 1280x720 à
-60 images/s, 10 Mb/s, affichage *Fluide*, la plus longue de 34 minutes) : 96 % des images envoyées
-par le PC sont affichées, 97 ms médian entre l'arrivée d'une image et l'écran (environ 170 ms quand le
-PC n'envoie qu'environ 20 images/s, sur un écran fixe), aucun plantage. Reste à comprendre : de
-courtes coupures du son, environ 6 par minute. Sur PC : 349 vérifications de la logique, tous les
-écrans rendus hors console (outil `tools/ui-preview`) en anglais, français et espagnol, et 29 parcours
-complets (ouvrir le PC, jouer, pause, reprise, perte du Wi-Fi, changement de jeu, réglages,
-appairage) avec le vrai code de connexion face à une imitation de Sunshine. Détail : [le point
-d'étape de la 1.0.0](checkpoints/2026-11-17.md).
-
-**Bibliothèque réseau.** moonlight-common-c est intégré au dépôt (`third_party/moonlight-common-c`, version
-amont e2722dc) avec trois correctifs listés dans `third_party/patches/moonlight-common-c/` : attente des
-paquets en retard (juanjsebgarcia), crochets Vita (priorité et cœur des fils, compteurs).
+**Revenir à une version antérieure à la 2.0.** La clé d'appairage est chiffrée depuis la 2.0.0-beta.1 ; les
+versions d'avant ne savent pas la lire. Après un retour en arrière : □ sur le PC, « Oublier », puis l'ajouter
+et l'appairer de nouveau.
 
 ## Prise en main
 
@@ -125,6 +108,11 @@ X et O sont inversés). Le haut de l'écran montre le Wi-Fi, la batterie et l'he
 la durée du stream et l'autonomie restante estimée par la Vita. Le jeu continue de tourner sur le PC pendant ce temps, mais ne reçoit aucun
 bouton tant que le menu est ouvert, ni avant que tous les boutons soient relâchés à sa fermeture. Rond
 (Croix si X et O sont inversés) ou SELECT referme le menu.
+
+**Menu rapide** (L + R + SELECT, le jeu continue). D'abord ce qui sert à jouer : Retour au jeu, Affichage
+(Fluide ou Latence minimale), Statistiques, Clavier, **Relancer la connexion** (arrête le stream et le
+relance sur le même jeu, quand il va mal sans être perdu), Pause, Quitter le jeu. Les trois outils de mesure
+(délai, repère, trace) sont derrière *Outils de mesure* ; ○ en revient.
 
 **Pendant le stream.** Les statistiques à l'écran (menu rapide ou Réglages → Général) tiennent sur une
 ligne : images affichées par seconde, délai réception → écran, débit. Tout le reste est dans les fichiers
@@ -264,6 +252,9 @@ Options reprises de deux forks orientés performance, avec les mesures publiées
 - `Attendre les paquets en retard` (Non, 10, 20, 30 ms) : le Wi-Fi livre des paquets dans le désordre ;
   sans attente, une image complète est jetée et l'image se fige. Avec 20 ms : de 23-37 à 1-3 gels par
   minute avec un signal à environ 60 % (juanjsebgarcia/vita-moonlight).
+- `Continuer malgré les pertes` (Non ; depuis la 2.0.0-beta.1) : quand une image est perdue, le PC doit en
+  renvoyer une complète, et l'image se fige en attendant. Avec cette option, le jeu continue avec une image
+  abîmée un instant. Si le décodeur de la Vita refuse une image abîmée, elle se fige comme avant.
 - `Cadencé` : affichage au rythme des horodatages du PC (idée de dubleyu/vita-moonlight-relay, délai
   fixe de 12 ms). Ici l'ancrage s'ajuste toutes les 2 secondes sur l'image la plus lente : plus tard
   si des images arrivent en retard, plus tôt si elles attendent inutilement, avec une marge de 4 à
@@ -291,9 +282,8 @@ Rubrique Vidéo : 960 x 544 par défaut (la définition de l'écran de la Vita) 
 (8 Mbps en 960 x 544 à 60 img/s, 10 Mbps en 1280 x 720, réduit à 30 img/s).
 
 Rubrique Avancé, deux autres options de test :
-- `Lissage des contours` (activé) : anticrénelage 4x des menus et du stream. Son coût sur le dessin du
-  stream n'est pas mesuré ; pour le mesurer, comparer la colonne `render_avg_us` avec et sans
-  (redémarrer VitaMoon après le changement).
+- `Lissage des contours` (activé) : anticrénelage 4x des menus. Depuis la 2.0.0-beta.1, l'image du jeu est
+  dessinée sans lui : elle n'a pas de contour à lisser, et chaque image coûtait environ 4,7 ms à dessiner.
 - `Garder la liaison avec le PC ouverte` (désactivé) : évite de rouvrir une connexion sécurisée à chaque
   requête des menus (liste des jeux, jaquettes). Expérimental.
 
@@ -313,7 +303,6 @@ pendant le stream) :
    `Taille des paquets vidéo` à 1392 ; `Lire les commandes au rythme de la Vita` désactivé. Le plus
    simple : START + L + R, changer l'option, reprendre et accepter la relance du stream (chaque stream a
    ses propres fichiers de statistiques).
-5. Facultatif : Fluide avec `Lissage des contours` désactivé (après redémarrage de VitaMoon).
 
 Chaque session crée deux fichiers dans `ux0:data/vitamoon/stats/` : un `.csv` (une ligne par seconde)
 et un `.txt` (réglages de la session, signal Wi-Fi, légende des colonnes, résumé et, depuis la

@@ -5,7 +5,7 @@ From the PC's packets to the Vita's screen and speakers. The source files are na
 ## Network: moonlight-common-c and its patches
 
 `third_party/moonlight-common-c` is a copy of the upstream library (commit e2722dc, October 2026) with
-five patches, listed in [third_party/patches/README.md](../../third_party/patches/README.md):
+seven patches, listed in [third_party/patches/README.md](../../third_party/patches/README.md):
 
 1. **Reorder window** (juanjsebgarcia): on Wi-Fi about 10 % of video packets arrive out of order on a
    Vita. Upstream gives a frame up as soon as a packet of the next frame arrives; the patch holds the
@@ -23,6 +23,16 @@ five patches, listed in [third_party/patches/README.md](../../third_party/patche
 5. **Frame queue** (1.6.0-beta.4): `LiVitaDecodeQueueSize()` sets how many complete frames may wait
    for the decoder (15 upstream, 60 since 1.7, the test T6 of 1.6): after a Wi-Fi freeze,
    an overflow throws every queued frame away and waits for a key frame.
+
+6. **Upstream fixes** (2.0.0-beta.1): 20 commits chosen among the 109 that followed e2722dc; the list and
+   the reasons are in the patches' README.
+7. **After a loss** (2.0.0-beta.1), in `VideoDepacketizer.c`. Sunshine offers no reference frame
+   invalidation with an Intel encoder, so each lost frame stops the picture until a key frame, asked for
+   at the first whole frame that follows. A key frame that has not come 500 ms later is asked for again
+   (upstream: after 120 frames). With *Keep going after a loss*, `LiVitaContinueOnLoss()` lets the frames
+   that follow the loss through while the key frame is on its way; never before the first key frame, nor
+   when the lost frame was one, and a decoder error brings back the wait. `tools/tests/test_loss.c`
+   checks all of it on the real file.
 
 The FEC is [nanors](https://github.com/sleepybishop/nanors), whose ARM NEON path the Vita toolchain
 selects. The upstream update also stops reporting losses speculatively when reference frame
@@ -57,7 +67,6 @@ blank (vita2d's `NEXTFRAME`), so no mode tears.
 | Smooth (default) | `vid_display` | the oldest waiting, one per refresh; a lasting backlog is trimmed | just in time: the thread sleeps after each blank until only the drawing budget is left |
 | Paced | `vid_display` | the newest frame that is due | at the PC's capture cadence, plus a margin (below) |
 | Lowest latency | `vid_display` | the newest, at once (older ones dropped) | as soon as it is decoded, at most two draws per refresh |
-| Direct (no longer offered since 1.6.0-beta.4; used only if the display thread cannot start) | `VideoDec` | each one, drawn after decoding | immediately; the original frame pacer may drop some |
 
 **Just-in-time drawing** (*Smooth*, *Paced*): vita2d waits for the next refresh to show a flip, a
 median 6.5 ms measured by juanjsebgarcia, during which a newer frame may arrive and the one drawn is

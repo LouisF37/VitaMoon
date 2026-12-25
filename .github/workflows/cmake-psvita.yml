@@ -3,9 +3,8 @@ name: Build PSVita (CMake)
 # Builds a VPK for every pushed branch (except the log branch) and stores the build
 # log on the "ci-logs" branch so it can be read with plain git. Pushes to main also
 # refresh the development build (one pre-release, build-main, with a fixed download
-# link) and publish the version set in CMakeLists.txt: a final version gets its
-# release page; a pre-release version only a tag and its VPK parked on the
-# development build, archived into the final release's zip later (docs/RELEASING.md).
+# link) and publish the version set in CMakeLists.txt, beta or final: a tag and its
+# page under Releases (docs/RELEASING.md).
 on:
   push:
     branches-ignore: [ ci-logs ]
@@ -105,8 +104,7 @@ jobs:
           path: build/*.vpk
 
       # Fixed link: https://github.com/<owner>/<repo>/releases/download/build-main/vitamoon-main.vpk
-      # Updated in place: its tag moves to this commit and its VPK is replaced, so the
-      # VPKs of pre-release versions parked on it stay until their final release.
+      # Updated in place: its tag moves to this commit and its VPK is replaced.
       - name: Publish development build
         if: github.event_name == 'push' && github.ref_name == env.RELEASE_BRANCH
         env:
@@ -116,9 +114,8 @@ jobs:
           TAG="build-$BUILD_BRANCH"
           VPK="$(ls build/*.vpk | head -1)"
           cp "$VPK" "vitamoon-$BUILD_BRANCH.vpk"
-          TITLE="Build $BUILD_BRANCH (${GITHUB_SHA::7})"
-          NOTES="Development build of branch $BUILD_BRANCH, commit ${GITHUB_SHA::7}, $(date -u +%Y-%m-%dT%H:%MZ): \`vitamoon-$BUILD_BRANCH.vpk\`.
-          Pre-release versions are not published as releases: their VPK (\`vitamoon-v<version>.vpk\`) waits here, then goes into the zip of their final release."
+          TITLE="Not a version: the last build of the code (${GITHUB_SHA::7})"
+          NOTES="What the code gives right now (branch $BUILD_BRANCH, commit ${GITHUB_SHA::7}, $(date -u +%Y-%m-%dT%H:%MZ)), replaced at every change, for developers. To play, take a version: the other pages."
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true > /dev/null
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TITLE" --notes "$NOTES" --prerelease
@@ -128,44 +125,31 @@ jobs:
               --prerelease --target "$GITHUB_SHA" --title "$TITLE" --notes "$NOTES"
           fi
 
-      # A version not published yet, once built and tested (docs/RELEASING.md):
-      # - final (no label): tag v<version> on this commit, a release with its
-      #   CHANGELOG.md section as notes and the VPK; then the VPKs of pre-release
-      #   versions parked on the development build go into vitamoon-v<version>-betas.zip
-      #   on it (tools/dev/archive_betas.py);
-      # - pre-release (a label such as beta.1): the tag, and the VPK parked on the
-      #   development build as vitamoon-v<version>.vpk, without a release page.
-      # Pushes that keep the same version change nothing.
+      # The version set in CMakeLists.txt, once built and tested, if it has no tag yet:
+      # tagged on this commit, then given its page under Releases with its VPK and its
+      # symbols (docs/RELEASING.md). Every run also puts the other pages in line with
+      # docs/history/versions.json and CHANGELOG.md.
       - name: Publish version
         if: github.event_name == 'push' && github.ref_name == env.RELEASE_BRANCH
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -e
-          python3 tools/dev/release_info.py --repo "$GITHUB_REPOSITORY" --notes ci/release-notes.md > ci/release.env
-          source ci/release.env
-          VPK="$(ls build/*.vpk | head -1)"
-          cp "$VPK" "vitamoon-$TAG.vpk"
-          if [ "$PRERELEASE" = 1 ]; then
-            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > /dev/null 2>&1; then
-              echo "$TAG is already tagged"
-              exit 0
+          set -eo pipefail
+          TAG="$(python3 tools/dev/history.py --tag)"
+          FILES=()
+          AT="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha 2> /dev/null || true)"
+          if [ -n "$AT" ] && [ "$AT" != "$GITHUB_SHA" ]; then
+            echo "$TAG is already published"
+          else
+            cp "$(ls build/*.vpk | head -1)" "vitamoon-$TAG.vpk"
+            cp build/vitamoon.elf "vitamoon-$TAG.elf"
+            xz -9 "vitamoon-$TAG.elf"
+            if [ -z "$AT" ]; then
+              gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" > /dev/null
             fi
-            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" > /dev/null
-            gh release upload "build-$BUILD_BRANCH" "vitamoon-$TAG.vpk" --repo "$GITHUB_REPOSITORY" --clobber
-            echo "$TAG tagged, its VPK parked on build-$BUILD_BRANCH"
-            exit 0
+            FILES=(--files "$TAG" "vitamoon-$TAG.vpk" "vitamoon-$TAG.elf.xz")
           fi
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            echo "$TAG is already released"
-            exit 0
-          fi
-          gh release create "$TAG" "vitamoon-$TAG.vpk" \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
-            --title "$TITLE" \
-            --notes-file ci/release-notes.md
-          python3 tools/dev/archive_betas.py --repo "$GITHUB_REPOSITORY" --final "$TAG" --from-dev-build --apply
+          python3 tools/dev/release_pages.py --repo "$GITHUB_REPOSITORY" "${FILES[@]}" --apply 2>&1 | tee ci/release-pages.log
 
       # Always store the logs (also on failure) on the ci-logs branch, one folder per branch.
       - name: Publish build log
@@ -189,6 +173,7 @@ jobs:
           rm -rf "$SAFE_BRANCH" && mkdir -p "$SAFE_BRANCH"
           cp "$GITHUB_WORKSPACE/ci/build.log" "$SAFE_BRANCH/build.log" 2>/dev/null || echo "no build log (job stopped before the build step)" > "$SAFE_BRANCH/build.log"
           tail -n 400 "$GITHUB_WORKSPACE/ci/sdk.log" > "$SAFE_BRANCH/sdk-tail.log" 2>/dev/null || echo "SDK restored from cache" > "$SAFE_BRANCH/sdk-tail.log"
+          cp "$GITHUB_WORKSPACE/ci/release-pages.log" "$SAFE_BRANCH/release-pages.log" 2>/dev/null || true
           cp "$GITHUB_WORKSPACE/ci/tests.log" "$SAFE_BRANCH/tests.log" 2>/dev/null || echo "no test log" > "$SAFE_BRANCH/tests.log"
           echo "status=$JOB_STATUS run=$GITHUB_RUN_ID sha=$GITHUB_SHA date=$(date -u +%FT%TZ)" > "$SAFE_BRANCH/status.txt"
           git add -A
