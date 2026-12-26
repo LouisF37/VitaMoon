@@ -7,10 +7,13 @@
  * (at your option) any later version.
  *
  * Files replaced without ever being empty (safe_file.h). The C library only:
- * tested on a PC with a rename() that refuses an existing name, as the Vita's
- * does (tools/tests/test_safe_file.c).
+ * tested on a PC with a rename() that does what the one of the Vita does
+ * (tools/tests/test_safe_file.c): the system refuses an existing name, so the
+ * library deletes it first, even when there is nothing to put in its place.
  */
 #include "safe_file.h"
+
+#include <errno.h>
 
 static void new_name(char *out, size_t n, const char *path) {
   snprintf(out, n, "%s.new", path);
@@ -31,19 +34,26 @@ bool safe_file_done(FILE *f, const char *path, bool ok) {
     remove(next);
     return false;
   }
-  remove(path);   /* the Vita does not rename over an existing file */
-  return rename(next, path) == 0;
+  return rename(next, path) == 0;   /* the former one goes just before */
 }
 
+/* Only when the file is not there and the new one is: a file that could not be
+ * opened for another reason must not be touched, as rename() would delete it. */
 void safe_file_recover(const char *path) {
   char next[700];
+  errno = 0;
   FILE *f = fopen(path, "rb");
-  if (f) {
+  if (!f && errno == ENOENT) {
+    new_name(next, sizeof(next), path);
+    f = fopen(next, "rb");
+    if (!f)
+      return;   /* nothing there most of the time */
     fclose(f);
+    rename(next, path);
     return;
   }
-  new_name(next, sizeof(next), path);
-  rename(next, path);   /* nothing there most of the time */
+  if (f)
+    fclose(f);
 }
 
 FILE *safe_file_read(const char *path) {

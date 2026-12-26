@@ -1,7 +1,8 @@
 /*
  * PC-side test of the files that must not be lost (src/safe_file.c) and of the
- * list of the PCs (src/device.c), on a folder of the PC. rename() refuses a name
- * that exists, as the Vita's does.
+ * list of the PCs (src/device.c), on a folder of the PC, with the two ways the
+ * Vita renames: its system refuses a name that exists; its C library deletes the
+ * file that has it first, whether or not there is one to put in its place.
  */
 #include "test.h"
 
@@ -26,13 +27,19 @@ static char dir[200];
 int safe_test_mkdir(const char *path);
 int safe_test_is_folder(const char *path);
 int safe_test_rename(const char *from, const char *to);
+void safe_test_no_more_files(bool on);
 
 static int refuse_rename = 0;   /* the app is closed just before this one */
 
-int vita_rename(const char *from, const char *to) {
+int sceIoRename(const char *from, const char *to) {
   if (refuse_rename || access(to, F_OK) == 0)
     return -1;
   return safe_test_rename(from, to);
+}
+/* rename() of the C library, as read in the code of _rename_r() */
+int vita_rename(const char *from, const char *to) {
+  unlink(to);
+  return sceIoRename(from, to);
 }
 
 static DIR *open_dir;
@@ -53,7 +60,6 @@ int sceIoDread(SceUID fd, SceIoDirent *out) {
 int sceIoDclose(SceUID fd) { return closedir(open_dir); }
 int sceIoRemove(const char *path) { return unlink(path); }
 int sceIoRmdir(const char *path) { return rmdir(path); }
-int sceIoRename(const char *from, const char *to) { return vita_rename(from, to); }
 
 void vita_debug_log(const char *format, ...) {}
 void log_write(int level, const char *tag, const char *format, ...) {}
@@ -115,6 +121,12 @@ static void test_files(void) {
   CHECK(!safe_file_done(f, in_dir("a.txt"), false) && holds("a.txt", "five") && !there("a.txt.new"),
         "not whole: the file is as it was");
   CHECK(safe_file_read(in_dir("none.txt")) == NULL, "no file: nothing");
+
+  /* a file that is there but cannot be opened, here for want of a free place */
+  safe_test_no_more_files(true);
+  f = safe_file_read(in_dir("a.txt"));
+  safe_test_no_more_files(false);
+  CHECK(f == NULL && holds("a.txt", "five"), "a file that cannot be opened for now is not touched");
 }
 
 static device_info_t *add(const char *name, const char *address) {

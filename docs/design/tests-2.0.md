@@ -122,6 +122,7 @@ code. Each correction that a PC can check has its test, which fails on the code 
 |---|---|---|
 | Forget this PC | `test_safe_file.c`: two PCs, the folder of the one shown and no other | with two PCs in the list only: the other one still opens |
 | Files cut while they are written | `test_safe_file.c`: a cut at each step, a full card, with a rename that refuses to replace | settings, favourites and sessions are kept as usual; no file named `.new` stays in `ux0:data/vitamoon` |
+| Going back to 1.7 | the real `device.c` and `config.c` of 1.7.0-rc.1 and of rc.3, one after the other on the same folder: the PC stays paired, with its two addresses, the connection in use and the settings the two have | 1.7.0-rc.1 installed over it opens the PC |
 | Restart the connection, then *Try again* | journeys: fails then works, given up, lost while leaving | in a game, L + R + SELECT, *Restart the connection* |
 | A display chosen in a game or during a pause | journeys: no question after the in-game menu; *Smooth* and *Lowest latency* follow each other in the same stream; the display of one game stays its own | the picture goes on after the pause; log line `display changed during the pause` |
 | A PC added again, then given up | a journey: still paired | |

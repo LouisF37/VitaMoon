@@ -55,7 +55,7 @@ $cc -w -fcommon -D__vita__ -I"$here" -I"$out/inc" -I"$root/src" -I"$root/third_p
     "$here/test_connection.c" "$root/src/connection.c" -lpthread -o "$out/test_connection"
 $cc -w -D__vita__ -I"$here" -I"$out/inc" -I"$root/src" -I"$root/libgamestream" "$here/test_http.c" \
     "$root/libgamestream/http.c" -lcurl -lpthread -o "$out/test_http"
-# rename() as on the Vita: refused when the name is taken
+# rename() as on the Vita: the C library deletes the file that has the name first
 $cc -D__vita__ -Drename=vita_rename -I"$here" -I"$out/inc" -I"$root/src" -I"$root/third_party/inih" \
     -I"$root/third_party/moonlight-common-c/src" "$here/test_safe_file.c" "$here/safe_file_posix.c" "$root/src/safe_file.c" \
     "$root/src/device.c" "$root/third_party/inih/ini.c" -lpthread -o "$out/test_safe_file"
