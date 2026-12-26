@@ -722,6 +722,7 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
   ok    the new content takes its place at the next reading
   ok    not whole: the file is as it was
   ok    no file: nothing
+  ok    a file that cannot be opened for now is not touched
   ok    the first of three PCs is forgotten
   ok    its folder is gone
   ok    the others keep theirs
@@ -734,7 +735,7 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
   ok    found again: what the search does not know is kept
   ok    the same PC
   ok    another PC
-[files that must not be lost, and the PCs] 20 checks, 0 failed
+[files that must not be lost, and the PCs] 21 checks, 0 failed
 
 [controls released on the PC]
   ok    a finger on a corner holds its key, sent once
@@ -1038,7 +1039,7 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
 [frames after a loss] 21 checks, 0 failed
 
 [start of a stream]
-  ok    a PC that closes 1.2 s after its answer: the exchange takes 6 ms
+  ok    a PC that closes 1.2 s after its answer: the exchange takes 11 ms
   ok    and the answer is whole
   ok    its time is in the log
   ok    a PC that answers late is waited for
