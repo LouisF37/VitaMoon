@@ -713,6 +713,62 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
   ok    !conn_parse("2026-12-25 19:46\t0\t50\t20\t0\t64\t9\n", &s)
 [connection test] 18 checks, 0 failed
 
+[files that must not be lost, and the PCs]
+  ok    a first file
+  ok    replaced
+  ok    closed while writing: the file is as it was
+  ok    and what was left does not stop the next save
+  ok    closed between the two
+  ok    the new content takes its place at the next reading
+  ok    not whole: the file is as it was
+  ok    no file: nothing
+  ok    a file that cannot be opened for now is not touched
+  ok    the first of three PCs is forgotten
+  ok    its folder is gone
+  ok    the others keep theirs
+  ok    at the next start too
+  ok    the last of the list
+  ok    renamed
+  ok    a renamed PC keeps the name it announces
+  ok    a name on two lines is not kept
+  ok    and writes nothing in its file
+  ok    found again: what the search does not know is kept
+  ok    the same PC
+  ok    another PC
+[files that must not be lost, and the PCs] 21 checks, 0 failed
+
+[controls released on the PC]
+  ok    a finger on a corner holds its key, sent once
+  ok    lifted: released
+  ok    the in-game menu opens: the key of the corner is released
+  ok    and nothing more is sent for it
+  ok    two corners at once
+  ok    both released
+  ok    a button
+  ok    released too
+  ok    another corner works after that
+  ok    and is released
+[controls released on the PC] 10 checks, 0 failed
+
+[end of a stream, and pause]
+  ok    playing
+  ok    paused
+  ok    resumed
+  ok    a pause during a loss is refused
+  ok    the loss stays a loss: the stream is connected again
+  ok    a resume during a loss is refused
+  ok    lost while paused
+  ok    ended twice: stopped once
+[end of a stream, and pause] 8 checks, 0 failed
+
+[requests given up]
+  ok    the update gives up within a second or so
+  ok    the menus are not concerned: 2 s asked, 2 s waited
+  ok    a longer connection makes a longer request
+  ok    given up by the menus
+  ok    no question any more: nothing is given up
+[requests given up] 5 checks, 0 failed
+
 [report of a session]
   ok    cleans("address 192.0.2.44, signal 86 %", "address [address 1], signal 86 %")
   ok    cleans("IP=192.0.2.44 then 198.51.100.7, 192.0.2.44:48010", "IP=[address 1] then [address 2], [address 1]:48010")
@@ -822,7 +878,8 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
   ok    !asked[0] && update_known()
   ok    update_known() == NULL
   ok    400 damaged packages: 40 read whole (a change in what is not used)
-[update from the app] 48 checks, 0 failed
+  ok    28 repetitive files of 28 read whole
+[update from the app] 49 checks, 0 failed
 
 [versions]
   ok    order("v2.0.0", "2.0.0") == 0
@@ -982,7 +1039,7 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
 [frames after a loss] 21 checks, 0 failed
 
 [start of a stream]
-  ok    a PC that closes 1.2 s after its answer: the exchange takes 8 ms
+  ok    a PC that closes 1.2 s after its answer: the exchange takes 9 ms
   ok    and the answer is whole
   ok    its time is in the log
   ok    a PC that answers late is waited for
@@ -1038,8 +1095,8 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
   ok    only the certificate, the key and the identifier were written
 [pairing with a PC] 9 checks, 0 failed
 
-translations: 600 texts shown, 611 in the table, 0 unused, 0 errors
-private details: 266 files, 0 errors
-history: 30 versions, 0 errors
+translations: 601 texts shown, 612 in the table, 0 unused, 0 errors
+private details: 273 files, 0 errors
+history: 31 versions, 0 errors
 [release pages] OK
 all tests passed

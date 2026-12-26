@@ -26,102 +26,103 @@ to suppress it.
 -- Check for working CXX compiler: /home/runner/work/VitaMoon/VitaMoon/vitasdk/bin/arm-vita-eabi-g++ - skipped
 -- Detecting CXX compile features
 -- Detecting CXX compile features - done
--- Configuring done (1.1s)
+-- Configuring done (0.9s)
 -- Generating done (0.0s)
 -- Build files have been written to: /home/runner/work/VitaMoon/VitaMoon/build
-[  0%] Building C object third_party/CMakeFiles/mdnsniff.dir/mdnsniff/udp_sniffer_vita.c.obj
-[  1%] Building C object third_party/CMakeFiles/enet.dir/enet/callbacks.c.obj
-[  1%] Building C object third_party/CMakeFiles/inih.dir/inih/ini.c.obj
-[  2%] Building C object third_party/CMakeFiles/h264bitstream.dir/h264bitstream/h264_nal.c.obj
-[  3%] Building C object third_party/CMakeFiles/enet.dir/enet/compress.c.obj
-[  4%] Linking C static library libinih.a
-[  4%] Building C object third_party/CMakeFiles/h264bitstream.dir/h264bitstream/h264_sei.c.obj
-[  4%] Built target inih
-[  5%] Building C object third_party/CMakeFiles/h264bitstream.dir/h264bitstream/h264_stream.c.obj
-[  6%] Linking C static library libmdnsniff.a
-[  6%] Built target mdnsniff
-[  7%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/clear.c.obj
-[  8%] Building C object third_party/CMakeFiles/enet.dir/enet/host.c.obj
-[  8%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/compare.c.obj
-[  9%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/copy.c.obj
-[ 10%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/gen_uuid.c.obj
-[ 11%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/isnull.c.obj
+[  1%] Building C object third_party/CMakeFiles/mdnsniff.dir/mdnsniff/udp_sniffer_vita.c.obj
+[  2%] Building C object third_party/CMakeFiles/inih.dir/inih/ini.c.obj
+[  2%] Building C object third_party/CMakeFiles/enet.dir/enet/callbacks.c.obj
+[  3%] Building C object third_party/CMakeFiles/h264bitstream.dir/h264bitstream/h264_nal.c.obj
+[  4%] Building C object third_party/CMakeFiles/enet.dir/enet/compress.c.obj
+[  5%] Linking C static library libinih.a
+[  5%] Building C object third_party/CMakeFiles/h264bitstream.dir/h264bitstream/h264_sei.c.obj
+[  5%] Built target inih
+[  5%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/clear.c.obj
+[  6%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/compare.c.obj
+[  7%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/copy.c.obj
+[  8%] Linking C static library libmdnsniff.a
+[  8%] Built target mdnsniff
+[  9%] Building C object third_party/CMakeFiles/enet.dir/enet/host.c.obj
+[ 10%] Building C object third_party/CMakeFiles/h264bitstream.dir/h264bitstream/h264_stream.c.obj
+[ 11%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/gen_uuid.c.obj
+[ 12%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/isnull.c.obj
 [ 12%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/pack.c.obj
-[ 12%] Built target param.sfo
-[ 12%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/parse.c.obj
-[ 13%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/unpack.c.obj
-[ 14%] Building C object third_party/CMakeFiles/enet.dir/enet/list.c.obj
+[ 13%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/parse.c.obj
+[ 14%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/unpack.c.obj
 [ 15%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/unparse.c.obj
-[ 16%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/uuid_time.c.obj
-[ 17%] Building C object third_party/CMakeFiles/enet.dir/enet/packet.c.obj
-[ 17%] Building C object third_party/CMakeFiles/enet.dir/enet/peer.c.obj
+[ 15%] Built target param.sfo
+[ 16%] Building C object third_party/CMakeFiles/enet.dir/enet/list.c.obj
+[ 17%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/uuid_time.c.obj
+[ 18%] Building C object third_party/CMakeFiles/enet.dir/enet/packet.c.obj
+[ 18%] Building C object third_party/CMakeFiles/enet.dir/enet/peer.c.obj
 [ 18%] Linking C static library liblibuuid.a
+[ 18%] Built target libuuid
 [ 19%] Building C object third_party/CMakeFiles/enet.dir/enet/protocol.c.obj
-[ 19%] Built target libuuid
 [ 20%] Building C object third_party/CMakeFiles/enet.dir/enet/unix.c.obj
 [ 21%] Linking C static library libenet.a
 [ 21%] Built target enet
 [ 22%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/ByteBuffer.c.obj
-[ 23%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/Connection.c.obj
-[ 24%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/AudioStream.c.obj
-[ 25%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/ConnectionTester.c.obj
+[ 23%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/AudioStream.c.obj
+[ 24%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/Connection.c.obj
+[ 24%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/ConnectionTester.c.obj
 [ 25%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/ControlStream.c.obj
 [ 26%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/FakeCallbacks.c.obj
 [ 27%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/InputStream.c.obj
 [ 28%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/LinkedBlockingQueue.c.obj
-[ 29%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/Misc.c.obj
+[ 28%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/Misc.c.obj
 [ 29%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/Platform.c.obj
 [ 30%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/PlatformCrypto.c.obj
 [ 31%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/PlatformSockets.c.obj
 [ 32%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/RecorderCallbacks.c.obj
-[ 33%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/RtpAudioQueue.c.obj
+[ 32%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/RtpAudioQueue.c.obj
 [ 33%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/RtpVideoQueue.c.obj
 [ 34%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/RtspConnection.c.obj
 [ 35%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/RtspParser.c.obj
 [ 36%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/SdpGenerator.c.obj
-[ 37%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/SimpleStun.c.obj
-[ 38%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/VideoDepacketizer.c.obj
+[ 36%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/SimpleStun.c.obj
+[ 37%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/VideoDepacketizer.c.obj
 [ 38%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/VideoStream.c.obj
 [ 39%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/nanors/rs.c.obj
 [ 40%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/nanors/deps/obl/oblas_common.c.obj
-[ 41%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/nanors/deps/obl/oblas_lite.c.obj
-[ 42%] Linking C static library libmoonlight-common-c.a
-[ 42%] Built target moonlight-common-c
-[ 43%] Linking C static library libh264bitstream.a
-[ 43%] Built target h264bitstream
+[ 40%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/nanors/deps/obl/oblas_lite.c.obj
+[ 41%] Linking C static library libmoonlight-common-c.a
+[ 41%] Built target moonlight-common-c
+[ 42%] Linking C static library libh264bitstream.a
+[ 42%] Built target h264bitstream
 [ 43%] Building C object CMakeFiles/vitamoon.elf.dir/src/config.c.obj
 [ 44%] Building C object CMakeFiles/vitamoon.elf.dir/src/input/mapping.c.obj
 [ 45%] Building C object CMakeFiles/vitamoon.elf.dir/src/connection.c.obj
+[ 45%] Building C object CMakeFiles/vitamoon.elf.dir/src/safe_file.c.obj
 [ 46%] Building C object CMakeFiles/vitamoon.elf.dir/src/sessions.c.obj
 [ 47%] Building C object CMakeFiles/vitamoon.elf.dir/src/conn_test.c.obj
-[ 47%] Building C object CMakeFiles/vitamoon.elf.dir/src/update.c.obj
-[ 48%] Building C object CMakeFiles/vitamoon.elf.dir/src/vpk.c.obj
-[ 49%] Building C object CMakeFiles/vitamoon.elf.dir/src/debug.c.obj
+[ 48%] Building C object CMakeFiles/vitamoon.elf.dir/src/update.c.obj
+[ 49%] Building C object CMakeFiles/vitamoon.elf.dir/src/vpk.c.obj
+[ 50%] Building C object CMakeFiles/vitamoon.elf.dir/src/debug.c.obj
 [ 50%] Building C object CMakeFiles/vitamoon.elf.dir/src/log.c.obj
 [ 51%] Building C object CMakeFiles/vitamoon.elf.dir/src/log_core.c.obj
 [ 52%] Building C object CMakeFiles/vitamoon.elf.dir/src/main.c.obj
-[ 52%] Building C object CMakeFiles/vitamoon.elf.dir/src/platform.c.obj
-[ 53%] Building C object CMakeFiles/vitamoon.elf.dir/src/device.c.obj
+[ 53%] Building C object CMakeFiles/vitamoon.elf.dir/src/platform.c.obj
+[ 54%] Building C object CMakeFiles/vitamoon.elf.dir/src/device.c.obj
 [ 54%] Building C object CMakeFiles/vitamoon.elf.dir/src/route.c.obj
 [ 55%] Building C object CMakeFiles/vitamoon.elf.dir/src/net_address.c.obj
 [ 56%] Building C object CMakeFiles/vitamoon.elf.dir/src/check_dir.c.obj
-[ 56%] Building C object CMakeFiles/vitamoon.elf.dir/src/wake_on_lan.c.obj
-[ 57%] Building C object CMakeFiles/vitamoon.elf.dir/src/audio/vita.c.obj
+[ 57%] Building C object CMakeFiles/vitamoon.elf.dir/src/wake_on_lan.c.obj
+[ 58%] Building C object CMakeFiles/vitamoon.elf.dir/src/audio/vita.c.obj
 [ 58%] Building C object CMakeFiles/vitamoon.elf.dir/src/video/vita.c.obj
 [ 59%] Building C object CMakeFiles/vitamoon.elf.dir/src/video/pacing.c.obj
 [ 60%] Building C object CMakeFiles/vitamoon.elf.dir/src/video/stream_stats.c.obj
-[ 60%] Building C object CMakeFiles/vitamoon.elf.dir/src/video/latency_test.c.obj
-[ 61%] Building C object CMakeFiles/vitamoon.elf.dir/src/video/press_meter.c.obj
+[ 61%] Building C object CMakeFiles/vitamoon.elf.dir/src/video/latency_test.c.obj
+[ 62%] Building C object CMakeFiles/vitamoon.elf.dir/src/video/press_meter.c.obj
 [ 62%] Building C object CMakeFiles/vitamoon.elf.dir/src/video/frame_trace.c.obj
 [ 63%] Building C object CMakeFiles/vitamoon.elf.dir/src/video/thread_stats.c.obj
 [ 64%] Building C object CMakeFiles/vitamoon.elf.dir/src/gui/boxart.c.obj
 [ 65%] Building C object CMakeFiles/vitamoon.elf.dir/src/gui/cover_shape.c.obj
-[ 65%] Building C object CMakeFiles/vitamoon.elf.dir/src/gui/kit.c.obj
+[ 66%] Building C object CMakeFiles/vitamoon.elf.dir/src/gui/kit.c.obj
 [ 66%] Building C object CMakeFiles/vitamoon.elf.dir/src/gui/say.c.obj
 [ 67%] Building C object CMakeFiles/vitamoon.elf.dir/src/gui/sound.c.obj
 [ 68%] Building C object CMakeFiles/vitamoon.elf.dir/src/gui/report_screen.c.obj
 [ 69%] Building C object CMakeFiles/vitamoon.elf.dir/src/gui/update_screen.c.obj
-[ 69%] Building C object CMakeFiles/vitamoon.elf.dir/src/report.c.obj
+[ 70%] Building C object CMakeFiles/vitamoon.elf.dir/src/report.c.obj
 [ 70%] Building C object CMakeFiles/vitamoon.elf.dir/third_party/qrcodegen/qrcodegen.c.obj
 In file included from /home/runner/work/VitaMoon/VitaMoon/third_party/qrcodegen/qrcodegen.c:24:
 /home/runner/work/VitaMoon/VitaMoon/third_party/qrcodegen/qrcodegen.c: In function 'qrcodegen_encodeSegmentsAdvanced':
@@ -135,23 +136,23 @@ In file included from /home/runner/work/VitaMoon/VitaMoon/third_party/qrcodegen/
 [ 71%] Building C object CMakeFiles/vitamoon.elf.dir/src/gui/shell.c.obj
 [ 72%] Building C object CMakeFiles/vitamoon.elf.dir/src/gui/games.c.obj
 [ 73%] Building C object CMakeFiles/vitamoon.elf.dir/src/gui/sec_games.c.obj
-[ 73%] Building C object CMakeFiles/vitamoon.elf.dir/src/gui/pcs.c.obj
-[ 74%] Building C object CMakeFiles/vitamoon.elf.dir/src/gui/sec_sessions.c.obj
+[ 74%] Building C object CMakeFiles/vitamoon.elf.dir/src/gui/pcs.c.obj
+[ 75%] Building C object CMakeFiles/vitamoon.elf.dir/src/gui/sec_sessions.c.obj
 [ 75%] Building C object CMakeFiles/vitamoon.elf.dir/src/gui/settings.c.obj
 [ 76%] Building C object CMakeFiles/vitamoon.elf.dir/src/gui/sec_help.c.obj
 [ 77%] Building C object CMakeFiles/vitamoon.elf.dir/src/gui/play.c.obj
 [ 78%] Building C object CMakeFiles/vitamoon.elf.dir/src/gui/add_pc.c.obj
-[ 78%] Building C object CMakeFiles/vitamoon.elf.dir/src/gui/quickmenu.c.obj
+[ 79%] Building C object CMakeFiles/vitamoon.elf.dir/src/gui/quickmenu.c.obj
 [ 79%] Building C object CMakeFiles/vitamoon.elf.dir/src/gui/netwarn.c.obj
 [ 80%] Building C object CMakeFiles/vitamoon.elf.dir/src/input/vita.c.obj
 [ 81%] Building C object CMakeFiles/vitamoon.elf.dir/src/input/shortcuts.c.obj
 [ 82%] Building C object CMakeFiles/vitamoon.elf.dir/src/power/vita.c.obj
-[ 82%] Building C object CMakeFiles/vitamoon.elf.dir/src/thread_policy.c.obj
+[ 83%] Building C object CMakeFiles/vitamoon.elf.dir/src/thread_policy.c.obj
 [ 83%] Building C object CMakeFiles/vitamoon.elf.dir/src/input/motion.c.obj
 [ 84%] Building C object CMakeFiles/vitamoon.elf.dir/src/graphics.c.obj
 [ 85%] Building C object CMakeFiles/vitamoon.elf.dir/src/font.c.obj
 [ 86%] Building C object CMakeFiles/vitamoon.elf.dir/src/gui/guilib.c.obj
-[ 86%] Building C object CMakeFiles/vitamoon.elf.dir/src/gui/theme.c.obj
+[ 87%] Building C object CMakeFiles/vitamoon.elf.dir/src/gui/theme.c.obj
 [ 87%] Building C object CMakeFiles/vitamoon.elf.dir/src/i18n.c.obj
 [ 88%] Building C object CMakeFiles/vitamoon.elf.dir/src/gui/ime.c.obj
 [ 89%] Building C object CMakeFiles/vitamoon.elf.dir/src/gui/splash.c.obj
@@ -172,14 +173,14 @@ In file included from /home/runner/work/VitaMoon/VitaMoon/third_party/qrcodegen/
 [100%] Built target vitamoon.velf
 [100%] Built target vitamoon.vpk
 total 26M
--rw-r--r-- 1 runner runner  17K Dec 25 20:22 CMakeCache.txt
-drwxr-xr-x 9 runner runner 4.0K Dec 25 20:23 CMakeFiles
--rw-r--r-- 1 runner runner  71K Dec 25 20:22 Makefile
--rw-r--r-- 1 runner runner 2.3K Dec 25 20:22 cmake_install.cmake
--rw-r--r-- 1 runner runner 3.0M Dec 25 20:23 eboot.bin
-drwxr-xr-x 2 runner runner 4.0K Dec 25 20:22 livearea
--rw-r--r-- 1 runner runner  912 Dec 25 20:22 param.sfo
-drwxr-xr-x 3 runner runner 4.0K Dec 25 20:23 third_party
--rwxr-xr-x 1 runner runner 8.7M Dec 25 20:23 vitamoon.elf
--rw-r--r-- 1 runner runner  11M Dec 25 20:23 vitamoon.velf
--rw-r--r-- 1 runner runner 3.7M Dec 25 20:23 vitamoon.vpk
+-rw-r--r-- 1 runner runner  17K Dec 26 08:56 CMakeCache.txt
+drwxr-xr-x 9 runner runner 4.0K Dec 26 08:56 CMakeFiles
+-rw-r--r-- 1 runner runner  72K Dec 26 08:56 Makefile
+-rw-r--r-- 1 runner runner 2.3K Dec 26 08:56 cmake_install.cmake
+-rw-r--r-- 1 runner runner 3.0M Dec 26 08:56 eboot.bin
+drwxr-xr-x 2 runner runner 4.0K Dec 26 08:56 livearea
+-rw-r--r-- 1 runner runner  912 Dec 26 08:56 param.sfo
+drwxr-xr-x 3 runner runner 4.0K Dec 26 08:56 third_party
+-rwxr-xr-x 1 runner runner 8.7M Dec 26 08:56 vitamoon.elf
+-rw-r--r-- 1 runner runner  11M Dec 26 08:56 vitamoon.velf
+-rw-r--r-- 1 runner runner 3.7M Dec 26 08:56 vitamoon.vpk
