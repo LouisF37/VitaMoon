@@ -5,7 +5,8 @@
 # start-up screen, order of the games, what the Games section says, sessions and their rating,
 # connection test, report given to a phone, version numbers, update from the app, sounds of the menus, touch zones, rounded and empty covers, twinkling stars, trackpad tap and
 # the Home and Away connections (addresses of a PC), what follows a lost frame, the exchanges that start
-# a stream, the pairing key.
+# a stream, the pairing key, the files that must not be lost and the list of the PCs, the controls released on the
+# PC, the end of a stream during a pause and the requests given up.
 # Built with AddressSanitizer and UBSan.
 #   VITASDK=/path/to/vitasdk tools/tests/run.sh
 set -e
@@ -31,7 +32,7 @@ $cc -I"$here" -I"$root/src/video" "$here/test_adaptive.c" -o "$out/test_adaptive
 $cc -I"$here" -I"$root/libgamestream" -I"$root/src/video" -I"$root/src" -I"$root/third_party/moonlight-common-c/src" \
     "$here/test_misc.c" "$root/libgamestream/url.c" -o "$out/test_misc"
 $cc -w -fcommon -D__vita__ -I"$here" -I"$out/inc" -I"$root/src" -I"$root/third_party/inih" \
-    -I"$root/third_party/moonlight-common-c/src" "$here/test_config.c" "$root/src/config.c" \
+    -I"$root/third_party/moonlight-common-c/src" "$here/test_config.c" "$root/src/config.c" "$root/src/safe_file.c" \
     "$root/third_party/inih/ini.c" -o "$out/test_config"
 
 $cc -I"$here" -I"$out/inc" -I"$root/src/gui" "$here/test_quickmenu.c" -o "$out/test_quickmenu"
@@ -47,6 +48,17 @@ $cc -I"$here" -I"$root/src" "$here/test_sessions.c" -o "$out/test_sessions"
 $cc -Wno-format-truncation -I"$here" -I"$out/inc" -I"$root/src" -I"$root/src/video" -I"$root/third_party/moonlight-common-c/src" \
     "$here/test_report.c" "$root/src/report.c" -lpthread -o "$out/test_report"
 $cc -I"$here" -I"$root/src" "$here/test_conn_test.c" -o "$out/test_conn_test" -lm
+$cc -w -fgnu89-inline -fcommon -D__vita__ -I"$here" -I"$out/inc" -I"$root/src" -I"$root/third_party/moonlight-common-c/src" \
+    "$here/test_input.c" "$root/src/input/vita.c" "$root/src/input/touchabsolute.c" "$root/src/input/shortcuts.c" \
+    -lpthread -lm -o "$out/test_input"
+$cc -w -fcommon -D__vita__ -I"$here" -I"$out/inc" -I"$root/src" -I"$root/third_party/moonlight-common-c/src" \
+    "$here/test_connection.c" "$root/src/connection.c" -lpthread -o "$out/test_connection"
+$cc -w -D__vita__ -I"$here" -I"$out/inc" -I"$root/src" -I"$root/libgamestream" "$here/test_http.c" \
+    "$root/libgamestream/http.c" -lcurl -lpthread -o "$out/test_http"
+# rename() as on the Vita: refused when the name is taken
+$cc -D__vita__ -Drename=vita_rename -I"$here" -I"$out/inc" -I"$root/src" -I"$root/third_party/inih" \
+    -I"$root/third_party/moonlight-common-c/src" "$here/test_safe_file.c" "$here/safe_file_posix.c" "$root/src/safe_file.c" \
+    "$root/src/device.c" "$root/third_party/inih/ini.c" -lpthread -o "$out/test_safe_file"
 $cc -I"$here" -I"$root/src/gui" "$here/test_sounds.c" -o "$out/test_sounds" -lm
 # its own folder and server in the place of the Vita's card and of GitHub
 echo 'extern char test_app[200], test_api[100];' > "$out/inc/test_update_places.h"
@@ -79,7 +91,7 @@ $cc -w -fcommon -D__vita__ -I"$here" -I"$out/inc" -I"$root/libgamestream" -I"$ro
     -lssl -lcrypto -lexpat -o "$out/test_pair"
 
 status=0
-for t in test_pacing test_latency test_press test_trace test_netind test_adaptive test_misc test_config test_sps test_quickmenu test_log test_ui test_mdns test_splash test_library test_games test_sessions test_conn_test test_report test_update test_version test_sounds test_touch_zones test_cover test_route test_loss test_rtsp test_identity test_pair; do
+for t in test_pacing test_latency test_press test_trace test_netind test_adaptive test_misc test_config test_sps test_quickmenu test_log test_ui test_mdns test_splash test_library test_games test_sessions test_conn_test test_safe_file test_input test_connection test_http test_report test_update test_version test_sounds test_touch_zones test_cover test_route test_loss test_rtsp test_identity test_pair; do
   no_proxy="127.0.0.1" TESTS_DIR="$here" "$out/$t" || status=1
 done
 python3 "$root/tools/i18n/check.py" || status=1

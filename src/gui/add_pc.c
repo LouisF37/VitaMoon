@@ -351,8 +351,15 @@ static void remember(device_info_t *pc) {
   if (gs_get_server_mac(&server, mac, sizeof(mac)) == GS_OK && mac[0])
     snprintf(pc->mac, sizeof(pc->mac), "%s", mac);
   LOGI("pair", "%s kept, MAC %s", pc->name, mac[0] ? mac : "not given (no wake-up)");
+  if (device_host_usable(server.hostname))
+    TEXT_SET(pc->host, server.hostname);   /* heard on the network under this name */
   save_device_info(pc);
 }
+
+/* The PC chosen may be one of those of the list, added again: as it was then, so
+ * that giving up leaves it so. Up to 2.0.0-rc.2 its pairing went with it. */
+static bool was_known;
+static device_info_t as_it_was;
 
 /* Reaches the PC chosen; its entry is saved first, as its folder holds the
  * pairing key. */
@@ -370,9 +377,18 @@ static device_info_t *reach(void) {
     play_say_unreachable(ret, chosen.name);
     return NULL;
   }
-  device_info_t *saved = append_device(&chosen);
-  if (!saved && update_device(&chosen))
-    saved = find_device(chosen.name);
+  device_info_t *saved = find_device(chosen.name);
+  was_known = saved != NULL;
+  if (was_known) {
+    /* one more try over the secure way before believing it is not paired (play.c) */
+    if (!server.paired && saved->paired)
+      gs_update_status(&server);
+    as_it_was = *saved;
+    chosen.paired = saved->paired;   /* until the PC has said otherwise */
+    update_device(&chosen);
+  } else {
+    saved = append_device(&chosen);
+  }
   if (!saved) {
     kit_error(tr("This PC could not be saved"), "%s", tr("Check that there is some room left on the memory card."));
     return NULL;
@@ -588,8 +604,12 @@ bool add_pc(void) {
     if (!pc)
       continue;
     if (!server.paired && !pair_step(pc->name, STEP_PAIR)) {
-      if (!pc->paired)
+      if (was_known) {
+        *pc = as_it_was;
+        save_device_info(pc);
+      } else {
         remove_device(pc->name);   /* nothing is kept of a PC that was not paired */
+      }
       continue;
     }
     remember(pc);

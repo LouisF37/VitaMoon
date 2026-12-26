@@ -17,6 +17,7 @@ Chaque version répond à ce que la précédente a montré : c'est le fil à sui
 <!-- table -->
 | Version | Date | En un mot |
 |---|---|---|
+| [2.0.0-rc.3](#200-rc3--le-code-relu) | 26 décembre 2026 | Le code relu |
 | [2.0.0-rc.2](#200-rc2--lappairage-laissé-tranquille) | 25 décembre 2026 | L'appairage laissé tranquille |
 | [2.0.0-rc.1](#200-rc1--la-version-candidate-de-la-20) | 25 décembre 2026 | La version candidate de la 2.0 |
 | [2.0.0-beta.2](#200-beta2--une-appli-dun-seul-tenant) | 25 décembre 2026 | Une appli d'un seul tenant |
@@ -70,11 +71,19 @@ Le réseau, le PC et le jeu s'y ajoutent.
 <!-- versions -->
 ### 2.0 "Pleine Lune" : une appli d'un seul tenant
 
+#### 2.0.0-rc.3 : Le code relu
+
+26 décembre 2026 · [télécharger](https://github.com/LouisF37/VitaMoon/releases/tag/v2.0.0-rc.3) · [notes complètes](../CHANGELOG.md#200-rc3-pleine-lune-2026-12-26) · [changements du code](https://github.com/LouisF37/VitaMoon/compare/v2.0.0-rc.2...v2.0.0-rc.3)
+
+La même que la rc.2, avec onze défauts corrigés : oublier un PC pouvait effacer l'appairage d'un autre, un fichier en cours d'écriture pouvait être perdu, une touche pouvait rester enfoncée sur le PC. VitaMoon attend plus longtemps un PC par Internet, et un jeu démarre sans attendre la liste des jeux.
+
 #### 2.0.0-rc.2 : L'appairage laissé tranquille
 
 25 décembre 2026 · [télécharger](https://github.com/LouisF37/VitaMoon/releases/tag/v2.0.0-rc.2) · [notes complètes](../CHANGELOG.md#200-rc2-pleine-lune-2026-12-25) · [changements du code](https://github.com/LouisF37/VitaMoon/compare/v2.0.0-rc.1...v2.0.0-rc.2)
 
 La même que la rc.1, sauf pour l'appairage avec le PC. Sa clé n'est plus chiffrée et n'est jamais remplacée : un retour à la 1.7 garde le PC appairé, et une clé illisible est signalée au lieu d'être refaite.
+
+**Ce qu'elle a montré :** Une relecture de tout le code, avant tout retour d'une Vita, a trouvé onze défauts, dont un qui pouvait effacer l'appairage d'un autre PC : ils sont corrigés dans la rc.3.
 
 #### 2.0.0-rc.1 : La version candidate de la 2.0
 

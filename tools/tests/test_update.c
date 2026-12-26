@@ -447,6 +447,27 @@ static void test_damaged(void) {
   CHECK(whole < 200, what);
 }
 
+/* Files that zlib still gives content of once all of them has been read: of a
+ * little more than a multiple of 64 KB, very repetitive. */
+static void test_repetitive(void) {
+  char command[700], path[300];
+  snprintf(path, sizeof(path), "%s/zeros.vpk", root);
+  snprintf(command, sizeof(command),
+           "python3 -c \"import zipfile; z = zipfile.ZipFile('%s', 'w', zipfile.ZIP_DEFLATED); "
+           "[z.writestr('assets/%%d-%%d' %% (k, m), b'\\0' * (k * 65536 + m)) for k in range(4) for m in (0, 1, 2, 100, 257, 300, 1000)]; "
+           "z.close()\"", path);
+  static vpk v;
+  int whole = 0;
+  if (system(command) != 0 || !vpk_open(&v, path))
+    exit(2);
+  for (int i = 0; i < v.count; i++)
+    whole += vpk_unpack(&v, i, NULL, NULL);
+  char what[100];
+  snprintf(what, sizeof(what), "%d repetitive files of %d read whole", whole, v.count);
+  CHECK(v.count == 28 && whole == v.count, what);
+  vpk_close(&v);
+}
+
 int main(void) {
   TEST_BEGIN("update from the app");
   scripts = getenv("TESTS_DIR") ? getenv("TESTS_DIR") : "tools/tests";
@@ -475,6 +496,7 @@ int main(void) {
   test_interrupted();
   test_daily();
   test_damaged();
+  test_repetitive();
   update_stop();
   char command[128];
   snprintf(command, sizeof(command), "rm -rf %s", root);

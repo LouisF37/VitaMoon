@@ -36,7 +36,11 @@ by CI on every push.
 | `test_conn_test.c` | the connection test (`src/conn_test_logic.h`): what thirty round trips say at home and away, lost ones, no answer, the bitrate proposed |
 | `test_rtsp.c` | the exchanges that start a stream, on moonlight-common-c's own file, against a PC that closes its connections late: each lasts as long as the answer, whole, cut in two, encrypted or not |
 | `test_report.c` | the report of a session given to a phone: what is taken out of the files (addresses, names; and what must stay), which streams belong to a session, and `src/report.c` itself asked by real connections, idle ones and wrong addresses included |
-| `test_update.c` | updating from the app: `src/update.c` and `src/vpk.c` themselves, with a folder in the place of the card and a server that plays GitHub: versions chosen, download cut, changed, too long, stopped, card full, package of something else; the files put in place, the system keeping one open, an interruption after each file; 400 damaged packages |
+| `test_update.c` | updating from the app: `src/update.c` and `src/vpk.c` themselves, with a folder in the place of the card and a server that plays GitHub: versions chosen, download cut, changed, too long, stopped, card full, package of something else; the files put in place, the system keeping one open, an interruption after each file; 28 files of very repetitive content; 400 damaged packages |
+| `test_safe_file.c` | the files that must not be lost (`src/safe_file.c`) and the list of the PCs (`src/device.c`), with a rename that refuses to replace a file, as on the Vita: a write cut at each step, a card that is full; a PC forgotten and no other, a PC known under another name than its own |
+| `test_input.c` | the controls (`src/input/vita.c`): a key or a button held through a corner of the screen is released on the PC when the menu or a pause opens |
+| `test_connection.c` | the end of a stream (`src/connection.c`) while the player pauses or resumes: a loss stays a loss, and the stream is stopped once |
+| `test_http.c` | the requests to the PC (`libgamestream/http.c`) against one that accepts and never answers: each thread gives up its own ones within a second or so, the time given to the connection is added to the whole |
 | `test_sounds.c` | the sounds of the menus: silence at both ends, no click, never loud; with a folder as argument, writes them as `.wav` |
 | `test_version.c` | which version is the later one (`src/version_logic.h`), betas and version candidates included |
 | `test_touch_zones.c` | a finger keeps the zone it went down on until it is lifted (`src/input/touch_zones.h`) |
@@ -116,7 +120,7 @@ screen to the end of a game, through the real menus, the real `src/connection.c`
 A journey gives the buttons for each screen as it comes (sections, sheets, start, messages), what other
 threads do meanwhile (in-game menu, stream lost, stream ended by the PC, game closed on the PC, PC waking up)
 and what the Vita must ask the PC, in order. Any other request, screen or message fails it, as does a stream
-left open. 47 journeys: the first launch, from the search of the PC to a game; play; pause, resume, quit;
+left open. 54 journeys: the first launch, from the search of the PC to a game; play; pause, resume, quit;
 quit and restart from the in-game menu; a start cancelled; stream lost and resumed, cancelled, given up, lost
 three times quickly, lost while the game was closed; another game, accepted or declined, also from a paused
 one; a game already open on the PC resumed or quit; settings changed during a pause, with and without the

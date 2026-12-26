@@ -91,6 +91,8 @@ static void read_files(void) {
   devices_lock();
   for (int i = 0; i < known_devices.count; i++) {
     report_add_name(&secret, known_devices.devices[i].name);
+    if (known_devices.devices[i].host[0])
+      report_add_name(&secret, known_devices.devices[i].host);
     const char *external = known_devices.devices[i].external;
     if (external[0] && !isdigit((unsigned char)external[0]))   /* a DynDNS name */
       report_add_name(&secret, external);

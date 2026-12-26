@@ -507,6 +507,24 @@
    "es": "La misma que la rc.1, salvo en el emparejamiento con el PC. Su clave ya no se cifra y nunca se sustituye: al volver a la 1.7 el PC sigue emparejado, y una clave ilegible se avisa en lugar de rehacerse."
   },
   "learned": {
+   "en": "A reading of the whole code, before any return from a Vita, found eleven defects, one of which could delete the pairing of another PC: they are corrected in rc.3.",
+   "fr": "Une relecture de tout le code, avant tout retour d'une Vita, a trouvé onze défauts, dont un qui pouvait effacer l'appairage d'un autre PC : ils sont corrigés dans la rc.3."
+  },
+  "name": "Pleine Lune"
+ },
+ {
+  "version": "2.0.0-rc.3",
+  "date": "2026-12-26",
+  "title": {
+   "en": "The code read again",
+   "fr": "Le code relu"
+  },
+  "brought": {
+   "en": "The same as rc.2, with eleven defects corrected: forgetting a PC could delete another one's pairing, a file being saved could be lost, a key could stay held down on the PC. VitaMoon waits longer for a PC over the Internet, and a game starts without waiting for the list of games.",
+   "fr": "La même que la rc.2, avec onze défauts corrigés : oublier un PC pouvait effacer l'appairage d'un autre, un fichier en cours d'écriture pouvait être perdu, une touche pouvait rester enfoncée sur le PC. VitaMoon attend plus longtemps un PC par Internet, et un jeu démarre sans attendre la liste des jeux.",
+   "es": "La misma que la rc.2, con once defectos corregidos: olvidar un PC podía borrar el emparejamiento de otro, un archivo a medio guardar podía perderse, una tecla podía quedarse pulsada en el PC. VitaMoon espera más a un PC por Internet, y un juego empieza sin esperar a la lista de juegos."
+  },
+  "learned": {
    "en": "",
    "fr": ""
   },

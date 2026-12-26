@@ -9,13 +9,46 @@ moon ([docs/RELEASING.md](docs/RELEASING.md)). Notes are kept as they were writt
 those of their time.
 
 <!-- versions -->
-- **2.0** "Pleine Lune": [2.0.0-rc.2](#200-rc2-pleine-lune-2026-12-25), [2.0.0-rc.1](#200-rc1-pleine-lune-2026-12-25), [2.0.0-beta.2](#200-beta2-pleine-lune-2026-12-25), [2.0.0-beta.1](#200-beta1-pleine-lune-2026-12-25)
+- **2.0** "Pleine Lune": [2.0.0-rc.3](#200-rc3-pleine-lune-2026-12-26), [2.0.0-rc.2](#200-rc2-pleine-lune-2026-12-25), [2.0.0-rc.1](#200-rc1-pleine-lune-2026-12-25), [2.0.0-beta.2](#200-beta2-pleine-lune-2026-12-25), [2.0.0-beta.1](#200-beta1-pleine-lune-2026-12-25)
 - **1.7** "Premier Quartier": [1.7.0-rc.1](#170-rc1-premier-quartier-2026-12-22), [1.7.0-beta.4](#170-beta4-premier-quartier-2026-12-13), [1.7.0-beta.3](#170-beta3-premier-quartier-2026-12-13), [1.7.0-beta.2](#170-beta2-premier-quartier-2026-12-12), [1.7.0-beta.1](#170-beta1-premier-quartier-2026-12-11)
 - **1.6** "Premier Croissant": [1.6.0-beta.4](#160-beta4-premier-croissant-2026-12-06), [1.6.0-beta.3](#160-beta3-premier-croissant-2026-11-28), [1.6.0-beta.2](#160-beta2-premier-croissant-2026-11-22), [1.6.0-beta.1](#160-beta1-premier-croissant-2026-11-22)
 - **1.5** "Premier Croissant": [1.5.0](#150-premier-croissant-2026-11-22)
 - **1.1** "Premier Croissant": [1.1.0-beta.4](#110-beta4-premier-croissant-2026-11-19), [1.1.0-beta.3](#110-beta3-premier-croissant-2026-11-18), [1.1.0-beta.2](#110-beta2-premier-croissant-2026-11-17), [1.1.0-beta.1](#110-beta1-premier-croissant-2026-11-17)
 - **1.0** "Nouvelle Lune": [1.0.0](#100-nouvelle-lune-2026-11-17), [1.0.0-beta.11](#100-beta11-nouvelle-lune-2026-11-16), [1.0.0-beta.10](#100-beta10-nouvelle-lune-2026-11-16), [1.0.0-beta.9](#100-beta9-nouvelle-lune-2026-11-16), [1.0.0-beta.8](#100-beta8-nouvelle-lune-2026-11-16), [1.0.0-beta.7](#100-beta7-nouvelle-lune-2026-11-16), [1.0.0-beta.6](#100-beta6-nouvelle-lune-2026-11-16), [1.0.0-beta.5](#100-beta5-nouvelle-lune-2026-11-16), [1.0.0-beta.4](#100-beta4-nouvelle-lune-2026-11-16), [1.0.0-beta.3](#100-beta3-nouvelle-lune-2026-11-16), [1.0.0-beta.2](#100-beta2-nouvelle-lune-2026-11-16), [1.0.0-beta.1](#100-beta1-nouvelle-lune-2026-11-15)
 <!-- /versions -->
+
+## 2.0.0-rc.3 "Pleine Lune" (2026-12-26)
+
+rc.2 with what a reading of the whole code found: eleven defects corrected, less waiting at a few places, and nothing
+else new. Checked on a PC only, like rc.1 and rc.2. **To install in place of them**; the PCs stay paired.
+
+### Corrected
+
+- **Forget this PC** could delete the folder of the next PC of the list, with its pairing, instead of the one shown.
+- **Restart the connection**, when the PC did not answer at once: *Try again* went back to the menus. It now tries again.
+- After a display chosen in the in-game menu, a pause asked for a new stream that nothing called for. Going between
+  *Smooth* and *Lowest latency* during a pause no longer needs one either; *Paced* still does.
+- An update could be refused as damaged although its file was right, for some sizes of the files in it.
+- A file being saved when the Vita was cut off (settings, a PC's details, sessions, favourites) could be lost. The former
+  one now stays until the new one is whole.
+- Adding a PC that was already there, then giving up before the end, made VitaMoon believe it was no longer paired.
+- A PC given another name, or added by its address, was not recognised when its address at home changed.
+- **Corner shortcuts**: a key of the PC could stay held down when the menu or a pause opened with a finger on a corner.
+- The display chosen for one game only became the one of every game after a change in the in-game menu.
+- A pause asked for at the very moment the connection was lost ended the game's stream instead of connecting again.
+- When the Vita refused to open its keyboard, the screen stayed stuck. A message now says so. It also gives up when no
+  keyboard has come after three seconds.
+- The connection test shown for a PC could be the one of the PC seen before.
+- A cover whose download or writing was cut short stayed incomplete; it is downloaded again.
+
+### Improved
+
+- **Playing over the Internet**: VitaMoon waits longer for a PC that is slow to answer (8 seconds to connect instead of 3)
+  before it says that the PC does not answer.
+- **A game chosen while the list of games is being updated** starts at once: the update gives way, where the screen could
+  stay still for several seconds.
+
+What was checked, and what to look at on the Vita: [docs/design/tests-2.0.md](docs/design/tests-2.0.md).
 
 ## 2.0.0-rc.2 "Pleine Lune" (2026-12-25)
 

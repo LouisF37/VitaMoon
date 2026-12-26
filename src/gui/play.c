@@ -177,6 +177,7 @@ static void start_stage(int stage) {
 int play_open_pc(struct _SERVER_DATA *s, const char *name, char *address, unsigned short port) {
   char key_dir[sizeof(config.key_dir) + 260];
   snprintf(key_dir, sizeof(key_dir), "%s/%s", config.key_dir, name);
+  http_set_connect_timeout(config.away ? HTTP_CONNECT_AWAY_S : HTTP_CONNECT_HOME_S);
   vitapower_busy_begin();
   int ret = gs_init(s, address, port, key_dir, config.save_debug_log ? 3 : 0, true);
   vitapower_busy_end();
@@ -224,6 +225,8 @@ void play_say_unreachable(int code, const char *pc) {
   }
 }
 
+static void save_settings(void);
+
 /* The address of the PC for the connection in use, a name looked up. False,
  * said on screen, when there is none. */
 static bool find_address(const device_info_t *pc) {
@@ -250,7 +253,7 @@ static bool find_address(const device_info_t *pc) {
 
 static void use_connection(bool away) {
   config.away = away;
-  config_save(config_path, &config);
+  save_settings();
   stop_host_scan_thread();   /* what it found was for the other connection */
   LOGI("route", "connection switched to %s", away ? "Away" : "Home");
 }
@@ -330,6 +333,8 @@ static outcome find_pc(device_info_t *pc) {
      * the secure way before believing it, a packet may have been lost. */
     if (!server.paired)
       gs_update_status(&server);
+    if (server.paired)
+      device_learn_host(pc, server.hostname);
     return DONE;
   }
   if (ret == GS_OUT_OF_MEMORY || ret == GS_INVALID || ret == GS_UNSUPPORTED_VERSION || ret == GS_ERROR ||
@@ -390,6 +395,17 @@ static void own_settings_end(void) {
   config.display_mode = own.usual_display;
 }
 
+/* The settings file never takes the display of one game for the one of all
+ * (it did up to 2.0.0-rc.2, when the connection was changed while the game was
+ * starting). */
+static void save_settings(void) {
+  int display = config.display_mode;
+  if (own.on)
+    config.display_mode = own.usual_display;
+  config_save(config_path, &config);
+  config.display_mode = display;
+}
+
 static int stream_kbps(void) {
   return own.on && own.kbps ? own.kbps : config_stream_bitrate(&config);
 }
@@ -411,6 +427,18 @@ static start_settings read_start_settings(void) {
   s.reorder_wait_ms = config.video_reorder_wait_ms;
   s.immediate_flip = config.test_immediate_flip;
   return s;
+}
+
+/* A display chosen in the settings during a pause: Smooth and Lowest latency
+ * follow each other in the same stream, as from the in-game menu. Paced needs a
+ * new one. */
+static void follow_display(void) {
+  int was = started_with.display_mode, now = config.display_mode;
+  if (was == now || was == DISPLAY_MODE_PACED || now == DISPLAY_MODE_PACED)
+    return;
+  LOGI("stream", "display changed during the pause: %d, now %d", was, now);
+  vitavideo_request_display_mode(now);
+  started_with.display_mode = now;
 }
 
 /* The exact refresh rate of the Vita (59.94), so that the PC captures and
@@ -623,17 +651,34 @@ static reconnect_result reconnect(int id) {
   return RECONNECT_FAILED;
 }
 
-/* Ends the stream and starts a new one of the same game, which stays open. */
-static outcome restart_stream(int id) {
-  start_begin(open_game.name, open_game.pc);
-  start.step = STEP_GAME;
-  connection_terminate();
-  SceUInt64 until = sceKernelGetProcessTimeWide() + 1000 * 1000ULL;   /* the PC has to notice */
-  while (sceKernelGetProcessTimeWide() < until)
-    start_frame();
-  connection_reset();
-  connection_paired();
-  return start_stream(id, true);
+/* Ends the stream and starts a new one of the same game, which stays open; again
+ * as long as it fails and the user asks for it. False: back to the menus, no
+ * stream. */
+static bool restart_stream(int id) {
+  outcome o;
+  do {
+    start_begin(open_game.name, open_game.pc);
+    start.step = STEP_GAME;
+    bool first = connection_get_status() != LI_DISCONNECTED;
+    connection_terminate();
+    SceUInt64 until = sceKernelGetProcessTimeWide() + 1000 * 1000ULL;   /* the PC has to notice */
+    while (sceKernelGetProcessTimeWide() < until)
+      start_frame();
+    if (!first) {
+      /* what runs on the PC now decides between a launch and a resume */
+      http_set_cancel(start_waits);
+      gs_update_status(&server);
+      http_set_cancel(NULL);
+    }
+    connection_reset();
+    connection_paired();
+    o = start_stream(id, true);
+    if (o != DONE) {
+      connection_close_idle();   /* a failed start leaves the session open */
+      open_game.id = server.currentGame;
+    }
+  } while (o == AGAIN);
+  return o == DONE;
 }
 
 static bool close_game(void);
@@ -643,15 +688,22 @@ static bool played = false;
 
 static void while_playing(int id) {
   int quick_losses = 0;
+  const int display = config.display_mode;
+  bool quit;
   played = true;
   for (;;) {
     const SceUInt64 began = sceKernelGetProcessTimeWide();
     while (connection_is_connected())
       sceKernelDelayThread(100 * 1000);
+    /* "Quit the game" is done even when the connection was lost at that very
+     * moment, and is never left for the next pause. */
+    quit = quickmenu_take_quit_request();
+    if (quit)
+      break;
     /* asked from the in-game menu: the same game again, on a new connection */
     if (quickmenu_take_restart_request() && connection_get_status() == LI_MINIMIZED) {
       LOGI("stream", "restarted from the in-game menu");
-      if (restart_stream(id) != DONE)
+      if (!restart_stream(id))
         break;
       continue;
     }
@@ -679,10 +731,12 @@ static void while_playing(int id) {
     break;
   }
 
+  if (config.display_mode != display)   /* by the in-game menu, at once */
+    started_with.display_mode = config.display_mode;
   own_settings_end();
   if (quickmenu_take_config_changed())
-    config_save(config_path, &config);
-  if (quickmenu_take_quit_request() && connection_get_status() == LI_MINIMIZED) {
+    save_settings();
+  if (quit) {
     close_game();
     return;
   }
@@ -735,6 +789,11 @@ static outcome start_game(int id, const char *name) {
   if (!pc)
     return STOP;
   start_begin(name, pc->name);
+  /* the update of the games may be waiting for the PC: it stops within a second,
+   * the screen of the start already there */
+  while (games_update_running())
+    start_frame();
+  games_update_stop();
   outcome found = find_pc(pc);
   if (found != DONE)
     return found;
@@ -786,22 +845,25 @@ static void say_how_it_went(int id) {
 }
 
 void play_game(int id, const char *name) {
-  games_update_stop();
+  games_update_cancel();
   stop_host_scan_thread();
   vitapower_config(config);
   vitainput_config(config);
   played = false;
 
+  if (play_paused())
+    games_update_stop();
   if (play_paused() && open_game.id != id) {
     if (!make_room(open_game.name, name))
       return;
   }
   if (play_paused()) {
     own_settings_begin(id);
+    follow_display();
     start_settings now = read_start_settings();
     quickmenu_set_context(open_game.pc, open_game.name);
     const char *const buttons[] = {tr("Not now"), tr("Restart the stream")};
-    outcome back = DONE;
+    bool back = true;
     if (memcmp(&now, &started_with, sizeof(now)) != 0 &&
         kit_message(MSG_QUESTION, tr("Some settings need a new stream"),
                     tr("You changed settings that only apply when a stream starts. The game stays open."), buttons, 2, 1) == 1) {
@@ -814,7 +876,7 @@ void play_game(int id, const char *name) {
       sceKernelDelayThread(300 * 1000);   /* lets the button be released */
       connection_resume();
     }
-    if (back == DONE && connection_get_status() != LI_DISCONNECTED)
+    if (back && connection_get_status() != LI_DISCONNECTED)
       while_playing(id);
     else
       own_settings_end();

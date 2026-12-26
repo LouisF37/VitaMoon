@@ -12,6 +12,7 @@
 #include "conn_test.h"
 #include "config.h"
 #include "log.h"
+#include "safe_file.h"
 
 #include <errno.h>
 #include <netinet/in.h>
@@ -130,8 +131,9 @@ static void test_path(const char *pc, char *out, size_t n) {
 
 bool conn_test_load(const char *pc, conn_result *out) {
   char path[640], line[128] = "";
+  memset(out, 0, sizeof(*out));   /* not the result of the PC shown before */
   test_path(pc, path, sizeof(path));
-  FILE *f = fopen(path, "r");
+  FILE *f = safe_file_read(path);
   if (!f)
     return false;
   bool ok = fgets(line, sizeof(line), f) != NULL;
@@ -143,9 +145,9 @@ void conn_test_save(const char *pc, const conn_result *r) {
   char path[640], line[128];
   test_path(pc, path, sizeof(path));
   conn_format(r, line, sizeof(line));
-  FILE *f = fopen(path, "w");
+  FILE *f = safe_file_write(path);
   if (!f)
     return;
-  fputs(line, f);
-  fclose(f);
+  bool written = fputs(line, f) >= 0;
+  safe_file_done(f, path, written);
 }

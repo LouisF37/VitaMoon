@@ -868,10 +868,23 @@ static volatile uint8_t active_input_thread = 0;
  * input state. */
 static volatile bool release_pending = false;
 
+/* The keys and mouse buttons that the corner shortcuts hold: their release is
+ * sent when the finger leaves the corner, which is not seen while the in-game
+ * menu is open (up to 2.0.0-rc.2 they stayed down on the PC). */
+static void release_corners(void) {
+  static const int k_corners[4] = {TOUCHSEC_SPECIAL_NW, TOUCHSEC_SPECIAL_NE, TOUCHSEC_SPECIAL_SW, TOUCHSEC_SPECIAL_SE};
+  const uint32_t codes[4] = {config.special_keys.nw, config.special_keys.ne, config.special_keys.sw,
+                             config.special_keys.se};
+  for (int i = 0; i < 4; i++)
+    if (touch_old.button & k_corners[i])
+      special(codes[i], 0, 1);
+}
+
 /* Releases on the PC every button, stick and touch this side still holds, and
  * forgets the last state sent, so that a resumed stream sends it again. */
 static void release_host_input(void) {
   LiSendMultiControllerEvent(0, 1, 0, 0, 0, 0, 0, 0, 0);
+  release_corners();
   reset_pointer_state(true);
   memset(&old, 0, sizeof(old));
   memset(&pad_old, 0, sizeof(pad_old));

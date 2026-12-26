@@ -100,6 +100,8 @@ static void publish(void) {
 }
 
 void quickmenu_reset(void) {
+  /* a stream starts or resumes: what was asked for in the one before is over */
+  quit_request = restart_request = false;
   memset(&st, 0, sizeof(st));
   publish();
 }

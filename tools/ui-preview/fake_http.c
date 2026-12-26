@@ -182,4 +182,5 @@ int http_request_cancelable(char *url, PHTTP_DATA data, long timeout_s, bool (*c
 /* Asked once per request, as curl asks at least once a second. */
 static bool (*cancel_asked)(void) = NULL;
 void http_set_cancel(bool (*cancel)(void)) { cancel_asked = cancel; }
+void http_set_connect_timeout(long seconds) {}
 bool preview_http_cancelled(void) { return cancel_asked && cancel_asked(); }

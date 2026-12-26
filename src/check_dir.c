@@ -6,6 +6,7 @@
 #include "debug.h"
 #include "config.h"
 #include "check_dir.h"
+#include "safe_file.h"
 
 #define SCE_ERROR_ALREADY_EXISTS 0x80010011
 
@@ -99,6 +100,7 @@ void check_and_create_data_dir(char *out_path, char *out_key_dir) {
   }
 
   // Create the settings file if needed and record the folder in it.
+  safe_file_recover(out_path);
   FILE *conf = fopen(out_path, "a");
   if (conf) fclose(conf);
   conf = fopen(out_path, "r+");

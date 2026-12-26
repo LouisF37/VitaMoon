@@ -42,6 +42,10 @@ void games_update_start(void);
 /* Ends it, waiting for the request in progress: before anything else talks to
  * a PC. */
 void games_update_stop(void);
+/* The same without waiting: it ends within a second or so, and is no longer
+ * running then. games_update_stop() is still to be called. */
+void games_update_cancel(void);
+bool games_update_running(void);
 /* Once after each update that got an answer: true, and *running is the game
  * open on the PC (0: none). The list is already the new one. */
 bool games_update_done(int *running);

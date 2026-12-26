@@ -159,8 +159,9 @@ void pcs_tick(void) {
   int paired = 0;
   for (int i = 0; i < known_devices.count; i++)
     paired += known_devices.devices[i].paired;
-  /* about one second of mDNS and one ping per PC */
-  if (!scan_settled && now - scan_since > (2500 + 1500 * (SceUInt64)(paired > 4 ? 4 : paired)) * 1000)
+  /* about one second of mDNS and one ping per PC, a longer one over the Internet */
+  const SceUInt64 each_ms = config.away ? 4500 : 1500;
+  if (!scan_settled && now - scan_since > (2500 + each_ms * (SceUInt64)(paired > 4 ? 4 : paired)) * 1000)
     scan_settled = true;
   take_public_address();
   if (pcs_state(games_pc_index()) == HOST_STATE_ONLINE && (last_update == 0 || now - last_update > UPDATE_EVERY_US)) {

@@ -14,7 +14,10 @@
 #include "vita2d_smoothing.h"
 
 #include "guilib.h"
+#include "kit.h"
 #include "theme.h"
+#include "../i18n.h"
+#include "../log.h"
 
 #define SCE_IME_DIALOG_MAX_TITLE_LENGTH	(128)
 //#define SCE_IME_DIALOG_MAX_TEXT_LENGTH	(512)
@@ -72,7 +75,8 @@ void utf8_to_utf16(const uint8_t *src, uint16_t *dst) {
   *dst = '\0';
 }
 
-void initImeDialog(SceImeType type, const char *title, char *initial_text, int max_text_length) {
+/* False when the Vita refuses the keyboard. */
+static bool open_dialog(SceImeType type, const char *title, char *initial_text, int max_text_length) {
   // Convert UTF8 to UTF16
   utf8_to_utf16((const uint8_t *)title, ime_title_utf16);
   utf8_to_utf16((const uint8_t *)initial_text, ime_initial_text_utf16);
@@ -89,9 +93,16 @@ void initImeDialog(SceImeType type, const char *title, char *initial_text, int m
   param.initialText = ime_initial_text_utf16;
   param.inputTextBuffer = ime_input_text_utf16;
 
-  //int res =
-  sceImeDialogInit(&param);
-  return ;
+  int ret = sceImeDialogInit(&param);
+  if (ret >= 0)
+    return true;
+  /* once more with one keyboard only, the least that can be asked for */
+  LOGW("menu", "keyboard refused (0x%08X): trying the English one", (unsigned)ret);
+  param.supportedLanguages = SCE_IME_LANGUAGE_ENGLISH;
+  ret = sceImeDialogInit(&param);
+  if (ret < 0)
+    LOGE("menu", "the keyboard did not open (0x%08X)", (unsigned)ret);
+  return ret >= 0;
 }
 
 void oslOskGetText(char *text){
@@ -102,6 +113,7 @@ void oslOskGetText(char *text){
 
 
 #define IME_RESULT_SIZE 256   /* smallest buffer handed to the dialog by its callers */
+#define ABSENT_FRAMES 180     /* a keyboard not there for 3 s will not come */
 
 int ime_dialog_type(SceImeType type, char *text, const char *title, const char *def) {
   sceCommonDialogSetConfigParam(&(SceCommonDialogConfigParam){});
@@ -114,8 +126,14 @@ int ime_dialog_type(SceImeType type, char *text, const char *title, const char *
   int ret = 0;
   // Present the caller's frame: the dialog draws its own frames from here on.
   ui_end();
-  initImeDialog(type, title, userText, 128);
+  if (!open_dialog(type, title, userText, 128)) {
+    /* said, and as if the user had closed it: up to 2.0.0-rc.2 VitaMoon waited
+     * for ever for a keyboard that was not there */
+    kit_error(tr("The keyboard did not open"), "%s", tr("Close VitaMoon, open it again, then try once more."));
+    return -1;
+  }
 
+  int absent = 0;
   while (1) {
     vita2d_set_smoothing(true);
     vita2d_start_drawing();
@@ -123,6 +141,14 @@ int ime_dialog_type(SceImeType type, char *text, const char *title, const char *
     theme_draw_background();
 
     SceCommonDialogStatus status = sceImeDialogGetStatus();
+    absent = status == IME_DIALOG_RESULT_NONE ? absent + 1 : 0;
+    if (absent > ABSENT_FRAMES) {
+      LOGW("menu", "no keyboard and no answer from it");
+      ret = -1;
+      vita2d_end_drawing();
+      vita2d_swap_buffers();
+      break;
+    }
     if (status == IME_DIALOG_RESULT_FINISHED) {
       SceImeDialogResult result;
       memset(&result, 0, sizeof(SceImeDialogResult));

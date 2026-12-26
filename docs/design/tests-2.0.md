@@ -111,3 +111,27 @@ with the old key kept until the new one has been read back.
 | Going back to 1.7 | the pair made or left by 2.0 read the way 1.7 reads it; the settings 2.0 saved, read by the code of 1.7: the same values, but for the statistics on screen, which come back to off | 1.7.0-rc.1 installed over it opens the PC |
 | A key encrypted by rc.1 | read, put in clear; cut in the middle; card that refuses the write | log line `key encrypted by an earlier 2.0: in clear again` |
 | A pair that cannot be read | said on screen, files untouched, the PC not taken for one asleep (a journey) | |
+
+## 2.0.0-rc.3: the code read again
+
+The whole code of rc.2 was read again on 26 December 2026, before any return from a Vita. Four of the eleven defects were
+shown on a PC first (the real `device.c` run with two PCs, two journeys, packages made for it), the others were read in the
+code. Each correction that a PC can check has its test, which fails on the code of rc.2.
+
+| | Checked on a PC | To check on the Vita |
+|---|---|---|
+| Forget this PC | `test_safe_file.c`: two PCs, the folder of the one shown and no other | with two PCs in the list only: the other one still opens |
+| Files cut while they are written | `test_safe_file.c`: a cut at each step, a full card, with a rename that refuses to replace | settings, favourites and sessions are kept as usual; no file named `.new` stays in `ux0:data/vitamoon` |
+| Restart the connection, then *Try again* | journeys: fails then works, given up, lost while leaving | in a game, L + R + SELECT, *Restart the connection* |
+| A display chosen in a game or during a pause | journeys: no question after the in-game menu; *Smooth* and *Lowest latency* follow each other in the same stream; the display of one game stays its own | the picture goes on after the pause; log line `display changed during the pause` |
+| A PC added again, then given up | a journey: still paired | |
+| A PC listed under another name | `test_safe_file.c`: known under the name it gives itself, kept in `device.ini` | log lines of the search at home |
+| Updates refused wrongly | `test_update.c`: 28 files of very repetitive content, which rc.2 refuses | the first update made from the app |
+| Corner shortcuts | `test_input.c`: a key and a button released when the menu or a pause opens | hold a corner, open the menu: nothing stays pressed on the PC |
+| A pause while the connection is being lost | `test_connection.c` | turn the Wi-Fi of the PC off, then pause at once: "Connection lost" |
+| The Vita refuses its keyboard | the message, rendered in three languages | the keyboard still opens everywhere text is typed: that one matters most |
+| Longer waits over the Internet | `test_http.c` | an unreachable PC is said after about 8 seconds, no longer 3 |
+| A game chosen while the games are being updated | `test_http.c`: the update gives way within a second | open VitaMoon, press × on a game at once |
+
+Left for later, on purpose: checking the certificate of the PC at each connection. It touches the pairing, which can only be
+made again at the PC.

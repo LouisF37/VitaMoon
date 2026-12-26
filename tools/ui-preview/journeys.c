@@ -43,7 +43,9 @@ typedef enum { AT_PLAYING = 1, AT_PAUSED, AT_RECONNECTING, AT_MENUS } bg_when;
 typedef enum {
   DO_PAUSE = 1,   /* quick menu: Pause */
   DO_QUIT,        /* quick menu: Quit the game, twice */
-  DO_RESTART,     /* quick menu: Restart the connection */
+  DO_RESTART,     /* quick menu: Restart the connection; arg: how many connections fail then */
+  DO_DISPLAY,     /* quick menu: the other display */
+  DO_LOSE_AND_QUIT,   /* the stream is lost just before the user quits the game */
   DO_LOSE,        /* moonlight-common-c ends the stream with an error (Wi-Fi drop) */
   DO_PC_ENDS,     /* the PC ends the stream; arg 1: the game was closed on it */
   DO_CANCEL,      /* the user presses O */
@@ -63,7 +65,7 @@ typedef struct {
 /* ---------------- journeys ---------------- */
 
 #define MAX_ITEMS 24
-#define MAX_BUTTONS 16
+#define MAX_BUTTONS 20
 
 typedef struct {
   const char *kind;            /* "games", "settings", "sheet", "start", "alert", "confirm"... */
@@ -82,6 +84,8 @@ typedef struct {
   const char *vita_ip;         /* the Vita is on another network */
   bool no_pc;                  /* the first launch */
   bool bad_key;                /* the pairing files are there and cannot be read */
+  int saved_display;           /* the display the settings file must have at the end, 0: not looked at */
+  bool still_paired;           /* the PC must still be in the list, paired, at the end */
 } journey;
 
 /* Games opens on the large card: the game last played, 1000 (Final Fantasy
@@ -152,6 +156,25 @@ static const journey k_journeys[] = {
    {"games", "start", "launch 1000", "connect", "start", "stop", "resume 1000", "connect", "start", "stop", "resume 1000",
     "connect", "stop", "games"}},
 
+  /* the restart fails: "Try again" does */
+  {"j_restart_fails_then_works", PC_IDLE,
+   {{"games", {X}}, {"alert", {X}}},
+   {{AT_PLAYING, 3000, DO_RESTART, 1}, {AT_PLAYING, 3000, DO_PC_ENDS, 1}},
+   {"games", "start", "launch 1000", "connect", "start", "stop", "resume 1000", "connect failed",
+    "alert: The stream could not start", "start", "resume 1000", "connect", "stop", "games"}},
+
+  {"j_restart_fails_given_up", PC_IDLE,
+   {{"games", {X}}, {"alert", {O}}, {"games", {X}}},
+   {{AT_PLAYING, 3000, DO_RESTART, 1}, {AT_PLAYING, 3000, DO_PC_ENDS, 1}},
+   {"games", "start", "launch 1000", "connect", "start", "stop", "resume 1000", "connect failed",
+    "alert: The stream could not start", "games", "start", "resume 1000", "connect", "stop", "games"}},
+
+  /* quit asked for as the connection drops: the game is closed, not connected again */
+  {"j_lost_while_quitting", PC_IDLE,
+   {{"games", {X}}},
+   {{AT_PLAYING, 30000, DO_LOSE_AND_QUIT}},
+   {"games", "start", "launch 1000", "connect", "stop", "quit 1000", "games"}},
+
   {"j_start_cancelled", PC_IDLE,
    {{"games", {X}}, {"start", {O}}},
    {{0}},
@@ -211,17 +234,35 @@ static const journey k_journeys[] = {
    {{0}},
    {"games", "confirm: *", "quit 1000"}},
 
-  /* the settings changed during a pause need a new stream: offered */
+  /* the settings changed during a pause need a new stream (here the Paced display): offered */
   {"j_settings_during_pause_restart", PC_IDLE,
-   {{"games", {X}}, {"games", {O, DN, DN, DN, X, RTR, X, DN, X, O, UP, UP, UP, X, X}}, {"pick"}, {"confirm", {X}}},
+   {{"games", {X}}, {"games", {O, DN, DN, DN, X, RTR, X, DN, DN, X, O, UP, UP, UP, X, X}}, {"pick"}, {"confirm", {X}}},
    {{AT_PLAYING, 3000, DO_PAUSE}, {AT_PLAYING, 3000, DO_PC_ENDS, 1}},
    {"games", "start", "launch 1000", "connect", "games", "games", "confirm: Some settings need a new stream", "start", "stop",
     "resume 1000", "connect", "stop", "games"}},
 
   {"j_settings_during_pause_no_restart", PC_IDLE,
-   {{"games", {X}}, {"games", {O, DN, DN, DN, X, RTR, X, DN, X, O, UP, UP, UP, X, X}}, {"pick"}, {"confirm", {LT, X}}},
+   {{"games", {X}}, {"games", {O, DN, DN, DN, X, RTR, X, DN, DN, X, O, UP, UP, UP, X, X}}, {"pick"}, {"confirm", {LT, X}}},
    {{AT_PLAYING, 3000, DO_PAUSE}, {AT_PLAYING, 3000, DO_PC_ENDS, 1}},
    {"games", "start", "launch 1000", "connect", "games", "games", "confirm: *", "stop", "games"}},
+
+  /* another display, Smooth or Lowest latency: it follows in the same stream, nothing is asked */
+  {"j_display_during_pause", PC_IDLE,
+   {{"games", {X}}, {"games", {O, DN, DN, DN, X, RTR, X, DN, X, O, UP, UP, UP, X, X}}, {"pick"}},
+   {{AT_PLAYING, 3000, DO_PAUSE}, {AT_PLAYING, 3000, DO_PC_ENDS, 1}},
+   {"games", "start", "launch 1000", "connect", "games", "games", "display 1", "stop", "games"}},
+
+  {"j_display_in_game_then_pause", PC_IDLE,
+   {{"games", {X}}, {"games", {X}}},
+   {{AT_PLAYING, 3000, DO_DISPLAY}, {AT_PLAYING, 3000, DO_PAUSE}, {AT_PLAYING, 3000, DO_PC_ENDS, 1}},
+   {"games", "start", "launch 1000", "connect", "display 1", "games", "stop", "games"}},
+
+  /* the display of one game is not the one of all, even when the connection is changed as it starts */
+  {"j_own_display_not_saved_for_all", PC_OFF,
+   {{"games", {TRI, DN, DN, X, DN, DN, X, O, X}}, {"sheet"}, {"pick"}, {"alert", {LT, X}}, {"alert", {O}}},
+   {{0}},
+   {"games", "start", "alert: MINI-PC does not answer", "start", "alert: MINI-PC does not answer over the Internet", "games"},
+   .external = "203.0.113.7", .saved_display = DISPLAY_MODE_SMOOTH},
 
   /* a bitrate for one game only, the others keep theirs */
   {"j_own_bitrate", PC_IDLE,
@@ -350,6 +391,12 @@ static const journey k_journeys[] = {
    {"find", "open 192.168.1.24:47989", "pair", "test", "games", "start", "launch 1000", "connect", "stop", "games"},
    .no_pc = true},
 
+  /* A PC of the list added again, which no longer knows this Vita, then given up: it stays as it was. */
+  {"j_known_pc_added_again_given_up", {.answers = true, .paired = false, .pair_result = GS_CANCELLED},
+   {{"games", {O, DN, X, DN, X}}, {"find", {X}}, {"find", {O}}},
+   {{0}},
+   {"games", "find", "pair", "find"}, .still_paired = true},
+
   /* VitaMoon closes on a paused game: the stream ends, the game stays open. */
   {"j_quit_vitamoon_while_paused", PC_IDLE,
    {{"games", {X}}, {"games", {O, DN, DN, DN, DN, DN, X}}},
@@ -395,7 +442,19 @@ static void fire(const bg_event *e) {
       quickmenu_keys(keys, 4);
       break;
     }
+    case DO_DISPLAY: {
+      const unsigned keys[] = {combo, DN, X, O};
+      quickmenu_keys(keys, 4);
+      break;
+    }
+    case DO_LOSE_AND_QUIT: {
+      const unsigned keys[] = {combo, UP, X, X};
+      connection_callbacks.connectionTerminated(-1);
+      quickmenu_keys(keys, 4);
+      break;
+    }
     case DO_RESTART: {
+      preview_pc.fail_connect = e->arg;
       const unsigned keys[] = {combo, UP, UP, UP, UP, X};
       quickmenu_keys(keys, 6);
       break;
@@ -541,6 +600,15 @@ static void check(void) {
       preview_record("pairing files written over");
     bad_key(false);
   }
+  if (cur->saved_display) {
+    static CONFIGURATION saved;
+    config_file_parse(config_path, &saved);
+    if (saved.display_mode != cur->saved_display)
+      preview_record("unexpected display %d in the settings file", saved.display_mode);
+    remove(config_path);
+  }
+  if (cur->still_paired && (known_devices.count != 1 || !known_devices.devices[0].paired))
+    preview_record("unexpected: the PC is no longer in the list");
   if (preview_stream_open() && connection_get_status() != LI_MINIMIZED)
     preview_record("stream left open");
   int n = preview_log_count(), want = 0;
@@ -602,6 +670,10 @@ bool journey_run(const char *name) {
       preview_fake_games();
     }
     bad_key(cur->bad_key);
+    if (cur->saved_display) {
+      static char path[] = PREVIEW_KEY_DIR "/vitamoon.conf";
+      config_path = path;
+    }
     config.away = cur->away;
     config_apply_auto_bitrate(&config);
     g_host_status[0].status = cur->pc.answers ? HOST_ONLINE : HOST_OFFLINE;

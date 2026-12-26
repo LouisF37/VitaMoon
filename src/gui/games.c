@@ -15,12 +15,14 @@
 #include "../log.h"
 #include "../net_address.h"
 #include "../route.h"
+#include "../safe_file.h"
 #include "../sessions.h"
 #include "../text.h"
 #include "../video/stream_stats.h"
 
 #include "client.h"
 #include "errors.h"
+#include "http.h"
 
 #include <pthread.h>
 #include <psp2/kernel/processmgr.h>
@@ -88,7 +90,7 @@ static int set_find(id_set *s, int id) {
     s->read = true;
     char path[512];
     data_path(path, sizeof(path), NULL, s->file);
-    FILE *f = fopen(path, "r");
+    FILE *f = safe_file_read(path);
     int one;
     while (f && s->count < GAMES_MAX && fscanf(f, "%d", &one) == 1)
       s->id[s->count++] = one;
@@ -112,14 +114,15 @@ static bool set_change(id_set *s, int id, bool on) {
     s->id[at] = s->id[--s->count];
   char path[512];
   data_path(path, sizeof(path), NULL, s->file);
-  FILE *f = fopen(path, "w");
+  FILE *f = safe_file_write(path);
   if (!f) {
     LOGW("games", "%s cannot be written: not kept for next time", path);
     return true;
   }
   for (int i = 0; i < s->count; i++)
     fprintf(f, "%d\n", s->id[i]);
-  fclose(f);
+  if (!safe_file_done(f, path, true))
+    LOGW("games", "%s not fully written: not kept for next time", path);
   return true;
 }
 
@@ -144,7 +147,7 @@ static void options_load(void) {
   option_count = 0;
   char path[512], line[96];
   data_path(path, sizeof(path), NULL, "game_options.txt");
-  FILE *f = fopen(path, "r");
+  FILE *f = safe_file_read(path);
   if (!f)
     return;
   while (option_count < GAMES_MAX && fgets(line, sizeof(line), f))
@@ -179,14 +182,15 @@ void games_set_options(const game_options *o) {
   }
   char path[512];
   data_path(path, sizeof(path), NULL, "game_options.txt");
-  FILE *f = fopen(path, "w");
+  FILE *f = safe_file_write(path);
   if (!f) {
     LOGW("games", "the settings of the game are not saved: %s cannot be written", path);
     return;
   }
   for (int i = 0; i < option_count; i++)
     fprintf(f, "%d\t%d\t%d\n", options[i].id, options[i].display, options[i].kbps);
-  fclose(f);
+  if (!safe_file_done(f, path, true))
+    LOGW("games", "the settings of the game are not saved: %s not fully written", path);
 }
 
 /* ---------------- the list ---------------- */
@@ -195,7 +199,7 @@ static bool read_list(const char *pc, const char *file, games_list *out) {
   char path[640], line[400];
   data_path(path, sizeof(path), pc, file);
   memset(out, 0, sizeof(*out));
-  FILE *f = fopen(path, "r");
+  FILE *f = safe_file_read(path);
   if (!f)
     return false;
   bool first = true, ok = true;
@@ -210,7 +214,7 @@ static bool read_list(const char *pc, const char *file, games_list *out) {
 static void write_list(const char *pc, const games_list *g) {
   char path[640];
   data_path(path, sizeof(path), pc, "games.txt");
-  FILE *f = fopen(path, "w");
+  FILE *f = safe_file_write(path);
   if (!f) {
     LOGW("games", "%s cannot be written", path);
     return;
@@ -218,7 +222,7 @@ static void write_list(const char *pc, const games_list *g) {
   fprintf(f, "%s\ncovers\t%s\n", GAMES_HEADER, g->covers);
   for (int i = 0; i < g->count; i++)
     fprintf(f, "game\t%d\t%s\n", g->game[i].id, g->game[i].name);
-  if (fclose(f) != 0)
+  if (!safe_file_done(f, path, true))
     LOGW("games", "%s not fully written", path);
 }
 
@@ -305,8 +309,25 @@ static struct {
   games_list list;             /* what the PC said */
 } up;
 
+/* Asked while a request waits for the PC (http_set_cancel). */
+static bool update_stopped(void) {
+  return up.stop;
+}
+
+static void update_ask(void);
+
 static void *update_main(void *arg) {
   (void)arg;
+  http_set_cancel(update_stopped);
+  update_ask();
+  http_set_cancel(NULL);
+  if (up.state == UPDATE_RUNNING)
+    up.state = UPDATE_FAILED;
+  return NULL;
+}
+
+/* What the thread does; the state stays "running" when the PC gave nothing. */
+static void update_ask(void) {
   sceKernelChangeThreadPriority(sceKernelGetThreadId(), 170);   /* below the menus */
   static SERVER_DATA server;
   static char address[256], resolved[64];
@@ -318,6 +339,7 @@ static void *update_main(void *arg) {
     at = net_resolve_ipv4(address, resolved, sizeof(resolved)) ? resolved : NULL;
   int ret = GS_FAILED;
   if (at && !up.stop) {
+    http_set_connect_timeout(config.away ? HTTP_CONNECT_AWAY_S : HTTP_CONNECT_HOME_S);
     ret = gs_init(&server, at, up.port, up.key_dir, config.save_debug_log ? 3 : 0, true);
     if (ret == GS_UNSUPPORTED_VERSION && config.unsupported_version)
       ret = GS_OK;
@@ -327,8 +349,8 @@ static void *update_main(void *arg) {
   if (ret == GS_OK && !up.stop)
     ret = gs_applist(&server, &apps);
   if (ret != GS_OK || up.stop) {
-    up.state = UPDATE_FAILED;
-    return NULL;
+    xml_free_applist(apps);
+    return;
   }
   /* libgamestream links the games in reverse: put them back in the PC's order */
   int total = 0;
@@ -346,7 +368,6 @@ static void *update_main(void *arg) {
   boxart_prefetch(&server, apps);   /* takes its own copy */
   xml_free_applist(apps);
   up.state = UPDATE_ANSWERED;
-  return NULL;
 }
 
 void games_update_start(void) {
@@ -377,8 +398,16 @@ static void update_join(void) {
   up.state = UPDATE_NONE;
 }
 
-void games_update_stop(void) {
+void games_update_cancel(void) {
   up.stop = true;
+}
+
+bool games_update_running(void) {
+  return up.created && up.state == UPDATE_RUNNING;
+}
+
+void games_update_stop(void) {
+  games_update_cancel();
   update_join();
 }
 

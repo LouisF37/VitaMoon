@@ -12,6 +12,7 @@
 #include "cover_shape.h"
 #include "../config.h"
 #include "../debug.h"
+#include "../log.h"
 #include "../connection.h"
 #include "errors.h"
 
@@ -128,17 +129,21 @@ static uint8_t *decode_and_fit(const char *png, size_t size, unsigned *src_w, un
   return dst;
 }
 
+/* Next to its place first: a cover cut half-way would never be asked for again. */
 static bool write_cover(const char *path, const uint8_t *rgba) {
-  SceUID fd = sceIoOpen(path, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
+  char next[660];
+  snprintf(next, sizeof(next), "%.640s.new", path);
+  SceUID fd = sceIoOpen(next, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
   if (fd < 0)
     return false;
   uint16_t dims[2] = {BOXART_W, BOXART_H};
   bool ok = sceIoWrite(fd, COVER_MAGIC, 4) == 4 &&
             sceIoWrite(fd, dims, sizeof(dims)) == sizeof(dims) &&
             sceIoWrite(fd, rgba, BOXART_W * BOXART_H * 4) == BOXART_W * BOXART_H * 4;
-  sceIoClose(fd);
+  ok = sceIoClose(fd) >= 0 && ok;
+  ok = ok && sceIoRename(next, path) >= 0;
   if (!ok)
-    sceIoRemove(path);
+    sceIoRemove(next);
   return ok;
 }
 
@@ -253,8 +258,10 @@ vita2d_texture *boxart_load_texture(const char *dir, int app_id, bool *blank) {
     uint16_t dims[2];
   } head;
   vita2d_texture *tex = NULL;
+  bool whole = false;
   if (sceIoRead(fd, &head, sizeof(head)) == sizeof(head) && memcmp(head.magic, COVER_MAGIC, 4) == 0 &&
       head.dims[0] == BOXART_W && head.dims[1] == BOXART_H) {
+    whole = true;   /* until its pixels say otherwise */
     tex = vita2d_create_empty_texture(BOXART_W, BOXART_H);
     if (tex) {
       /* covers are drawn scaled: filter them */
@@ -265,11 +272,13 @@ vita2d_texture *boxart_load_texture(const char *dir, int app_id, bool *blank) {
       bool ok = true;
       if (stride == (unsigned)row_bytes) {
         // Rows are contiguous in the texture: one read.
-        ok = sceIoRead(fd, data, row_bytes * BOXART_H) == row_bytes * BOXART_H;
+        ok = whole = sceIoRead(fd, data, row_bytes * BOXART_H) == row_bytes * BOXART_H;
       } else {
         // Padded rows: read whole, then copy each row to its place.
         uint8_t *buf = malloc((size_t)row_bytes * BOXART_H);
-        ok = buf != NULL && sceIoRead(fd, buf, row_bytes * BOXART_H) == row_bytes * BOXART_H;
+        ok = buf != NULL;
+        if (ok)
+          ok = whole = sceIoRead(fd, buf, row_bytes * BOXART_H) == row_bytes * BOXART_H;
         for (int y = 0; ok && y < BOXART_H; y++)
           memcpy(data + (size_t)y * stride, buf + (size_t)y * row_bytes, row_bytes);
         free(buf);
@@ -287,5 +296,11 @@ vita2d_texture *boxart_load_texture(const char *dir, int app_id, bool *blank) {
     }
   }
   sceIoClose(fd);
+  if (!whole) {
+    /* cut while it was written, by a version up to 2.0.0-rc.2: asked for again
+     * at the next update of the games */
+    LOGW("games", "the cover of %d is not whole: thrown away", app_id);
+    sceIoRemove(path);
+  }
   return tex;
 }

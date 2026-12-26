@@ -40,9 +40,10 @@ static size_t _write_curl(void *contents, size_t size, size_t nmemb, void *userp
   size_t realsize = size * nmemb;
   PHTTP_DATA mem = (PHTTP_DATA)userp;
 
-  mem->memory = realloc(mem->memory, mem->size + realsize + 1);
-  if(mem->memory == NULL)
-    return 0;
+  char *bigger = realloc(mem->memory, mem->size + realsize + 1);
+  if (bigger == NULL)
+    return 0;   /* curl stops there; what was received is freed with the rest */
+  mem->memory = bigger;
 
   memcpy(&(mem->memory[mem->size]), contents, realsize);
   mem->size += realsize;
@@ -51,11 +52,14 @@ static size_t _write_curl(void *contents, size_t size, size_t nmemb, void *userp
   return realsize;
 }
 
-/* Longest wait for the PC to accept a connection (TCP and TLS handshake). A PC
- * that is off or asleep never answers; without this limit a request to it
- * blocked the menu for curl's default of up to 300 s. On a home network the
- * connection takes milliseconds; 3 s as in juanjsebgarcia/vita-moonlight. */
-#define CONNECT_TIMEOUT_S 3L
+/* Longest wait for the PC to accept a connection. A PC that is off or asleep
+ * never answers; without this limit a request to it blocked the menu for curl's
+ * default of up to 300 s. 3 s at home as in juanjsebgarcia/vita-moonlight. */
+static volatile long connect_timeout_s = HTTP_CONNECT_HOME_S;
+
+void http_set_connect_timeout(long seconds) {
+  connect_timeout_s = seconds > 0 ? seconds : HTTP_CONNECT_HOME_S;
+}
 
 static bool reuse_connections = false;
 
@@ -66,8 +70,8 @@ void http_set_reuse(bool reuse) {
   reuse_connections = reuse;
 }
 
-/* From memory rather than from files: the key is not in clear on the memory
- * card, and nothing is read from it at each request. */
+/* From memory rather than from files: nothing is read from the memory card at
+ * each request. */
 static void set_pem(CURLoption option, const char *pem) {
   struct curl_blob blob = {.data = (void *)pem, .len = strlen(pem), .flags = CURL_BLOB_COPY};
   CURLcode ret = curl_easy_setopt(curl, option, &blob);
@@ -98,7 +102,6 @@ int http_init(const char *cert_pem, const char *key_pem, int logLevel) {
   curl_easy_setopt(curl, CURLOPT_FAILONERROR, 1L);
   curl_easy_setopt(curl, CURLOPT_SSL_SESSIONID_CACHE, reuse_connections ? 1L : 0L);
   curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
-  curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, CONNECT_TIMEOUT_S);
 
   pthread_mutex_unlock(&curl_lock);
   return GS_OK;
@@ -110,20 +113,47 @@ int http_request(char* url, PHTTP_DATA data) {
   return http_request_timeout(url, data, HTTP_REQUEST_TIMEOUT);
 }
 
-/* What http_set_cancel() asked for, and the thread it is for: the covers are
- * downloaded meanwhile from another one. */
-static bool (*thread_cancel)(void) = NULL;
-static pthread_t cancel_thread;
+/* What http_set_cancel() asked for, by thread: the menus start a game while
+ * another thread updates the games, and a third downloads the covers. */
+#define CANCEL_THREADS 4
+static struct {
+  bool (*cancel)(void);   /* NULL: a free place */
+  pthread_t thread;
+} cancels[CANCEL_THREADS];
+static pthread_mutex_t cancels_lock = PTHREAD_MUTEX_INITIALIZER;
 
 void http_set_cancel(bool (*cancel)(void)) {
-  thread_cancel = NULL;
-  cancel_thread = pthread_self();
-  thread_cancel = cancel;
+  int place = -1;
+  pthread_mutex_lock(&cancels_lock);
+  for (int i = 0; i < CANCEL_THREADS; i++) {
+    if (cancels[i].cancel && pthread_equal(pthread_self(), cancels[i].thread)) {
+      place = i;
+      break;
+    }
+    if (!cancels[i].cancel && place < 0)
+      place = i;
+  }
+  if (place >= 0) {
+    cancels[place].cancel = cancel;
+    cancels[place].thread = pthread_self();
+  }
+  pthread_mutex_unlock(&cancels_lock);
+}
+
+static bool (*cancel_of_this_thread(void))(void) {
+  bool (*cancel)(void) = NULL;
+  pthread_mutex_lock(&cancels_lock);
+  for (int i = 0; i < CANCEL_THREADS && !cancel; i++)
+    if (cancels[i].cancel && pthread_equal(pthread_self(), cancels[i].thread))
+      cancel = cancels[i].cancel;
+  pthread_mutex_unlock(&cancels_lock);
+  return cancel;
 }
 
 int http_request_timeout(char* url, PHTTP_DATA data, long timeout_s) {
-  if (thread_cancel && pthread_equal(pthread_self(), cancel_thread))
-    return http_request_cancelable(url, data, timeout_s, thread_cancel);
+  bool (*cancel)(void) = cancel_of_this_thread();
+  if (cancel)
+    return http_request_cancelable(url, data, timeout_s, cancel);
   pthread_mutex_lock(&curl_lock);
   int ret = http_request_unlocked(url, data, timeout_s);
   pthread_mutex_unlock(&curl_lock);
@@ -169,7 +199,10 @@ static int http_request_unlocked(char* url, PHTTP_DATA data, long timeout_s) {
   }
   curl_easy_setopt(curl, CURLOPT_WRITEDATA, data);
   curl_easy_setopt(curl, CURLOPT_URL, url);
-  curl_easy_setopt(curl, CURLOPT_TIMEOUT, timeout_s);
+  long connect_s = connect_timeout_s;
+  curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, connect_s);
+  curl_easy_setopt(curl, CURLOPT_TIMEOUT,
+                   timeout_s > 0 && connect_s > HTTP_CONNECT_HOME_S ? timeout_s + connect_s - HTTP_CONNECT_HOME_S : timeout_s);
   curl_easy_setopt(curl, CURLOPT_FORBID_REUSE, reuse_connections ? 0L : 1L);
 
   // The log names the request without its query, which holds the client's

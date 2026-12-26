@@ -35,6 +35,14 @@ void http_cleanup();
 PHTTP_DATA http_create_data();
 /* Seconds a request may take in all, unless it asks for its own limit. */
 #define HTTP_REQUEST_TIMEOUT 10
+/* The longest wait for the PC to accept a connection (TCP and TLS handshake), 3 s
+ * unless set: at home it takes milliseconds; far away, on a Wi-Fi that loses
+ * packets, a lost one alone costs 1 s, the next 2 s more. What is given above
+ * HTTP_CONNECT_HOME_S is added to the time of the whole request. For the
+ * requests that follow, on every thread. */
+#define HTTP_CONNECT_HOME_S 3
+#define HTTP_CONNECT_AWAY_S 8
+void http_set_connect_timeout(long seconds);
 /* Gives up after HTTP_REQUEST_TIMEOUT seconds. */
 int http_request(char* url, PHTTP_DATA data);
 /* As http_request, with its own limit in seconds (0 waits for ever). */
@@ -43,7 +51,8 @@ int http_request_timeout(char* url, PHTTP_DATA data, long timeout_s);
  * request waits (on the calling thread): true stops it, GS_CANCELLED. */
 int http_request_cancelable(char* url, PHTTP_DATA data, long timeout_s, bool (*cancel)(void));
 /* The same for every request made from the calling thread, until it is set
- * back to NULL: the start of a game, which the user can cancel at any time.
+ * back to NULL: the start of a game, which the user can cancel at any time, or
+ * the update of the games, which a start interrupts. Each thread has its own.
  * cancel() may draw: it is called on this thread. */
 void http_set_cancel(bool (*cancel)(void));
 void http_free_data(PHTTP_DATA data);

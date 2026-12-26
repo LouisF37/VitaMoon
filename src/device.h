@@ -10,6 +10,8 @@ struct device_info {
   char internal[256];   // address on the home network (Home connection)
   char external[256];   // address of the home box on the Internet, an IP or a name (Away connection)
   char mac[18]; // XX:XX:XX:XX:XX:XX\0
+  char host[64];        // the PC's own name, which it announces on the network ("" not known yet): the
+                        // name above is the user's, once renamed or when the address was typed
 };
 
 typedef struct device_infos device_infos_t;
@@ -32,8 +34,11 @@ bool update_device(device_info_t *info);
 void load_all_known_devices();
 bool load_device_info(device_info_t *info);
 void save_device_info(const device_info_t *info);
-bool remove_device(const char *name);
+bool remove_device(const char *name);   /* name may be the one in the list */
 /* Renames a saved host: its folder holds the pairing keys, so the folder is
  * renamed rather than recreated. False if the name is unusable or taken. */
 bool rename_device(device_info_t *info, const char *new_name);
 void device_file_path(char *out, const char *dir);
+/* The PC has answered under this name: kept, to hear it on the network whatever
+ * the user calls it. */
+void device_learn_host(device_info_t *info, const char *host);

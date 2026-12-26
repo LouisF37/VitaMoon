@@ -13,6 +13,7 @@
 #include "sessions.h"
 #include "config.h"
 #include "log.h"
+#include "safe_file.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -38,7 +39,7 @@ static void load(void) {
   loaded = true;
   char path[512], line[512];
   file_path(path, sizeof(path));
-  FILE *f = fopen(path, "r");
+  FILE *f = safe_file_read(path);
   if (!f)
     return;
   if (fgets(line, sizeof(line), f) && strncmp(line, SESSIONS_HEADER, strlen(SESSIONS_HEADER)) == 0) {
@@ -58,7 +59,7 @@ static void load(void) {
 static void save(void) {
   char path[512], line[512];
   file_path(path, sizeof(path));
-  FILE *f = fopen(path, "w");
+  FILE *f = safe_file_write(path);
   if (!f) {
     LOGW("sessions", "%s cannot be written", path);
     return;
@@ -66,7 +67,7 @@ static void save(void) {
   bool ok = fprintf(f, "%s\n", SESSIONS_HEADER) > 0;
   for (int i = 0; i < count && ok; i++)
     ok = session_format(&list[i], line, sizeof(line)) < 0 || fputs(line, f) >= 0;
-  if (fclose(f) != 0 || !ok)
+  if (!safe_file_done(f, path, ok))
     LOGW("sessions", "%s not fully written", path);
   had_file = true;
 }

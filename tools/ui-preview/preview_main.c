@@ -75,10 +75,19 @@ void vitapower_start(void) {}
 void vitapower_stop(void) {}
 void vitavideo_show_poor_net_indicator(void) {}
 void vitavideo_hide_poor_net_indicator(void) {}
-void vitavideo_request_display_mode(int mode) {}
+void vitavideo_request_display_mode(int mode) { preview_record("display %d", mode); }
 void stream_stats_on_conn_status(bool poor) {}
 void save_device_info(const device_info_t *info) {}
-bool update_device(device_info_t *info) { return true; }
+bool update_device(device_info_t *info) {
+  device_info_t *known = find_device(info->name);
+  if (!known)
+    return false;
+  known->paired = info->paired;
+  snprintf(known->internal, sizeof(known->internal), "%s", info->internal);
+  known->port = info->port;
+  return true;
+}
+void device_learn_host(device_info_t *info, const char *host) { snprintf(info->host, sizeof(info->host), "%s", host); }
 bool remove_device(const char *name) {
   for (int i = 0; i < known_devices.count; i++) {
     if (strcmp(known_devices.devices[i].name, name) != 0)
@@ -874,6 +883,14 @@ static void scenario_messages_pairing(void) {
   shell_run();
 }
 
+/* The Vita refuses its keyboard: the message of ime.c, which the preview does not
+ * build. */
+static void scenario_messages_keyboard(void) {
+  snap("message_8_keyboard");
+  preview_wait(2);
+  kit_error(tr("The keyboard did not open"), "%s", tr("Close VitaMoon, open it again, then try once more."));
+}
+
 static void scenario_messages_other(void) {
   fake_all();
   preview_pc.running = 1002;
@@ -1050,7 +1067,7 @@ static const struct {
   {"games_hidden", scenario_games_hidden}, {"update", scenario_update}, {"pcs", scenario_pcs}, {"sessions", scenario_sessions}, {"sessions_none", scenario_sessions_none},
   {"settings", scenario_settings}, {"settings_all", scenario_settings_all}, {"help", scenario_help},
   {"start", scenario_start}, {"messages", scenario_messages}, {"messages_start", scenario_messages_start},
-  {"messages_other", scenario_messages_other}, {"messages_pairing", scenario_messages_pairing}, {"first_launch", scenario_first_launch},
+  {"messages_other", scenario_messages_other}, {"messages_pairing", scenario_messages_pairing}, {"messages_keyboard", scenario_messages_keyboard}, {"first_launch", scenario_first_launch},
   {"add_pc", scenario_add_pc_screens}, {"quickmenu", scenario_quickmenu}, {"net_warning", scenario_net_warning},
   {"sky", scenario_sky}, {"tour", scenario_tour}, {"tour_next", scenario_tour_next},
 };

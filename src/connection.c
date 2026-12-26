@@ -34,7 +34,7 @@
 #include <psp2/kernel/processmgr.h>
 #include "reconnect.h"
 
-static int connection_status = LI_DISCONNECTED;
+static volatile int connection_status = LI_DISCONNECTED;
 
 /* How the last stream ended (connection_was_lost()). Written under
  * terminate_lock, read by the menus once the status is LI_DISCONNECTED. */
@@ -167,27 +167,36 @@ int connection_paired() {
   return 0;
 }
 
+/* A pause and a resume wait for an end that is under way (terminate_lock): up
+ * to 2.0.0-rc.2, a player who paused a picture that had just frozen turned the
+ * loss into a pause, and the stream was not connected again. */
 int connection_minimize() {
+  pthread_mutex_lock(&terminate_lock);
   if (connection_status != LI_CONNECTED) {
     vita_debug_log("connection_minimize error: %d\n", connection_status);
+    pthread_mutex_unlock(&terminate_lock);
     return -1;
   }
   pause_output();
   connection_status = LI_MINIMIZED;
   LOGI("stream", "paused");
   stream_stats_on_pause();
+  pthread_mutex_unlock(&terminate_lock);
   return 0;
 }
 
 int connection_resume() {
+  pthread_mutex_lock(&terminate_lock);
   if (connection_status != LI_MINIMIZED) {
     vita_debug_log("connection_resume error: %d\n", connection_status);
+    pthread_mutex_unlock(&terminate_lock);
     return -1;
   }
   start_output();
   connection_status = LI_CONNECTED;
   stream_stats_on_resume();
   LOGI("stream", "resumed");
+  pthread_mutex_unlock(&terminate_lock);
   return 0;
 }
 

@@ -29,6 +29,7 @@
 #include "input/vita.h"
 #include "debug.h"
 #include "log.h"
+#include "safe_file.h"
 #include "text.h"
 
 extern char* strdup(const char*);
@@ -222,6 +223,7 @@ static int ini_handle(void *out, const char *section, const char *name,
 }
 
 bool config_file_parse(char* filename, PCONFIGURATION config) {
+  safe_file_recover(filename);
   return ini_parse(filename, ini_handle, config);
 }
 
@@ -277,7 +279,7 @@ void config_sanitize(PCONFIGURATION config) {
 }
 
 void config_save(const char* filename, PCONFIGURATION config) {
-  FILE* fd = fopen(filename, "w");
+  FILE* fd = safe_file_write(filename);
   if (fd == NULL) {
     /* The settings stay as they are in memory; closing the app over a file
      * that cannot be written lost what was on screen, a stream included. */
@@ -367,7 +369,8 @@ void config_save(const char* filename, PCONFIGURATION config) {
   write_config_int(fd, "offset",  config->special_keys.offset);
   write_config_int(fd, "size",    config->special_keys.size);
 
-  fclose(fd);
+  if (!safe_file_done(fd, filename, true))
+    LOGE("config", "the settings are not saved: %s not fully written", filename);
 }
 
 /*

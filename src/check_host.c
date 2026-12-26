@@ -9,6 +9,7 @@
 
 #include "check_host.h"
 #include "device.h"
+#include "device_name.h"
 #include "config.h"
 #include "route.h"
 #include "net_address.h"
@@ -44,14 +45,18 @@ static SceUID host_scan_thread_ids[MAX_SCAN_THREADS];
 static int host_scan_thread_count = 0;
 
 // Forward declaration
-static bool ping_host(const char *ip, uint16_t port);
+/* How long a PC is waited for: over the Internet, one packet lost on a poor
+ * Wi-Fi costs a second. */
+#define PING_HOME_S 1
+#define PING_AWAY_S 3
+static bool ping_host(const char *ip, uint16_t port, int seconds);
 
 static volatile int scan_mdns_found = 0;
 static char scan_mdns_found_ip[64] = "";
 static char scan_mdns_hostname_ref[256] = "";
 
 static void scan_mdns_found_cb(int idx, const char* host, const char* pcname, const char* ip, int port) {
-    if (strcmp(pcname, scan_mdns_hostname_ref) == 0) {
+    if (device_same_host(pcname, scan_mdns_hostname_ref)) {
         TEXT_SET(scan_mdns_found_ip, ip);
         scan_mdns_found = 1;
     }
@@ -146,7 +151,7 @@ static bool internet_answers(int i, const device_info_t *info) {
     }
     if (!scan_running())
         return false;
-    bool answers = ping_host(internet_ip[i], info->port);
+    bool answers = ping_host(internet_ip[i], info->port, PING_AWAY_S);
     if (!answers && now - internet_lookup_us[i] >= INTERNET_LOOKUP_EVERY_US)
         internet_ip[i][0] = '\0';   /* looked up again next round */
     return answers;
@@ -167,7 +172,10 @@ static void scan_sleep(int ms) {
 static void listen_for(const device_info_t *info) {
     scan_mdns_found = 0;
     scan_mdns_found_ip[0] = '\0';
-    TEXT_SET(scan_mdns_hostname_ref, info->name);
+    // The name it announces, not the one the user gave it: up to 2.0.0-rc.2 a PC
+    // renamed, or added by its address, was never heard, so a new address from
+    // the box was never found.
+    TEXT_SET(scan_mdns_hostname_ref, info->host[0] ? info->host : info->name);
     udp_sniffer_vita_set_callback(scan_mdns_found_cb);
     // The PCs answer each question once: ask again for each PC, or only the
     // first round of a scan would hear them.
@@ -186,7 +194,7 @@ static void listen_for(const device_info_t *info) {
  * Home offers it as the home address). */
 static void check_away(int i, device_info_t *info) {
     bool heard = scan_mdns_found != 0;
-    bool home_answers = !heard && route_is_private_ipv4(info->internal) && ping_host(info->internal, info->port);
+    bool home_answers = !heard && route_is_private_ipv4(info->internal) && ping_host(info->internal, info->port, PING_HOME_S);
     if (!scan_running())
         return;
     if (heard || home_answers) {
@@ -210,7 +218,7 @@ static bool check_home(int i, device_info_t *info) {
     extern int pending_ip_update_idx;
     extern char pending_ip_update[64];
 
-    if (scan_mdns_found && ping_host(scan_mdns_found_ip, info->port)) {
+    if (scan_mdns_found && ping_host(scan_mdns_found_ip, info->port, PING_HOME_S)) {
         if (strcmp(scan_mdns_found_ip, info->internal) != 0) {
             set_status(i, HOST_IP_CHANGED, scan_mdns_found_ip, false, false, "found at a new address", info->name);
             pending_ip_update_idx = i;
@@ -224,7 +232,7 @@ static bool check_home(int i, device_info_t *info) {
     }
     if (!scan_running())
         return true;
-    if (ping_host(info->internal, info->port)) {
+    if (ping_host(info->internal, info->port, PING_HOME_S)) {
         set_status(i, HOST_ONLINE, info->internal, false, false, "answers at its address", info->name);
         if (route_is_private_ipv4(info->internal))
             ask_public_ip();
@@ -345,7 +353,7 @@ void stop_host_scan_thread() {
 // struct host_status and the defines live in check_host.h
 
 // Tries to connect to the host's IP and port; true if it answers
-static bool ping_host(const char *ip, uint16_t port) {
+static bool ping_host(const char *ip, uint16_t port, int seconds) {
     int sock = socket(AF_INET, SOCK_STREAM, 0);
     if (sock < 0) return false;
     struct sockaddr_in addr = {0};
@@ -356,16 +364,16 @@ static bool ping_host(const char *ip, uint16_t port) {
         return false;
     }
     // Non-blocking, so that a scan asked to stop does not wait for the answer:
-    // up to 1 s, looked at every 100 ms (as moonlight-common-c on the Vita).
-    // The 1 s timeouts stay, should the socket refuse to be non-blocking.
-    struct timeval tv = { .tv_sec = 1, .tv_usec = 0 };
+    // looked at every 100 ms (as moonlight-common-c on the Vita). The timeouts
+    // stay, should the socket refuse to be non-blocking.
+    struct timeval tv = { .tv_sec = seconds, .tv_usec = 0 };
     setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tv, sizeof tv);
     setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, (const char*)&tv, sizeof tv);
     int on = 1;
     setsockopt(sock, SOL_SOCKET, SO_NONBLOCK, (const char *)&on, sizeof on);
     bool answers = connect(sock, (struct sockaddr*)&addr, sizeof(addr)) == 0;
     if (!answers && (errno == EINPROGRESS || errno == EWOULDBLOCK || errno == EAGAIN)) {
-        for (int t = 0; t < 10 && scan_running(); t++) {
+        for (int t = 0; t < seconds * 10 && scan_running(); t++) {
             struct pollfd pfd = { .fd = sock, .events = POLLOUT, .revents = 0 };
             int ready = poll(&pfd, 1, 100);
             if (ready < 0)

@@ -151,9 +151,13 @@ static bool unpack(vpk *v, const vpk_file *f, sink *s) {
     ok = inflateInit2(&z, -MAX_WBITS) == Z_OK;
     int ret = Z_OK;
     while (ok && ret != Z_STREAM_END) {
-      if (z.avail_in == 0) {
+      /* Nothing left to read is not the end: zlib may still have content to
+       * give. It answers Z_BUF_ERROR when it has none and wants more. (Up to
+       * 2.0.0-rc.2 such a file was called damaged: some of a little more than
+       * a multiple of 64 KB, very repetitive at their end.) */
+      if (z.avail_in == 0 && left) {
         uint32_t n = left < ROOM ? left : ROOM;
-        ok = n > 0 && fread(in, 1, n, v->f) == n;
+        ok = fread(in, 1, n, v->f) == n;
         z.next_in = in;
         z.avail_in = n;
         left -= n;

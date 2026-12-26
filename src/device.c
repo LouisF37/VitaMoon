@@ -1,9 +1,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <pthread.h>
-#include <dirent.h>
-#include <unistd.h>
-#include <sys/stat.h>
 #include <ini.h>
 #include <psp2/io/fcntl.h>
 #include <psp2/io/stat.h>
@@ -14,6 +11,8 @@
 #include "device_name.h"
 #include "debug.h"
 #include "config.h"
+#include "log.h"
+#include "safe_file.h"
 #include "text.h"
 
 #define DEVICE_FILE "device.ini"
@@ -45,7 +44,12 @@ bool rename_device(device_info_t *info, const char *new_name) {
   return true;
 }
 
-bool remove_device(const char *name) {
+bool remove_device(const char *in_list) {
+  // A copy: the menus give the name kept in the list, whose place the next PC
+  // takes below. Up to 2.0.0-rc.2 the folder of that one was deleted, its
+  // pairing with it, and the folder of the PC to forget stayed.
+  char name[sizeof(((device_info_t *)0)->name)];
+  TEXT_SET(name, in_list);
   // Its folder is emptied below: never for a name that would point elsewhere.
   if (!device_name_valid(name))
     return false;
@@ -74,20 +78,30 @@ bool remove_device(const char *name) {
   char file_path[512];
   device_file_path(file_path, name);
   sceIoRemove(file_path); // Deletes device.ini
-  // Delete every file in the folder before removing the folder
-  SceIoDirent dirent;
-  SceUID dfd = sceIoDopen(dir_path);
-  if (dfd >= 0) {
+  // Delete every file in the folder before removing the folder. Again when it is
+  // not empty yet: files deleted while a folder is read can make it miss some.
+  bool gone = false;
+  for (int tries = 0; tries < 3 && !gone; tries++) {
+    SceIoDirent dirent;
+    memset(&dirent, 0, sizeof(dirent));
+    SceUID dfd = sceIoDopen(dir_path);
+    if (dfd < 0)
+      break;
     while (sceIoDread(dfd, &dirent) > 0) {
-      if (strcmp(dirent.d_name, ".") == 0 || strcmp(dirent.d_name, "..") == 0) continue;
-      char full_path[sizeof(dir_path) + sizeof(dirent.d_name) + 1];
-      snprintf(full_path, sizeof(full_path), "%s/%s", dir_path, dirent.d_name);
-      sceIoRemove(full_path);
+      if (strcmp(dirent.d_name, ".") != 0 && strcmp(dirent.d_name, "..") != 0) {
+        char full_path[sizeof(dir_path) + sizeof(dirent.d_name) + 1];
+        snprintf(full_path, sizeof(full_path), "%s/%s", dir_path, dirent.d_name);
+        sceIoRemove(full_path);
+      }
+      memset(&dirent, 0, sizeof(dirent));
     }
     sceIoDclose(dfd);
+    gone = sceIoRmdir(dir_path) >= 0;
   }
-  sceIoRmdir(dir_path);
-  vita_debug_log("remove_device: device %s removed from memory and disk\n", name);
+  if (gone)
+    LOGI("host", "%s forgotten", name);
+  else
+    LOGW("host", "%s forgotten, but its folder could not be emptied", name);
   return true;
 }
 
@@ -126,6 +140,8 @@ static int device_ini_handle(void *out, const char *section, const char *name,
     TEXT_SET(info->mac, value);
   } else if (strcmp(name, "port") == 0) {
     info->port = INT(value);
+  } else if (strcmp(name, "host") == 0) {   // since 2.0.0-rc.3
+    TEXT_SET(info->host, value);
   }
   // "prefer_external" (up to 1.5) is no longer read: the Connection setting
   // chooses the address (route.h).
@@ -169,6 +185,7 @@ device_info_t* append_device(device_info_t *info) {
   snprintf(p->internal, sizeof(p->internal), "%s", info->internal);
   snprintf(p->external, sizeof(p->external), "%s", info->external);
   snprintf(p->mac, sizeof(p->mac), "%s", info->mac);
+  TEXT_SET(p->host, info->host);
   p->port = info->port;
   vita_debug_log("append_device: device %s is added to the list\n", p->name);
 
@@ -190,6 +207,8 @@ bool update_device(device_info_t *info) {
   // the saved one is kept.
   if (info->external[0])
     snprintf(p->external, sizeof(p->external), "%s", info->external);
+  if (info->host[0])
+    TEXT_SET(p->host, info->host);
   p->port = info->port;
   devices_unlock();
   return true;
@@ -227,6 +246,15 @@ void load_all_known_devices() {
   return;
 }
 
+void device_learn_host(device_info_t *info, const char *host) {
+  if (!device_host_usable(host) || device_same_host(info->host, host))
+    return;
+  devices_lock();
+  TEXT_SET(info->host, host);
+  devices_unlock();
+  save_device_info(info);
+}
+
 bool load_device_info(device_info_t *info) {
   char path[512] = {0};
   device_file_path(path, info->name);
@@ -234,6 +262,7 @@ bool load_device_info(device_info_t *info) {
 
   // for backward compatibility
   info->port = 47989;
+  safe_file_recover(path);
   int ret = ini_parse(path, device_ini_handle, info);
   if (!ret) {
     vita_debug_log("load_device_info: device found (%d):\n", ret);
@@ -258,10 +287,9 @@ void save_device_info(const device_info_t *info) {
 
   // The MAC is no longer looked up via ARP; only the one in info->mac is saved.
 
-  FILE* fd = fopen(path, "w");
+  FILE* fd = safe_file_write(path);
   if (!fd) {
-    // FIXME
-    vita_debug_log("save_device_info: cannot open device file\n");
+    LOGE("host", "%s is not saved: its file could not be opened", info->name);
     return;
   }
 
@@ -282,6 +310,9 @@ void save_device_info(const device_info_t *info) {
   vita_debug_log("save_device_info: port = %d\n", info->port);
   write_int(fd, "port", info->port);
 
-  fclose(fd);
-  vita_debug_log("save_device_info: file closed\n");
+  if (info->host[0])
+    write_string(fd, "host", info->host);
+
+  if (!safe_file_done(fd, path, true))
+    LOGE("host", "%s is not saved: its file could not be written", info->name);
 }
