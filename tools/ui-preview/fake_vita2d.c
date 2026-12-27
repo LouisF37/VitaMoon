@@ -220,16 +220,8 @@ void vita2d_draw_fill_circle(float x, float y, float radius, unsigned int color)
 void vita2d_draw_array(SceGxmPrimitiveType mode, const vita2d_color_vertex *v, size_t count) {
   if (count < 2)
     return;
-  if (mode == SCE_GXM_PRIMITIVE_LINES) {
-    cairo_set_line_width(cr, 1.0);
-    for (size_t i = 0; i + 1 < count; i += 2) {
-      set_color(v[i].color);
-      cairo_move_to(cr, v[i].x, v[i].y);
-      cairo_line_to(cr, v[i + 1].x, v[i + 1].y);
-      cairo_stroke(cr);
-    }
-    return;
-  }
+  if (mode == SCE_GXM_PRIMITIVE_LINES)
+    return;   /* a Vita draws nothing: vita2d leaves the polygon mode on filled triangles */
   if (mode == SCE_GXM_PRIMITIVE_TRIANGLE_FAN) {
     /* one colour, or a gradient from the top to the bottom */
     size_t hi = 1, lo = 1;

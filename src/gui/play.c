@@ -430,11 +430,10 @@ static start_settings read_start_settings(void) {
 }
 
 /* A display chosen in the settings during a pause: Smooth and Lowest latency
- * follow each other in the same stream, as from the in-game menu. Paced needs a
- * new one. */
+ * follow each other in the same stream, as from the in-game menu. */
 static void follow_display(void) {
   int was = started_with.display_mode, now = config.display_mode;
-  if (was == now || was == DISPLAY_MODE_PACED || now == DISPLAY_MODE_PACED)
+  if (was == now)
     return;
   LOGI("stream", "display changed during the pause: %d, now %d", was, now);
   vitavideo_request_display_mode(now);

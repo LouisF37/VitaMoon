@@ -25,27 +25,33 @@
 #define K_MENU_W      176
 #define K_MENU_Y      64
 #define K_MENU_STEP   56
+#define K_MENU_H      48
 #define K_RULE_X      216
 #define K_X           232     /* left edge of the content */
 #define K_RIGHT       936
 #define K_W           (K_RIGHT - K_X)
-#define K_TITLE_BASE  84      /* baseline of a page's title */
-#define K_TOP         112     /* lists and cards start here... */
-#define K_BOTTOM      496     /* ... and end here */
+#define K_TOP         64      /* lists and cards start here, level with the menu... */
+#define K_TOP_UNDER   112     /* ... or under tabs, or the title of a page that the menu does not name */
+#define K_BOTTOM      480     /* ... and end here: the hints stay apart */
+#define K_TITLE_BASE  84      /* baseline of such a title */
 #define K_ROW_H       48
 #define K_ROW_STEP    56
 #define K_LIST_W      344
-#define K_CARD_X      600
-#define K_CARD_W      336
-#define K_CARD_H      (K_BOTTOM - K_TOP)
+#define K_LIST_H      (K_BOTTOM - K_TOP)
+/* Under tabs, seven rows: whole ones, down to K_BOTTOM. */
+#define K_TIGHT_H     46
+#define K_TIGHT_STEP  54
+#define K_TIGHT_LIST  (6 * K_TIGHT_STEP + K_TIGHT_H)
+#define K_CARD_X      604
+#define K_CARD_W      332
+#define K_CARD_PAD    20
 #define K_SHEET_X     568
 #define K_SHEET_Y     64
 #define K_SHEET_W     368
-#define K_SHEET_H     432
 #define K_HINT_BASE   524
 
 /* ---- colours (they follow the theme) ---- */
-#define KC_PANEL      theme_alpha(th_pal.panel, 236)
+#define KC_PANEL      theme_alpha(th_pal.panel, 178)   /* the sky shows through a little */
 #define KC_ROW_ON     RGBA8(255, 255, 255, 26)     /* over the panel, for the selected row */
 #define KC_EDGE       RGBA8(255, 255, 255, 26)
 #define KC_LINE       RGBA8(255, 255, 255, 23)
@@ -105,9 +111,16 @@ float kit_follow(int key, float target);
 void kit_panel(float x, float y, float w, float h, float r);
 void kit_icon(const char *icon, float cx, float cy, int size, unsigned int color);
 int  kit_icon_width(const char *icon, int size);
+/* The title of a page inside a section. The sections have none: the menu says
+ * where one is. */
 void kit_title(const char *title);
-/* Text in a pill, at the right of the title; dot: a colour, 0 for none. */
-void kit_pill(const char *text, unsigned int dot);
+/* Text in a pill of the top bar, before the Wi-Fi; dot: a colour, 0 for none.
+ * from: it never starts before this x (0: right after the name). */
+void kit_pill(const char *text, unsigned int dot, float from);
+/* The card on the right, as tall as what it says: `bottom` is the baseline that
+ * would come after its last line. It is drawn first; it grows at once and
+ * shrinks smoothly, so that no text is ever out of it. */
+void kit_card(float y, float bottom);
 /* Small green (or `color`) label in its own shape; returns its width. */
 int  kit_tag(float x, float cy, const char *text, unsigned int color);
 /* A button; main: filled with the theme's colour. Returns its width. */
@@ -117,6 +130,8 @@ int  kit_button_width(const char *icon, const char *label);
 void kit_step(float x, float cy, int number);
 /* Text on several lines of `line` px; returns the baseline after the last. */
 float kit_text(float x, float base, int size, unsigned int color, const char *text, int max_w, int max_lines, float line);
+/* The same baseline, nothing drawn: to know how tall a card must be. */
+float kit_text_end(float base, int size, const char *text, int max_w, int max_lines, float line);
 /* "Label ........ value" with a line under it, in a card. */
 void kit_pair(float x, float y, float w, const char *label, const char *value);
 void kit_bar(float x, float y, float w, float h, float part);

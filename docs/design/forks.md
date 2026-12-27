@@ -47,8 +47,8 @@ Architecture rework tested on a Vita, plus a relay mode for play over the intern
 | Item | Taken | Notes |
 |---|---|---|
 | Receive, decode, present and audio decoupled | yes | decoding on moonlight-common-c's threads |
-| Timestamp-paced presentation (12 ms buffer) | yes, reworked | *Paced* display with an adaptive anchor (`src/video/pacing.c`) |
-| 4-frame decoded queue | yes | in *Paced* mode |
+| Timestamp-paced presentation (12 ms buffer) | until 2.0.0-rc.3 | the *Paced* display, with an adaptive anchor: measured once, no gain, removed |
+| 4-frame decoded queue | until 2.0.0-rc.3 | with the *Paced* display |
 | Slow Opus decoder capability, 60 ms audio catch-up | yes | classic audio mode |
 | moonlight-common-c update and NEON FEC | yes | newer upstream commit (e2722dc) |
 | CPU cores per role, pthreads for the workers | yes | `src/thread_policy.c` |
@@ -115,4 +115,4 @@ rest was read for what a Vita client needs whatever the protocol.
 | Delay probes: decoder hold, receive backlog, audio gaps, presentation order | mostly | VitaMoon's per-second CSV has decoder hold, receive and queue times, audio buffer and gaps, late and repeated frames |
 | Button-press-to-picture meter (`PIPE/PRESS`: matches a press to the next big frame) | yes, reworked | 1.1.0-beta.1: VitaMoon presses A itself and watches a test page turn white (quick menu > *Measure the delay*), so no frame has to be guessed |
 | Microphone, PSN, console wake-up over the Internet | no | not in the Moonlight protocol, or done by Sunshine |
-| Latency presets that change several settings at once | yes | *Profile* (Smooth, Paced, Lowest latency; *Original* until 1.6.0-beta.3) |
+| Latency presets that change several settings at once | yes | *Profile*, until 2.0: the *Display* setting took its place |

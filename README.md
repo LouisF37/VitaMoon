@@ -28,7 +28,7 @@ with the smooth display, instead of 97 in version 1.0.0
 | | |
 |---|---|
 | **To play** | [1.7.0-rc.1](../../releases/tag/v1.7.0-rc.1), the version candidate of 1.7: its betas were played for weeks, and a picture crosses the Vita twice as fast as in [1.5.0](../../releases/tag/v1.5.0), the last final version |
-| **To try what is coming** | [2.0.0-rc.3](../../releases/tag/v2.0.0-rc.3), the version candidate of 2.0: a new interface, and a version that updates itself. Checked on a PC, not on a Vita yet: keep the file of the version you play with, you can go back to it |
+| **To try what is coming** | [2.0.0-rc.4](../../releases/tag/v2.0.0-rc.4), the version candidate of 2.0: a new interface, and a version that updates itself. Checked on a PC, not on a Vita yet: keep the file of the version you play with, you can go back to it |
 | **To follow the project** | [the journey](docs/HISTORY.md), every version since the first, what it brought and what its tests showed · [en français](docs/HISTORIQUE.md) |
 | **To use it** | [the guide](docs/GUIDE.md) · [en français](docs/GUIDE-FR.md) |
 | **To find a document** | [docs/](docs/README.md): guides, history, tests, design, building |
@@ -49,18 +49,18 @@ with the smooth display, instead of 97 in version 1.0.0
   <img src="docs/screenshots/themes.png" alt="The five colour themes: Eclipse, Night, Dawn, Aurora, Twilight" width="97%"/>
 </div>
 
-<sub>Version 2.0.0-rc.1 (the screens are the same in rc.3), rendered on a PC by `tools/ui-preview` with sample data: the names, addresses and
+<sub>Version 2.0.0-rc.4, rendered on a PC by `tools/ui-preview` with sample data: the names, addresses and
 figures are not real measurements, and the covers are drawn for the occasion.</sub>
 
 ## Features
 
-- **Three displays**: *Smooth*, one picture for each refresh of the screen, drawn just in time; *Lowest
-  latency*, the newest picture at once; *Paced*, the PC's own rhythm for an irregular connection. Chosen for all
-  the games, or for one of them.
+- **Two displays**: *Smooth*, one picture for each refresh of the screen, drawn just in time; *Lowest
+  latency*, the newest picture at once. Chosen for all the games, or for one of them.
 - **Built for the Vita's Wi-Fi**: waits a moment for late packets instead of freezing the picture, decodes
   away from the network, spreads the work over the three cores, asks again for what is lost, and says when the
   Vita's own settings get in the way.
-- **Sound with little delay**, in small blocks, with a reserve that grows only as much as the link needs.
+- **Sound with little delay**, in small blocks, with a reserve that follows what the link asked for in the last quarter
+  of an hour.
 - **A guided first launch**: find the PC, pair with it, test the connection.
 - **At home and away**: two addresses and two bitrates for each PC, and VitaMoon notices when to change. The PC
   is woken up when a game is started.

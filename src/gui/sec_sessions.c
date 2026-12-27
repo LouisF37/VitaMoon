@@ -29,7 +29,7 @@ static short shown[SESSIONS_KEPT];   /* places in sessions_list(), the latest fi
 static int only_game = 0;            /* the sessions of one game, 0: all of them */
 static char only_name[96];
 static char pill[160];
-static kit_list list = {.row_h = 60, .step = 68, .x = K_X, .y = K_TOP, .w = K_LIST_W, .h = K_CARD_H};
+static kit_list list = {.row_h = 61, .step = 71, .x = K_X, .y = K_TOP, .w = K_LIST_W, .h = K_LIST_H};   /* six whole rows */
 
 static void enter(void) {
   int count;
@@ -39,11 +39,15 @@ static void enter(void) {
     if (!only_game || all[i].id == only_game)
       shown[list.count++] = (short)i;
   char now[20], length[32];
-  unsigned played = say_now(now) ? sessions_played(all, count, now, 30, only_game) : 0;
+  /* a total only once the list covers these days: before, it would be too low */
+  bool whole = say_now(now) && sessions_cover(all, count, now, 30);
+  unsigned played = whole ? sessions_played(all, count, now, 30, only_game) : 0;
   say_length(played, length, sizeof(length));
   pill[0] = 0;
-  if (only_game)
+  if (only_game && whole)
     snprintf(pill, sizeof(pill), "%s \xC2\xB7 %s", only_name, played ? length : tr("not lately"));
+  else if (only_game)
+    snprintf(pill, sizeof(pill), "%s", only_name);
   else if (played)
     snprintf(pill, sizeof(pill), tr("Last 30 days \xC2\xB7 %s"), length);
 }
@@ -97,13 +101,17 @@ static const char *advice(const session_entry *s, char *buf, size_t n) {
   }
   switch (session_advice(s)) {
     case SESSION_SAY_FINE: return tr("Nothing to report: the picture never stopped.");
+    case SESSION_SAY_SOUND:
+      snprintf(buf, n, i18n_plural((unsigned)s->sound) ? tr("The picture held, but the sound broke up %d times.")
+                                                       : tr("The picture held, but the sound broke up %d time."), s->sound);
+      return buf;
     case SESSION_SAY_FINE_CUTS: return tr("Nothing to worry about: only short cuts.");
     case SESSION_SAY_FAR:
       snprintf(buf, n, tr("The Wi-Fi signal was weak (%d %%). Play closer to the box."), s->signal);
       return buf;
     case SESSION_SAY_AWAY: return tr("The way to the PC was irregular. A lower bitrate often helps when away.");
     case SESSION_SAY_WIFI: return tr("The Wi-Fi dropped although its signal was good. Try another channel on the box, in 2.4 GHz.");
-    case SESSION_SAY_PC: return tr("The connection held, but the PC sent few pictures. Close what else runs on it, or lower the game's settings.");
+    case SESSION_SAY_PC: return tr("The Wi-Fi held, but the PC sent few pictures. Close its other programs, or ease the game.");
     default: return tr("Played before version 2.0, which did not keep the detail of the cuts.");
   }
 }
@@ -114,50 +122,59 @@ static void draw_timeline(const session_entry *s, float x, float y, float w) {
     if (s->marks[i] == '.')
       continue;
     bool long_one = s->marks[i] == 'C';
-    float cw = w / SESSION_MARKS;
-    theme_rect(x + i * cw, y, long_one ? cw + 1 : cw * 0.6f, 26, long_one ? TH_ERR : TH_WARN);
+    float cw = w / SESSION_MARKS, top = s->marks[i] == 's' ? 13 : 0;   /* the sound only: half as tall */
+    theme_rect(x + i * cw, y + top, long_one ? cw + 1 : cw * 0.6f, 26 - top, long_one ? TH_ERR : TH_WARN);
   }
 }
 
 static void draw_card(const session_entry *s) {
-  const float x = K_CARD_X + 20, w = K_CARD_W - 40;
-  char text[200], length[32], value[48];
-  kit_panel(K_CARD_X, K_TOP, K_CARD_W, K_CARD_H, 14);
+  const float x = K_CARD_X + K_CARD_PAD, w = K_CARD_W - 2 * K_CARD_PAD;
+  char text[200], length[32], value[48], buf[200];
+  const char *say = advice(s, buf, sizeof(buf));
+  bool sound = s->sound >= 0;
+  float after = K_TOP + (sound ? 290 : 252);   /* the last line of figures */
+  kit_card(K_TOP, kit_text_end(after + 64, TS_SMALL, say, (int)w, 3, 21));
   session_rating r = session_rate(s);
   theme_text_fit(x, K_TOP + 38, TH_TEXT, TS_LEAD, say_connection(r), (int)w);
   say_length(s->seconds, length, sizeof(length));
-  snprintf(text, sizeof(text), "%s \xC2\xB7 %s%s%s", s->name, length, s->away ? " \xC2\xB7 " : "", s->away ? tr("away") : "");
+  snprintf(text, sizeof(text), "%s%s%s", length, s->away ? " \xC2\xB7 " : "", s->away ? tr("away") : "");
   theme_text_fit(x, K_TOP + 62, TH_TEXT3, TS_SMALL, text, (int)w);
   draw_timeline(s, x, K_TOP + 80, w);
   theme_text(x, K_TOP + 126, TH_TEXT3, TS_SMALL, tr("Start"));
   if (s->cuts >= 0) {
-    snprintf(text, sizeof(text), s->cuts == 0 ? tr("no cut") : i18n_plural((unsigned)s->cuts) ? tr("%d cuts") : tr("%d cut"),
-             s->cuts);
+    int moments = session_moments(s->marks);
+    if (s->cuts > 0)
+      snprintf(text, sizeof(text), i18n_plural((unsigned)s->cuts) ? tr("%d cuts") : tr("%d cut"), s->cuts);
+    else if (moments > 0)
+      snprintf(text, sizeof(text), i18n_plural((unsigned)moments) ? tr("%d bad moments") : tr("%d bad moment"), moments);
+    else
+      snprintf(text, sizeof(text), "%s", tr("no cut"));
     theme_text_right(x + w, K_TOP + 126, TH_TEXT3, TS_SMALL, text);
   }
   snprintf(value, sizeof(value), "%d ms", (s->delay_x10 + 5) / 10);
   kit_pair(x, K_TOP + 138, w, tr("Delay on the Vita"), value);
   snprintf(value, sizeof(value), "%d", (s->fps_x10 + 5) / 10);
   kit_pair(x, K_TOP + 176, w, tr("Pictures a second"), value);
-  if (s->kbps) {
+  if (s->kbps)
     say_bitrate((int)s->kbps, value, sizeof(value));
-    kit_pair(x, K_TOP + 214, w, tr("Average bitrate"), value);
-  } else {
-    kit_pair(x, K_TOP + 214, w, tr("Average bitrate"), "-");
-  }
+  else
+    snprintf(value, sizeof(value), "-");
+  kit_pair(x, K_TOP + 214, w, tr("Average bitrate"), value);
   snprintf(value, sizeof(value), "%u", s->lost);
   kit_pair(x, K_TOP + 252, w, tr("Pictures lost"), value);
-  char buf[200];
-  kit_text(x, K_TOP + 316, TS_SMALL, TH_TEXT2, advice(s, buf, sizeof(buf)), (int)w, 3, 21);
+  if (sound) {
+    snprintf(value, sizeof(value), "%d", s->sound);
+    kit_pair(x, K_TOP + 290, w, tr("Gaps in the sound"), value);
+  }
+  kit_text(x, after + 64, TS_SMALL, TH_TEXT2, say, (int)w, 3, 21);
 }
 
 static void draw(bool on) {
-  kit_title(tr("Sessions"));
   if (pill[0])
-    kit_pill(pill, 0);
+    kit_pill(pill, 0, 0);
   if (list.count == 0) {
-    theme_text(K_X, 148, TH_TEXT, TS_LEAD, tr("Nothing played yet"));
-    kit_text(K_X, 180, TS_BODY, TH_TEXT2,
+    theme_text(K_X, K_TOP + 32, TH_TEXT, TS_LEAD, tr("Nothing played yet"));
+    kit_text(K_X, K_TOP + 64, TS_BODY, TH_TEXT2,
              tr("After each game you will see here how good the connection was, and what to try when it was not."), 620, 3, 28);
     return;
   }
@@ -270,19 +287,19 @@ static bool act(const kit_input *in, bool first) {
 static int hints(theme_hint_item *out) {
   int n = 0;
   if (list.count) {
-    static char to_try[64];
-    bool lowered;
-    int to = selected() ? bitrate_to_try(selected(), &lowered) : 0;
     out[n++] = (theme_hint_item){theme_confirm_glyph(), tr("Play again")};
-    if (to) {
-      char rate[32];
-      say_bitrate(to, rate, sizeof(rate));
-      snprintf(to_try, sizeof(to_try), tr("Lower to %s"), rate);
-      out[n++] = (theme_hint_item){GLYPH_SQUARE, to_try};
-    }
     out[n++] = (theme_hint_item){GLYPH_TRIANGLE, tr("Options")};
   }
   out[n++] = (theme_hint_item){theme_cancel_glyph(), only_game ? tr("All the sessions") : tr("Menu")};
+  bool lowered;
+  int to = list.count && selected() ? bitrate_to_try(selected(), &lowered) : 0;
+  if (to) {   /* not always there: last, so that the others stay where they are */
+    static char to_try[64];
+    char rate[32];
+    say_bitrate(to, rate, sizeof(rate));
+    snprintf(to_try, sizeof(to_try), tr("Lower to %s"), rate);
+    out[n++] = (theme_hint_item){GLYPH_SQUARE, to_try};
+  }
   return n;
 }
 

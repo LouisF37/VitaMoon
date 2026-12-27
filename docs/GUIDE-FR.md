@@ -1,7 +1,7 @@
 # Le guide de VitaMoon
 
 VitaMoon affiche sur la PS Vita les jeux d'un PC équipé de [Sunshine](https://app.lizardbyte.dev/Sunshine),
-à la maison ou par Internet. Ce guide décrit la version **2.0.0-rc.3** (26 décembre 2026). La version
+à la maison ou par Internet. Ce guide décrit la version **2.0.0-rc.4** (27 décembre 2026). La version
 installée s'affiche en bas à gauche quand le menu est sélectionné, et dans *Aide > À propos*.
 
 In English: [GUIDE.md](GUIDE.md) · Le parcours, version par version : [HISTORIQUE.md](HISTORIQUE.md) ·
@@ -100,8 +100,8 @@ reste sur le PC et garde ses sessions ; il se remet dans la liste depuis *PC*, �
 **PC.** Vos PC et leur état, avec à droite l'adresse, la connexion, le réveil et le dernier test. △ : réveiller
 le PC, tester la connexion, passer en *Maison* ou *À distance*, changer l'adresse, renommer, oublier.
 
-**Sessions.** Chaque partie avec une note simple, *Bonne*, *Moyenne* ou *Mauvaise*, la frise de ses coupures,
-les chiffres, et ce qu'il faut essayer. Deux parties du même jeu à moins de trois minutes d'écart n'en font
+**Sessions.** Chaque partie avec une note simple, *Bonne*, *Moyenne* ou *Mauvaise*, la frise de ses coupures
+(à mi-hauteur : le son seulement), les chiffres, et ce qu'il faut essayer. Deux parties du même jeu à moins de trois minutes d'écart n'en font
 qu'une.
 
 ![Une session](screenshots/fr/sessions.png)
@@ -156,11 +156,13 @@ n'y a rien à changer.
 | | Ce qu'il fait | Délai sur la Vita |
 |---|---|---|
 | **Fluide** (recommandé) | garde une image en réserve, qui cache les hésitations du Wi-Fi | 41 ms |
-| **Latence minimale** | affiche la dernière image reçue tout de suite ; un peu moins régulier | 28 ms |
-| **Cadencé** | suit le rythme du PC, pour une connexion irrégulière | 88 ms en 1.6, pas remesuré |
+| **Latence minimale** | affiche la dernière image reçue tout de suite ; un peu moins régulier | 5 à 13 ms de moins |
 
 **Le débit** se règle tout seul : 8 Mb/s à la maison en 960 x 544, 6 Mb/s à distance. **La résolution**
 960 x 544 est celle de l'écran de la Vita : plus grand n'est pas plus net, et coûte du délai.
+
+**La taille du texte** change tous les textes, dans les menus et par-dessus le jeu. *Normale* en montre plus à la
+fois, *Grande* se lit de plus loin.
 
 **Continuer après une perte** est nouveau et n'a pas encore été essayé sur une Vita : quand une image se perd,
 le jeu continue, abîmé un instant, au lieu de s'arrêter.

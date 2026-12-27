@@ -18,6 +18,7 @@ code. Each version answers what the one before it showed: that is the thread to 
 <!-- table -->
 | Version | Date | In a word |
 |---|---|---|
+| [2.0.0-rc.4](#200-rc4-the-sound-and-the-screens-as-they-should-be) | 27 December 2026 | The sound, and the screens as they should be |
 | [2.0.0-rc.3](#200-rc3-the-code-read-again) | 26 December 2026 | The code read again |
 | [2.0.0-rc.2](#200-rc2-the-pairing-left-alone) | 25 December 2026 | The pairing left alone |
 | [2.0.0-rc.1](#200-rc1-the-version-candidate-of-20) | 25 December 2026 | The version candidate of 2.0 |
@@ -72,11 +73,19 @@ network, the PC and the game come on top.
 <!-- versions -->
 ### 2.0 "Pleine Lune": one app from end to end
 
+#### 2.0.0-rc.4: The sound, and the screens as they should be
+
+27 December 2026 · [download](https://github.com/LouisF37/VitaMoon/releases/tag/v2.0.0-rc.4) · [full notes](../CHANGELOG.md#200-rc4-pleine-lune-2026-12-27) · [code changes](https://github.com/LouisF37/VitaMoon/compare/v2.0.0-rc.3...v2.0.0-rc.4)
+
+Far fewer gaps in the sound: VitaMoon keeps ahead what the network asked for in the last quarter of an hour, by itself. The screens are put right: outlines that show, lists that stop at a whole row, a card as tall as its text that lets the sky through, hints that no longer move. Large text enlarges every text. The Sessions count the gaps in the sound. The Paced display is gone.
+
 #### 2.0.0-rc.3: The code read again
 
 26 December 2026 · [download](https://github.com/LouisF37/VitaMoon/releases/tag/v2.0.0-rc.3) · [full notes](../CHANGELOG.md#200-rc3-pleine-lune-2026-12-26) · [code changes](https://github.com/LouisF37/VitaMoon/compare/v2.0.0-rc.2...v2.0.0-rc.3)
 
 The same as rc.2, with eleven defects corrected: forgetting a PC could delete another one's pairing, a file being saved could be lost, a key could stay held down on the PC. VitaMoon waits longer for a PC over the Internet, and a game starts without waiting for the list of games.
+
+**What it showed:** The first 2.0 to run on a Vita. The PC is still paired, a game starts a second sooner than with 1.7, just as smooth: 7 pictures lost in 48 minutes. But the sound broke up 180 times, nearly always in four moments ten minutes apart, and the photos showed outlines that a Vita does not draw, lists that went too low and a text size that changed nothing.
 
 #### 2.0.0-rc.2: The pairing left alone
 

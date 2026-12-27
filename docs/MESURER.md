@@ -39,7 +39,7 @@ Menu en jeu (L + R + SELECT) > *Outils de mesure* :
 
 - **Marquer ce moment** : numérote la seconde de l'ouverture du menu dans la colonne `mark` et dans le journal. À
   faire juste après un à-coup ressenti.
-- **Tracer chaque image pendant 5 min** : une ligne par image dans `stats/session-<date>-trace.csv`, de la
+- **Tracer 5 min d'images** : une ligne par image dans `stats/session-<date>-trace.csv`, de la
   capture sur le PC à l'écran.
 - **Mesurer le délai (page de test)** : de l'appui à l'image, PC compris.
 

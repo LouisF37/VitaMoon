@@ -152,7 +152,7 @@ static inline bool game_options_parse(const char *line, game_options *o) {
   memset(o, 0, sizeof(*o));
   if (sscanf(line, "%d\t%d\t%d", &o->id, &o->display, &o->kbps) != 3 || o->id == 0)
     return false;
-  if (o->display < 0 || o->display > 3)
+  if (o->display < 0 || o->display > 2)   /* 3 was Paced, until 2.0.0-rc.3 */
     o->display = 0;
   if (o->kbps != 0 && (o->kbps < 500 || o->kbps > 50000))
     o->kbps = 0;

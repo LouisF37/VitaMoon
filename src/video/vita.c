@@ -25,7 +25,6 @@
 #include "vita.h"
 #include "sps.h"
 #include "stream_stats.h"
-#include "pacing.h"
 #include "adaptive_logic.h"
 #include "latency_test.h"
 #include "press_meter.h"
@@ -113,14 +112,11 @@ enum VideoStatus video_status = NOT_INIT;
  *   SMOOTH      the display thread shows exactly one frame per screen refresh,
  *               oldest first, so bursts of frames are spread out instead of
  *               overwriting each other.
- *   PACED       the display thread shows each frame at the cadence the PC
- *               captured it (its presentation times) plus a small delay, which
- *               absorbs Wi-Fi jitter and keeps 30 fps streams even; idea from
- *               dubleyu/vita-moonlight-relay. When several frames are due, the
- *               newest is shown. The timing logic is in pacing.c (tested on a
- *               PC by tools/tests).
  *
- * SMOOTH and PACED draw "just in time": after each vertical blank the thread
+ * (A third one, Paced, showed each frame at the cadence the PC captured it. It
+ * was measured once, brought nothing, and was removed in 2.0.0-rc.4.)
+ *
+ * SMOOTH draws "just in time": after each vertical blank the thread
  * sleeps until only the time needed to draw remains before the next one, and
  * only then picks the frame. A frame that arrives during most of a refresh is
  * still shown at the end of that same refresh, instead of waiting a whole extra
@@ -137,10 +133,6 @@ enum VideoStatus video_status = NOT_INIT;
  * never writes into the texture being drawn.
  */
 #define VIDEO_SLOTS 3
-/* PACED holds frames until they are due: at 60 fps and the largest delay, two
- * can wait while one is being drawn and one is being decoded (dubleyu's fork
- * uses a 4-frame queue too). */
-#define VIDEO_SLOTS_PACED 4
 #define SMOOTH_BACKLOG_LIMIT 20   /* refreshes in a row with 2+ frames waiting before one is dropped */
 
 /* Just-in-time drawing (SMOOTH): time kept before the vertical blank. */
@@ -163,23 +155,15 @@ typedef struct {
   int state;
   int frame_number;
   uint64_t receive_us;   /* first packet of that frame, for latency statistics */
-  uint64_t pts_us;       /* when the PC captured it (its clock), for PACED */
   uint32_t seq;          /* order in which frames became ready */
   uint32_t gen;          /* decodes into this slot: its picture is unchanged while it stays */
 } video_slot;
 
-/* PACED: when the PC captured each recent frame, by frame number. */
+/* When the PC captured each recent frame, by frame number. */
 #define PTS_RING 64
 static uint64_t pts_ring[PTS_RING];
 
-/* PACED: when each frame is due (pacing.c). Protected by slot_mutex. */
-static pace_state pace;
-static bool pace_catch_up;           /* a waiting frame was overwritten: jump to the newest */
-/* How long before the blank the display thread picks a frame (its drawing
- * budget): a frame ready later than that misses its flip. */
-static volatile uint32_t latch_budget_us = LATCH_BUDGET_MIN_US;
-
-static video_slot slots[VIDEO_SLOTS_PACED];
+static video_slot slots[VIDEO_SLOTS];
 static int slot_count = 0;
 static int display_mode = DISPLAY_MODE_SMOOTH;
 /* Fixed for a stream at setup, as the textures are created for one format. */
@@ -252,7 +236,6 @@ static uint32_t order_mismatch = 0;
 #define SPACING_MIN_US     10000
 #define SPACING_SKIP_QUEUE 3
 #define SPACING_CLOSE_US   8000
-static bool decode_spacing = false;
 static uint64_t last_feed_us = 0;
 static uint32_t spacing_waits = 0;
 static uint64_t spacing_wait_total_us = 0;
@@ -687,22 +670,19 @@ static int decoder_init_info(int width, int height, unsigned int refs) {
 
 /* From INIT_FRAMEBUFFER: library, decoder memory and decoder for `refs`
  * reference frames, up to INIT_AVC_DEC: the two-step decoder through the
- * internal calls (config_decoder_tuned(): every display but Paced), the usual
- * way if they are refused or with Paced. On failure
- * everything it made is undone (back to INIT_FRAMEBUFFER) and the error code
+ * internal calls, the usual way if they are refused. On failure everything it
+ * made is undone (back to INIT_FRAMEBUFFER) and the error code
  * is returned. */
 static int decoder_open(int width, int height, unsigned int refs) {
   int ret = decoder_init_info(width, height, refs);
   if (ret < 0)
     return ret;
-  if (config_decoder_tuned(display_mode)) {
-    if (two_step_open())
-      return 0;
-    // A refusal past the library freed init with the rest.
-    ret = decoder_init_info(width, height, refs);
-    if (ret < 0)
-      return ret;
-  }
+  if (two_step_open())
+    return 0;
+  // A refusal past the library freed init with the rest.
+  ret = decoder_init_info(width, height, refs);
+  if (ret < 0)
+    return ret;
 
   // The decoder's delay mode (sceAvcdecSetLowDelayModeNongameapp) was offered
   // as a test from 1.1.0-beta.1 to 1.6.0-beta.3: Low equalled Off at 960 x 544,
@@ -774,8 +754,7 @@ static void vita_cleanup() {
   if (gap_calls[0] + gap_calls[1] > 0) {
     LOGI("video", "decoder calls: %u less than 8 ms after the previous one (%u without a picture), %u later "
          "(%u without a picture)", gap_calls[0], gap_empty[0], gap_calls[1], gap_empty[1]);
-    if (decode_spacing)
-      LOGI("video", "spaced decoder calls: %u waits, %u ms on average", spacing_waits,
+    LOGI("video", "spaced decoder calls: %u waits, %u ms on average", spacing_waits,
            spacing_waits ? (unsigned)(spacing_wait_total_us / spacing_waits / 1000) : 0u);
     LOGI("video", "picture order: %u of %u pictures out of feeding order", order_mismatch, order_checked);
   }
@@ -840,8 +819,7 @@ static int vita_setup(int videoFormat, int width, int height, int redrawRate, vo
     display_mode = config.display_mode;
     decode_yuv = config.decode_yuv;
     printf("video output: %s\n", decode_yuv ? "YUV (NV21), converted by the GPU" : "RGBA from the decoder");
-    int wanted = display_mode == DISPLAY_MODE_PACED ? VIDEO_SLOTS_PACED : VIDEO_SLOTS;
-    for (slot_count = 0; slot_count < wanted; slot_count++) {
+    for (slot_count = 0; slot_count < VIDEO_SLOTS; slot_count++) {
       memset(&slots[slot_count], 0, sizeof(video_slot));
       // YUV: the decoder writes NV21 (a Y plane, then interleaved V/U, hence
       // the YVU format; YUV would swap red and blue) and the texture unit
@@ -855,7 +833,7 @@ static int vita_setup(int videoFormat, int width, int height, int redrawRate, vo
                                                                  decode_yuv ? SCE_GXM_TEXTURE_FORMAT_YVU420P2_CSC0
                                                                             : SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR);
       if (slots[slot_count].tex == NULL) {
-        LOGE("video", "frame textures: not enough video memory (%d of %d made)", slot_count, wanted);
+        LOGE("video", "frame textures: not enough video memory (%d of %d made)", slot_count, VIDEO_SLOTS);
         ret = VITA_VIDEO_ERROR_NO_MEM;
         goto cleanup;
       }
@@ -884,8 +862,6 @@ static int vita_setup(int videoFormat, int width, int height, int redrawRate, vo
   last_vblank_lo = 0;
   vblank_count = 0;
 
-  pace_reset(&pace);
-  pace_catch_up = false;
   net_poor = false;
   net_reset = true;
   last_drawn_slot = -1;
@@ -896,7 +872,6 @@ static int vita_setup(int videoFormat, int width, int height, int redrawRate, vo
   sps_refs_logged = -2;
   immediate_flip = config.test_immediate_flip && display_mode == DISPLAY_MODE_LOW_LATENCY;
   immediate_failed_logged = false;
-  decode_spacing = config_decoder_tuned(display_mode);
   last_feed_us = 0;
   spacing_waits = 0;
   spacing_wait_total_us = 0;
@@ -924,25 +899,24 @@ static int vita_setup(int videoFormat, int width, int height, int redrawRate, vo
     ret = VITA_VIDEO_ERROR_CREATE_DISPLAY;
     goto cleanup;
   }
-  // SMOOTH and PACED follow the vertical blank themselves; LOW_LATENCY needs the clock.
+  // SMOOTH follows the vertical blank itself; LOW_LATENCY needs the clock.
   if (display_mode == DISPLAY_MODE_LOW_LATENCY)
     vblank_clock_start();
 
   stream_stats_session_start(width, height, redrawRate, refresh_period_us);
   {
-    static const char *const mode_names[] = { "", "low latency", "smooth", "paced" };
+    static const char *const mode_names[] = { "", "low latency", "smooth", "" };
     LOGI("video", "%dx%d at %d fps, decoder %ux%u with %u reference frames, frame memory %u KiB, %s, "
          "display %s with %d frame slots, screen %.3f Hz",
          width, height, redrawRate, (unsigned)init->horizontal, (unsigned)init->vertical,
          (unsigned)init->numOfRefFrames, (unsigned)(decoder->frameBuf.size / 1024),
          decode_yuv ? "YUV converted by the GPU" : "RGBA from the decoder",
          mode_names[display_mode & 3], slot_count, refresh_hz);
-    LOGI("video", "show frames at once %s%s, spaced decoder calls %s, two-step decoder %s%s; frame queue 60 frames",
+    LOGI("video", "show frames at once %s%s, two-step decoder %s%s; frame queue 60 frames",
          immediate_flip ? "on" : "off",
          config.test_immediate_flip && !immediate_flip ? " (asked, but only for the Low latency display)" : "",
-         decode_spacing ? "on" : "off",
          two_step ? "on" : "off",
-         config_decoder_tuned(display_mode) && !two_step ? " (refused: the usual decoder, see above)" : "");
+         !two_step ? " (refused: the usual decoder, see above)" : "");
     LOGI("video", "edge smoothing (4x): %s",
          vita2d_smoothing_optional() ? "menus only, the game is drawn without it"
          : config.ui_msaa            ? "could not be turned off for the game"
@@ -977,7 +951,6 @@ static int slot_acquire_for_decode(void) {
     if (pick >= 0) {
       stream_stats_on_frame_replaced();
       frame_trace_on_replaced(slots[pick].frame_number);
-      pace_catch_up = true;  // PACED: the display is behind, jump to the newest frame
     }
   }
   if (pick < 0)
@@ -995,60 +968,22 @@ static void slot_set_free(int slot) {
 }
 
 /* Decode thread: a decoded picture is ready to be shown. */
-static void slot_publish(int slot, int frame_number, uint64_t receive_us, uint64_t pts_us) {
+static void slot_publish(int slot, int frame_number, uint64_t receive_us) {
   sceKernelLockMutex(slot_mutex, 1, NULL);
   slots[slot].frame_number = frame_number;
   slots[slot].receive_us = receive_us;
-  slots[slot].pts_us = pts_us;
   slots[slot].seq = ++ready_seq;
   slots[slot].state = SLOT_READY;
-  if (display_mode == DISPLAY_MODE_PACED &&
-      pace_observe(&pace, pts_us, LiGetMicroseconds(), latch_budget_us))
-    stream_stats_on_pace(pace.delay_us);
   sceKernelUnlockMutex(slot_mutex, 1);
   if (display_mode == DISPLAY_MODE_LOW_LATENCY)
     sceKernelSignalSema(ready_sema, 1);
 }
 
-/* PACED, slot_mutex held: the newest frame due by `deadline` (when the next
- * flip becomes visible), chosen by pacing.c; older waiting frames are dropped.
- * -1 if none is due. */
-static int slot_pick_paced(uint64_t deadline) {
-  pace_frame frames[VIDEO_SLOTS_PACED];
-  for (int i = 0; i < slot_count; i++) {
-    frames[i].ready = slots[i].state == SLOT_READY;
-    frames[i].pts_us = slots[i].pts_us;
-    frames[i].seq = slots[i].seq;
-  }
-  uint32_t drop = 0;
-  int pick = pace_pick(&pace, frames, slot_count, deadline, pace_catch_up, &drop);
-  pace_catch_up = false;
-  for (int i = 0; i < slot_count; i++) {
-    if (drop & (1u << i)) {
-      slots[i].state = SLOT_FREE;
-      stream_stats_on_frame_replaced();
-      frame_trace_on_replaced(slots[i].frame_number);
-    }
-  }
-  return pick;
-}
-
 /* Display thread: choose the frame to draw. LOW_LATENCY takes the newest and
- * frees the others; SMOOTH takes the oldest and trims a lasting backlog; PACED
- * takes the newest frame that is due (see pace_pick). */
-static int slot_pick_for_display(int *backlog, uint64_t deadline) {
+ * frees the others; SMOOTH takes the oldest and trims a lasting backlog. */
+static int slot_pick_for_display(int *backlog) {
   int pick = -1, ready = 0;
   sceKernelLockMutex(slot_mutex, 1, NULL);
-  if (display_mode == DISPLAY_MODE_PACED) {
-    for (int i = 0; i < slot_count; i++)
-      ready += slots[i].state == SLOT_READY;
-    pick = slot_pick_paced(deadline);
-    if (pick >= 0)
-      slots[pick].state = SLOT_DRAWING;
-    sceKernelUnlockMutex(slot_mutex, 1);
-    stream_stats_on_display_queue((uint32_t)ready);
-    return pick;
-  }
   for (int i = 0; i < slot_count; i++) {
     if (slots[i].state != SLOT_READY)
       continue;
@@ -1161,11 +1096,11 @@ static uint64_t draw_and_flip(vita2d_texture *tex, uint32_t *render_us, uint32_t
 }
 
 /* Display thread: Quick menu > Display. Smooth and Low latency use the same
- * frame slots (Paced has more, so it can be left too); Low latency needs the
- * clock of the vertical blank, which Smooth and Paced keep themselves. The
+ * frame slots; Low latency needs the clock of the vertical blank, which Smooth
+ * keeps itself. The
  * setting is saved by the quick menu, for the next streams. */
 static void switch_display_mode(int mode) {
-  static const char *const names[] = { "", "low latency", "smooth", "paced" };
+  static const char *const names[] = { "", "low latency", "smooth", "" };
   if (mode == display_mode)
     return;
   int was = display_mode;
@@ -1200,7 +1135,7 @@ static int display_thread_main(SceSize args, void *argp) {
       backlog = 0;
     }
 
-    bool latched = display_mode == DISPLAY_MODE_SMOOTH || display_mode == DISPLAY_MODE_PACED;
+    bool latched = display_mode == DISPLAY_MODE_SMOOTH;
     if (latched) {
       sceDisplayWaitVblankStart();
       t_vblank = LiGetMicroseconds();
@@ -1220,7 +1155,6 @@ static int display_thread_main(SceSize args, void *argp) {
         menu_open = quickmenu_is_open();
         if (menu_open)
           budget = refresh_period_us > LATCH_BUDGET_MENU_US + 1000 ? LATCH_BUDGET_MENU_US : refresh_period_us - 1000;
-        latch_budget_us = budget;
         if (refresh_period_us > budget + 500)
           sceKernelDelayThread(refresh_period_us - budget);
         stream_stats_on_latch_budget(budget);
@@ -1248,7 +1182,7 @@ static int display_thread_main(SceSize args, void *argp) {
     if (!display_running)
       break;
 
-    int slot = slot_pick_for_display(&backlog, t_vblank + refresh_period_us);
+    int slot = slot_pick_for_display(&backlog);
     if (slot < 0) {
       if (latched && active_video_thread)
         stream_stats_on_display_idle(); // a refresh with no new frame
@@ -1652,7 +1586,7 @@ static void prepare_picture(decoding *d) {
  * time at which the decoder is called. */
 static uint64_t wait_for_spacing(void) {
   uint64_t now = LiGetMicroseconds();
-  if (!decode_spacing || last_feed_us == 0 || now - last_feed_us >= SPACING_MIN_US ||
+  if (last_feed_us == 0 || now - last_feed_us >= SPACING_MIN_US ||
       LiGetPendingVideoFrames() >= SPACING_SKIP_QUEUE)
     return now;
   uint32_t wait_us = (uint32_t)(SPACING_MIN_US - (now - last_feed_us));
@@ -1784,7 +1718,7 @@ static void show_picture(decoding *d) {
   if (adapt_lateness(&adapt_arr, frame, receive_us, pts_us) >= ADAPT_LATE_US)
     stream_stats_on_late_arrival();
 
-  slot_publish(d->slot, frame, receive_us, pts_us);
+  slot_publish(d->slot, frame, receive_us);
 }
 
 /*

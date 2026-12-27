@@ -22,6 +22,7 @@
 
 #define SESSION_MARKS 60          /* the timeline: one character per 60th of the session */
 #define SESSION_CUT_MS 300        /* no picture for this long: a cut the player sees */
+#define SESSION_SOUND_MARK 3      /* the sound ran out this often in a few seconds: a bad moment */
 #define SESSION_JOIN_S 180        /* a stream that starts this soon after goes on with the session */
 #define SESSIONS_KEPT 200
 #define SESSIONS_HEADER "vitamoon-sessions 1"
@@ -36,11 +37,12 @@ typedef struct {
   int delay_x10;                  /* first packet to screen, ms */
   unsigned kbps;
   unsigned lost;                  /* pictures lost on the way */
+  int sound;                      /* times the sound ran out (since 2.0.0-rc.4); -1: not known */
   int cuts;                       /* of SESSION_CUT_MS or more; -1: not known */
   unsigned frozen_ms;             /* all the cuts together */
   int signal;                     /* Wi-Fi signal, %; -1: not known */
   bool away;
-  char marks[SESSION_MARKS + 1];  /* '.': nothing, 'c': a cut, 'C': over a second; "" when not known */
+  char marks[SESSION_MARKS + 1];  /* '.': nothing, 's': the sound only, 'c': a cut, 'C': over a second; "" when not known */
   char pc[64];
   char name[96];
 } session_entry;
@@ -56,11 +58,12 @@ static inline void session_copy(char *out, size_t n, const char *text) {
 }
 
 static inline int session_format(const session_entry *s, char *out, size_t n) {
-  /* "60@8000": the versions before read the 60 and leave the rest */
-  char asked[32];
+  /* "60@8000", "7+180": the versions before read the 60 and the 7, and leave the rest */
+  char asked[32], lost[32];
+  snprintf(lost, sizeof(lost), s->sound >= 0 ? "%u+%d" : "%u", s->lost, s->sound);
   snprintf(asked, sizeof(asked), s->asked_kbps > 0 ? "%d@%d" : "%d", s->asked_fps, s->asked_kbps);
-  int w = snprintf(out, n, "%s\t%d\t%u\t%d\t%s\t%d\t%u\t%u\t%d\t%u\t%d\t%d\t%s\t%s\t%s\n", s->when, s->id, s->seconds,
-                   s->fps_x10, asked, s->delay_x10, s->kbps, s->lost, s->cuts, s->frozen_ms, s->signal,
+  int w = snprintf(out, n, "%s\t%d\t%u\t%d\t%s\t%d\t%u\t%s\t%d\t%u\t%d\t%d\t%s\t%s\t%s\n", s->when, s->id, s->seconds,
+                   s->fps_x10, asked, s->delay_x10, s->kbps, lost, s->cuts, s->frozen_ms, s->signal,
                    s->away ? 1 : 0, s->marks[0] ? s->marks : "-", s->pc[0] ? s->pc : "-", s->name);
   return w > 0 && (size_t)w < n ? w : -1;
 }
@@ -92,6 +95,8 @@ static inline bool session_parse(char *line, session_entry *s) {
   s->delay_x10 = atoi(field[5]);
   s->kbps = (unsigned)strtoul(field[6], NULL, 10);
   s->lost = (unsigned)strtoul(field[7], NULL, 10);
+  const char *sound = strchr(field[7], '+');
+  s->sound = sound ? atoi(sound + 1) : -1;
   s->cuts = atoi(field[8]);
   s->frozen_ms = (unsigned)strtoul(field[9], NULL, 10);
   s->signal = atoi(field[10]);
@@ -106,7 +111,11 @@ static inline bool session_parse(char *line, session_entry *s) {
 /* ---------------- the timeline ---------------- */
 
 static inline char session_worse(char a, char b) {
-  return a == 'C' || b == 'C' ? 'C' : a == 'c' || b == 'c' ? 'c' : '.';
+  static const char k_worst_first[] = "Ccs";
+  for (const char *m = k_worst_first; *m; m++)
+    if (a == *m || b == *m)
+      return *m;
+  return '.';
 }
 
 /* Fits `count` marks (one per fixed length of time) into SESSION_MARKS: a cut
@@ -121,6 +130,15 @@ static inline void session_squeeze(const char *marks, int count, char out[SESSIO
     int at = (int)((long long)i * SESSION_MARKS / count);
     out[at] = session_worse(out[at], marks[i]);
   }
+}
+
+/* How many stretches of the timeline had something. */
+static inline int session_moments(const char *marks) {
+  int n = 0;
+  for (int i = 0; marks[i]; i++)
+    if (marks[i] != '.' && (i == 0 || marks[i - 1] == '.'))
+      n++;
+  return n;
 }
 
 /* ---------------- one evening, one session ---------------- */
@@ -157,6 +175,7 @@ static inline void session_join(const session_entry *a, const session_entry *b, 
   r.delay_x10 = session_mean(a->delay_x10, a->seconds, b->delay_x10, b->seconds);
   r.kbps = (unsigned)session_mean((int)a->kbps, a->seconds, (int)b->kbps, b->seconds);
   r.lost = a->lost + b->lost;
+  r.sound = a->sound < 0 || b->sound < 0 ? -1 : a->sound + b->sound;
   r.cuts = a->cuts < 0 || b->cuts < 0 ? -1 : a->cuts + b->cuts;
   r.frozen_ms = a->frozen_ms + b->frozen_ms;
   r.signal = a->signal < 0 ? b->signal : b->signal < 0 ? a->signal : session_mean(a->signal, a->seconds, b->signal, b->seconds);
@@ -202,6 +221,7 @@ static inline session_rating session_rate(const session_entry *s) {
 typedef enum {
   SESSION_SAY_NOTHING_KNOWN,   /* an older session: no timeline was kept */
   SESSION_SAY_FINE,            /* no cut at all */
+  SESSION_SAY_SOUND,           /* the picture was good, the sound was not */
   SESSION_SAY_FINE_CUTS,       /* good, with a few short cuts */
   SESSION_SAY_FAR,             /* the signal was weak: closer to the box */
   SESSION_SAY_AWAY,            /* away: a lower bitrate */
@@ -213,9 +233,12 @@ static inline session_say session_advice(const session_entry *s) {
   session_rating r = session_rate(s);
   if (r == SESSION_UNRATED)
     return SESSION_SAY_NOTHING_KNOWN;
-  if (r == SESSION_GOOD)
-    return s->cuts ? SESSION_SAY_FINE_CUTS : SESSION_SAY_FINE;
   unsigned over = s->seconds > 600 ? s->seconds : 600;
+  if (r == SESSION_GOOD) {
+    if (s->sound > 0 && (long long)s->sound * 600 / over >= 10)   /* once a minute: it is heard */
+      return SESSION_SAY_SOUND;
+    return s->cuts ? SESSION_SAY_FINE_CUTS : SESSION_SAY_FINE;
+  }
   bool cut_often = (long long)s->cuts * 6000 / over > 20 || s->frozen_ms / s->seconds > 6;
   if (!cut_often && s->lost * 50ull < (unsigned long long)s->seconds * (unsigned)s->asked_fps)
     return SESSION_SAY_PC;
@@ -256,6 +279,19 @@ static inline unsigned sessions_played(const session_entry *list, int count, con
       total += list[i].seconds;
   }
   return total;
+}
+
+/* Whether the list tells all that was played in the last `days` days: it was
+ * already kept before them. What 1.x left (cuts < 0) is only the last session
+ * of each game. */
+static inline bool sessions_cover(const session_entry *list, int count, const char *today, int days) {
+  lib_moment now, m;
+  if (!lib_parse_moment(today, &now))
+    return false;
+  for (int i = 0; i < count; i++)
+    if (list[i].cuts >= 0 && lib_parse_moment(list[i].when, &m))
+      return lib_days(now.year, now.month, now.day) - lib_days(m.year, m.month, m.day) >= days;
+  return false;
 }
 
 /* The entry to drop to make room in a list in order of time: the oldest one

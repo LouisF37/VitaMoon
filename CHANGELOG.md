@@ -9,13 +9,56 @@ moon ([docs/RELEASING.md](docs/RELEASING.md)). Notes are kept as they were writt
 those of their time.
 
 <!-- versions -->
-- **2.0** "Pleine Lune": [2.0.0-rc.3](#200-rc3-pleine-lune-2026-12-26), [2.0.0-rc.2](#200-rc2-pleine-lune-2026-12-25), [2.0.0-rc.1](#200-rc1-pleine-lune-2026-12-25), [2.0.0-beta.2](#200-beta2-pleine-lune-2026-12-25), [2.0.0-beta.1](#200-beta1-pleine-lune-2026-12-25)
+- **2.0** "Pleine Lune": [2.0.0-rc.4](#200-rc4-pleine-lune-2026-12-27), [2.0.0-rc.3](#200-rc3-pleine-lune-2026-12-26), [2.0.0-rc.2](#200-rc2-pleine-lune-2026-12-25), [2.0.0-rc.1](#200-rc1-pleine-lune-2026-12-25), [2.0.0-beta.2](#200-beta2-pleine-lune-2026-12-25), [2.0.0-beta.1](#200-beta1-pleine-lune-2026-12-25)
 - **1.7** "Premier Quartier": [1.7.0-rc.1](#170-rc1-premier-quartier-2026-12-22), [1.7.0-beta.4](#170-beta4-premier-quartier-2026-12-13), [1.7.0-beta.3](#170-beta3-premier-quartier-2026-12-13), [1.7.0-beta.2](#170-beta2-premier-quartier-2026-12-12), [1.7.0-beta.1](#170-beta1-premier-quartier-2026-12-11)
 - **1.6** "Premier Croissant": [1.6.0-beta.4](#160-beta4-premier-croissant-2026-12-06), [1.6.0-beta.3](#160-beta3-premier-croissant-2026-11-28), [1.6.0-beta.2](#160-beta2-premier-croissant-2026-11-22), [1.6.0-beta.1](#160-beta1-premier-croissant-2026-11-22)
 - **1.5** "Premier Croissant": [1.5.0](#150-premier-croissant-2026-11-22)
 - **1.1** "Premier Croissant": [1.1.0-beta.4](#110-beta4-premier-croissant-2026-11-19), [1.1.0-beta.3](#110-beta3-premier-croissant-2026-11-18), [1.1.0-beta.2](#110-beta2-premier-croissant-2026-11-17), [1.1.0-beta.1](#110-beta1-premier-croissant-2026-11-17)
 - **1.0** "Nouvelle Lune": [1.0.0](#100-nouvelle-lune-2026-11-17), [1.0.0-beta.11](#100-beta11-nouvelle-lune-2026-11-16), [1.0.0-beta.10](#100-beta10-nouvelle-lune-2026-11-16), [1.0.0-beta.9](#100-beta9-nouvelle-lune-2026-11-16), [1.0.0-beta.8](#100-beta8-nouvelle-lune-2026-11-16), [1.0.0-beta.7](#100-beta7-nouvelle-lune-2026-11-16), [1.0.0-beta.6](#100-beta6-nouvelle-lune-2026-11-16), [1.0.0-beta.5](#100-beta5-nouvelle-lune-2026-11-16), [1.0.0-beta.4](#100-beta4-nouvelle-lune-2026-11-16), [1.0.0-beta.3](#100-beta3-nouvelle-lune-2026-11-16), [1.0.0-beta.2](#100-beta2-nouvelle-lune-2026-11-16), [1.0.0-beta.1](#100-beta1-nouvelle-lune-2026-11-15)
 <!-- /versions -->
+
+## 2.0.0-rc.4 "Pleine Lune" (2026-12-27)
+
+What the first sessions and the first photos of 2.0 on a Vita showed: a sound that broke up every ten minutes, and screens
+that were not quite as they had been drawn. **To install in place of rc.3**; the PCs stay paired, the settings stay.
+
+### The sound
+
+- **Far fewer gaps.** Every ten minutes, for some ten seconds, the network holds the sound up about 45 times. VitaMoon now
+  keeps enough of it ahead: what the last quarter of an hour asked for, up to 80 ms instead of 50. On the packets of
+  recorded sessions: 55 gaps in ten minutes become 9, and 29 become 1. It is automatic, there is nothing to set. The
+  picture is not delayed.
+- **The gaps that are left are softer**: the sound fades instead of stopping dead.
+
+### The screens
+
+- **The outlines show.** Those of the cards, the switches, the battery, the L and R keys had never shown on a Vita.
+- **Lists stop at a whole row**, at the height of the card beside them, further from the hints at the bottom.
+- **The card on the right is as tall as its text**, and lets the sky and the moon through.
+- **The hints at the bottom no longer move** from one row to the next: *Change* for every setting, L and R only beside the
+  tabs, an occasional one last.
+- The scroll bar stands halfway between the list and the card. The name of the section, already in the menu, is no longer
+  repeated above it.
+- **Text size**: *Large* enlarges every text, in the menus and over the game. It changed the small ones only, by so little
+  that it could not be seen. *Normal* is the size of rc.3 on a Vita, and the one used after the update.
+
+### Sessions
+
+- **Gaps in the sound** have their own line, and their marks on the timeline, half as tall as those of the picture. A session
+  with a good picture and a sound that broke up is no longer said to have *nothing to report*.
+- The time played in the last 30 days shows once the list is 30 days old: until then it was the time of all the sessions.
+
+### Removed
+
+- **The Paced display.** Measured once, it was no smoother than *Smooth*, with as much delay. A game or a setting that had it takes
+  *Smooth*. The column `pace_delay_us` of the statistics stays, always 0.
+
+### Texts
+
+- *Full speed* said it was "for more battery": it uses more. The keyboard's layouts and the displays are described without
+  figures that depend on the network. Some forty texts are shorter, so that they fit in *Large*.
+
+What was checked, and what to look at on the Vita: [docs/design/tests-2.0.md](docs/design/tests-2.0.md).
 
 ## 2.0.0-rc.3 "Pleine Lune" (2026-12-26)
 

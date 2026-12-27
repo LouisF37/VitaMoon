@@ -25,7 +25,7 @@ set(LIVEAREA_SUBTITLE "GAME STREAMING\nFROM YOUR PC")
 set(VERSION_MAJOR "2")
 set(VERSION_MINOR "0")
 set(VERSION_PATCH "0")
-set(VERSION_LABEL "rc.3")     # empty for a final release, e.g. "beta.1" or "rc.1" before one
+set(VERSION_LABEL "rc.4")     # empty for a final release, e.g. "beta.1" or "rc.1" before one
 set(VERSION_NAME "Pleine Lune")  # milestone name, shown in the docs
 if(VERSION_LABEL)
 	set(VERSION_TEXT "v${VERSION_MAJOR}.${VERSION_MINOR}.${VERSION_PATCH}-${VERSION_LABEL}")
@@ -125,7 +125,6 @@ add_executable(${PROJECT_NAME}.elf
 	src/wake_on_lan.c
 	src/audio/vita.c
 	src/video/vita.c
-	src/video/pacing.c
 	src/video/stream_stats.c
 	src/video/latency_test.c
 	src/video/press_meter.c

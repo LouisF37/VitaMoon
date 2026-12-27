@@ -1,6 +1,6 @@
 #!/bin/bash
-# PC-side tests of the parts of the app that do not need a Vita: pacing of
-# the "Paced" display, connection warning, adaptive Smooth test, press-to-picture test, in-game delay meter, frame trace, settings file, SPS rewrite, URL encoding, session
+# PC-side tests of the parts of the app that do not need a Vita: the sound output and its
+# reserve, connection warning, adaptive Smooth test, press-to-picture test, in-game delay meter, frame trace, settings file, SPS rewrite, URL encoding, session
 # percentiles, quick menu (buttons and fingers), log ring, title font coverage, waiting moon,
 # start-up screen, order of the games, what the Games section says, sessions and their rating,
 # connection test, report given to a phone, version numbers, update from the app, sounds of the menus, touch zones, rounded and empty covers, twinkling stars, trackpad tap and
@@ -16,14 +16,15 @@ out="${1:-$here/out}"
 : "${VITASDK:?set VITASDK to the Vita SDK folder (headers only are used)}"
 mkdir -p "$out/inc"
 # Only the Vita-specific headers: the SDK's C library headers must not shadow the PC's.
-for d in psp2 psp2common vitasdk; do ln -sfn "$VITASDK/arm-vita-eabi/include/$d" "$out/inc/$d"; done
+for d in psp2 psp2common vitasdk opus; do ln -sfn "$VITASDK/arm-vita-eabi/include/$d" "$out/inc/$d"; done
 ln -sfn "$VITASDK/arm-vita-eabi/include/vita2d.h" "$out/inc/vita2d.h"
 
 cc="gcc -std=gnu99 -O1 -g -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare
     -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -U_FORTIFY_SOURCE
     -Werror=implicit-function-declaration -Werror=incompatible-pointer-types -Werror=int-conversion"
 
-$cc -I"$here" -I"$root/src/video" "$here/test_pacing.c" "$root/src/video/pacing.c" -o "$out/test_pacing"
+$cc -fcommon -D__vita__ -I"$here" -I"$out/inc" -I"$root/src" -I"$root/src/audio" -I"$root/src/video" \
+    -I"$root/third_party/moonlight-common-c/src" "$here/test_audio.c" -lm -o "$out/test_audio"
 $cc -I"$here" -I"$root/src/video" "$here/test_latency.c" -o "$out/test_latency"
 $cc -I"$here" -I"$root/src/video" "$here/test_press.c" -o "$out/test_press"
 $cc -I"$here" -I"$root/src/video" "$here/test_trace.c" -o "$out/test_trace"
@@ -91,7 +92,7 @@ $cc -w -fcommon -D__vita__ -I"$here" -I"$out/inc" -I"$root/libgamestream" -I"$ro
     -lssl -lcrypto -lexpat -o "$out/test_pair"
 
 status=0
-for t in test_pacing test_latency test_press test_trace test_netind test_adaptive test_misc test_config test_sps test_quickmenu test_log test_ui test_mdns test_splash test_library test_games test_sessions test_conn_test test_safe_file test_input test_connection test_http test_report test_update test_version test_sounds test_touch_zones test_cover test_route test_loss test_rtsp test_identity test_pair; do
+for t in test_audio test_latency test_press test_trace test_netind test_adaptive test_misc test_config test_sps test_quickmenu test_log test_ui test_mdns test_splash test_library test_games test_sessions test_conn_test test_safe_file test_input test_connection test_http test_report test_update test_version test_sounds test_touch_zones test_cover test_route test_loss test_rtsp test_identity test_pair; do
   no_proxy="127.0.0.1" TESTS_DIR="$here" "$out/$t" || status=1
 done
 python3 "$root/tools/i18n/check.py" || status=1

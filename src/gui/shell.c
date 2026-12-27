@@ -43,29 +43,28 @@ static int before = -1;              /* ... over this one, which fades away; -1:
 static float intro = 1.0f;           /* all of it, after the start-up screen */
 
 static float menu_y(int entry) {
-  return entry == MENU_QUIT ? K_BOTTOM - K_ROW_H : K_MENU_Y + entry * K_MENU_STEP;
+  return entry == MENU_QUIT ? K_BOTTOM - K_MENU_H : K_MENU_Y + entry * K_MENU_STEP;
 }
 
 static void draw_menu(bool on) {
   for (int i = 0; i <= MENU_QUIT; i++) {
-    float y = menu_y(i), cy = y + K_ROW_H / 2.0f;
+    float y = menu_y(i), cy = y + K_MENU_H / 2.0f;
     bool here = i == at;
     if (here)
-      theme_rounded_rect(K_MENU_X, y, K_MENU_W, K_ROW_H, 10, RGBA8(255, 255, 255, 28));
+      theme_rounded_rect(K_MENU_X, y, K_MENU_W, K_MENU_H, 10, RGBA8(255, 255, 255, 28));
     kit_icon(k_icons[i], K_MENU_X + 28, cy, ICON_SIZE, here ? TH_ACCENT : TH_TEXT3);
-    theme_text_fit(K_MENU_X + 54, cy + TS_BODY * 0.36f, here ? TH_TEXT : TH_TEXT2, TS_BODY, tr(k_names[i]), K_MENU_W - 62);
-    kit_zone(K_ZONE_MENU + i, K_MENU_X, y, K_MENU_W, K_ROW_H);
+    theme_text_fit(K_MENU_X + 54, cy + theme_text_middle(TS_BODY), here ? TH_TEXT : TH_TEXT2, TS_BODY, tr(k_names[i]), K_MENU_W - 62);
+    kit_zone(K_ZONE_MENU + i, K_MENU_X, y, K_MENU_W, K_MENU_H);
     if (here && on)
-      kit_select(K_MENU_X, y, K_MENU_W, K_ROW_H, 10);
+      kit_select(K_MENU_X, y, K_MENU_W, K_MENU_H, 10);
   }
   theme_rect(K_RULE_X, K_MENU_Y, 1, K_BOTTOM - K_MENU_Y, KC_LINE);
 }
 
 static void draw_quit(void) {
-  kit_title(tr("Quit"));
   const char *text = play_paused() ? tr("VitaMoon closes. The game stays open on the PC: you will find it where you left it.")
                                    : tr("VitaMoon closes.");
-  kit_text(K_X, 128, TS_BODY, TH_TEXT2, text, 520, 3, 26);
+  kit_text(K_X, K_TOP + 30, TS_BODY, TH_TEXT2, text, 520, 3, 26);
 }
 
 static void draw_entry(int entry, bool on) {

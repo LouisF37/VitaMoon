@@ -37,9 +37,9 @@ enum { NET_INDICATOR_PILL = 0, NET_INDICATOR_LINE = 1, NET_INDICATOR_OFF = 2, NE
 /* What is written over the game (Settings > General). */
 enum { STATS_NONE = 0, STATS_LIGHT = 1, STATS_FULL = 2 };
 
-/* 0 was the original path of vita-moonlight, removed in 2.0. */
-enum { DISPLAY_MODE_LOW_LATENCY = 1, DISPLAY_MODE_SMOOTH = 2,
-       DISPLAY_MODE_PACED = 3 };
+/* 0 was the original path of vita-moonlight, removed in 2.0.0-beta.1; 3 was Paced (each
+ * picture at the cadence of the PC), removed in 2.0.0-rc.4: a saved one becomes Smooth. */
+enum { DISPLAY_MODE_LOW_LATENCY = 1, DISPLAY_MODE_SMOOTH = 2 };
 
 /* Video packet sizes offered in the settings. 1024 is Moonlight's own value. */
 #define PACKET_SIZE_DEFAULT 1024
@@ -128,7 +128,7 @@ typedef struct _CONFIGURATION {
   int touchscreen_mode; // 0=off, 1=DS4, 2=Mouse absoluto, 3=Tableta multitouch
   int controller_type; // 1: Xbox, 2: PS (default), 3: Nintendo, 4: Generic
   bool swap_shoulder_buttons; // swap R1/L1 <-> R2/L2
-  bool large_text;      // the small text of the menus and over the game two pixels larger (theme_text_px)
+  bool large_text;      // "larger_text": the texts of the menus and over the game two pixels larger (theme_text_px)
   bool transitions;     // the menus fade and glide; false: they change at once
   bool menu_sounds;     // src/gui/sound.h
   bool twinkle_stars;   // the stars of the menus' background twinkle
@@ -140,15 +140,6 @@ typedef struct _CONFIGURATION {
   // Advanced; the key keeps its 1.6 name so that saved settings carry over.
   bool test_immediate_flip; // Low latency display: a frame goes on screen at once
 } CONFIGURATION, *PCONFIGURATION;
-
-/* Spaced decoder calls (at least 10 ms between two, T9 of 1.7.0-beta.1) and
- * the two-step decoder (Sony's internal calls, T12 of beta.3): settings of
- * Advanced from beta.2 to beta.4, always used since 1.7.0-rc.1 (video/vita.c),
- * except with the Paced display, where they were never measured: off there,
- * as the Paced profile set them. docs/design/tests-1.7.md has the figures. */
-static inline bool config_decoder_tuned(int display_mode) {
-  return display_mode != DISPLAY_MODE_PACED;
-}
 
 /* Reference frames the decoder is created with, as in 1.0 (Tests (beta) also
  * offered 2 and 1 until 1.6.0-beta.3: removed, see docs/design/tests-1.1.md). */

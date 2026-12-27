@@ -170,7 +170,6 @@ static struct {
   uint32_t pull_try;     /* decoder catch-up attempts */
   uint32_t pull_got;     /* ... that returned a picture */
   acc_t aud_target_us;   /* audio cushion wanted (low-latency mode) */
-  acc_t pace_delay_us;   /* PACED: delay added to the PC's capture times */
   uint32_t late_hidden;  /* Tests (beta): frames over 100 ms late, decoded but not shown */
   acc_t aud_wait_us;     /* time between two audio packets handed to the renderer */
   uint32_t host_min_us;  /* smallest capture + encode time (UINT32_MAX: none) */
@@ -245,6 +244,9 @@ static char s_info_path[640];   /* the session's .txt, completed at the end */
 static char s_app_name[96], s_app_pc[64];
 static volatile bool s_paused = false;
 static uint64_t play_ms, play_shown, play_r2p_sum, play_r2p_n, play_bytes, play_lost, play_signal_sum, play_signal_n;
+static uint32_t play_sound;                /* the sound ran out this many times... */
+static uint32_t mark_sound;                /* ... and in the current mark */
+static bool play_sound_known;              /* only the low-latency sound knows */
 static volatile uint32_t play_cuts, play_cut_ms;
 static volatile char cut_seen = '.';
 static char play_marks[MARKS_MAX];
@@ -456,10 +458,6 @@ void stream_stats_on_latch_budget(uint32_t budget_us) {
   acc_add(&c.budget_us, budget_us);
 }
 
-void stream_stats_on_pace(uint32_t delay_us) {
-  acc_add(&c.pace_delay_us, delay_us);
-}
-
 void stream_stats_on_late_hidden(void) {
   cnt_add(&c.late_hidden, 1);
 }
@@ -556,7 +554,7 @@ static const char *k_legend =
   "                  (with the two-step decoder: its later reads)\n"
   "  aud_target_us   audio cushion wanted by the adaptive buffer (low-latency audio)\n"
   "  wifi_pct        Wi-Fi signal strength reported by the Vita, in percent (-1 = unknown)\n"
-  "  pace_delay_us   margin of the paced display (see src/video/pacing.h)\n"
+  "  pace_delay_us   always 0 since 2.0.0-rc.4 (margin of the Paced display, removed)\n"
   "  fec_saved       video packets rebuilt by error correction\n"
   "  fec_failed      video frames given up: too many packets missing\n"
   "  pkt_ooo         video packets that arrived out of order\n"
@@ -776,7 +774,7 @@ static void open_session_files(void) {
     write_fd(info, line);
     snprintf(line, sizeof(line),
              "settings: ref_frame_invalidation=%d center_region_only=%d\n"
-             "display and clocks: boost_clocks=%d match_refresh_rate=%d (sent to host: %d) low_latency_audio=%d display_mode=%d (1 low latency, 2 smooth, 3 paced)\n"
+             "display and clocks: boost_clocks=%d match_refresh_rate=%d (sent to host: %d) low_latency_audio=%d display_mode=%d (1 low latency, 2 smooth)\n"
              "Vita screen: %.4f Hz (rate reported by the system)\n"
              "clocks: cpu %d MHz, gpu %d MHz, bus %d MHz, xbar %d MHz\n\n",
              config.enable_ref_frame_invalidation, config.center_region_only,
@@ -804,10 +802,9 @@ static void open_session_files(void) {
              "decoder: %d reference frames, delay mode not set (both fixed since 1.6.0-beta.4)\n"
              "immediate_flip=%d (low latency display only), frames waiting for the decoder: 60 (since 1.7)\n"
              "decode_spacing=%d (at least 10 ms between decoder calls) two_step_decoder=%d (asked; the log\n"
-             "says whether the Vita took it): always on since 1.7.0-rc.1, but off with the Paced display\n"
+             "says whether the Vita took it): always on since 1.7.0-rc.1\n"
              "rear_touch=%d\n\n",
-             DECODER_REF_FRAMES, config.test_immediate_flip, config_decoder_tuned(config.display_mode),
-             config_decoder_tuned(config.display_mode), config.rear_touch);
+             DECODER_REF_FRAMES, config.test_immediate_flip, 1, 1, config.rear_touch);
     write_fd(info, line);
     write_fd(info, k_legend);
     sceIoClose(info);
@@ -980,15 +977,19 @@ static void update_overlay(const overlay_figures *f) {
 
 /* The second that just ended, for the list of the sessions. */
 static void add_played(uint32_t win_ms, uint32_t shown, uint32_t lost, uint64_t r2p_sum, uint32_t r2p_n, uint32_t bytes,
-                       int signal) {
+                       int signal, uint32_t sound) {
   if (s_paused)
     return;
   int mark = (int)(play_ms / 1000 / MARK_S);
   if (mark >= MARKS_MAX)
     mark = MARKS_MAX - 1;
-  while (play_mark_count <= mark)
+  while (play_mark_count <= mark) {
     play_marks[play_mark_count++] = '.';
-  play_marks[mark] = session_worse(play_marks[mark], cut_seen);
+    mark_sound = 0;
+  }
+  mark_sound += sound;
+  play_sound += sound;
+  play_marks[mark] = session_worse(session_worse(play_marks[mark], cut_seen), mark_sound >= SESSION_SOUND_MARK ? 's' : '.');
   cut_seen = '.';
   play_ms += win_ms;
   play_shown += shown;
@@ -1031,6 +1032,7 @@ static void save_played(void) {
   s.delay_x10 = play_r2p_n ? (int)(play_r2p_sum / play_r2p_n / 100) : 0;
   s.kbps = (unsigned)(play_bytes * 8 / play_ms);
   s.lost = (unsigned)play_lost;
+  s.sound = play_sound_known ? (int)play_sound : -1;
   s.cuts = (int)play_cuts;
   s.frozen_ms = play_cut_ms;
   s.signal = play_signal_n ? (int)(play_signal_sum / play_signal_n) : -1;
@@ -1128,7 +1130,6 @@ static void emit_second(uint64_t t_us, uint64_t win_us, int vblanks) {
   int pend_aud = LiGetPendingAudioFrames();
   int cpu = scePowerGetArmClockFrequency();
   int gpu = scePowerGetGpuClockFrequency();
-  acc_snap_t pace = acc_take(&c.pace_delay_us);
   /* Plain counters written by the video receive thread: a second's delta is
    * enough even if a read lands between two increments. */
   RTP_VIDEO_STATS rtp = *LiGetRTPVideoStats();
@@ -1192,7 +1193,7 @@ static void emit_second(uint64_t t_us, uint64_t win_us, int vblanks) {
            pend_vid, pend_aud, aud_pkts, aud_err, aud_out.avg, aud_out.max, cpu, gpu,
            aud_buf.avg, aud_buf.max, aud_underrun, aud_skip_us, replaced, idle, qd.avg_x100, qd.max,
            late, budget.avg, pull_try, pull_got, aud_target.avg, wifi_pct,
-           pace.avg, fec_saved, fec_failed, pkt_ooo, reorder_held, reorder_saved,
+           0u, fec_saved, fec_failed, pkt_ooo, reorder_held, reorder_saved,
            late_hidden, aud_wait.max);
   if (len > 0 && (size_t)len < sizeof(line))
     len += snprintf(line + len, sizeof(line) - len,
@@ -1227,7 +1228,7 @@ static void emit_second(uint64_t t_us, uint64_t win_us, int vblanks) {
   sess_r2p_sum += (uint64_t)r2p.avg * r2p.n;
   sess_r2p_n += r2p.n;
 
-  add_played(win_ms, shown, lost, (uint64_t)r2p.avg * r2p.n, r2p.n, bytes, wifi_pct);
+  add_played(win_ms, shown, lost, (uint64_t)r2p.avg * r2p.n, r2p.n, bytes, wifi_pct, aud_underrun);
   const overlay_figures figures = {
     .fps = win_ms ? (shown * 1000u + win_ms / 2) / win_ms : 0, .r2p_us = r2p.avg, .kbps = kbps, .rtt_ms = rtt,
     .rtt_var_ms = rtt_var, .decode_us = dec.avg, .draw_us = render.avg, .lost = (uint32_t)play_lost,
@@ -1292,6 +1293,8 @@ void stream_stats_session_start(int width, int height, int fps, uint32_t refresh
   sess_stalls = sess_stall_ms = sess_stall_lost = sess_stall_max_ms = 0;
   play_ms = play_shown = play_r2p_sum = play_r2p_n = play_bytes = play_lost = play_signal_sum = play_signal_n = 0;
   play_cuts = play_cut_ms = 0;
+  play_sound = mark_sound = 0;
+  play_sound_known = config.low_latency_audio;
   play_mark_count = 0;
   cut_seen = '.';
   s_paused = false;

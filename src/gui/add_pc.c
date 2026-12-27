@@ -180,7 +180,7 @@ static void draw_find(bool on) {
   kit_list_end(&found_list);
   const char *state = !search.over ? tr("Looking for PCs...")
                       : found_count ? NULL
-                                    : tr("No PC found. Is Sunshine running on it (app.lizardbyte.dev/Sunshine)? Or type its address.");
+                                    : tr("No PC found. Is Sunshine running on it? Get it at app.lizardbyte.dev/Sunshine");
   if (state)
     kit_text(K_X, 446, TS_SMALL, TH_TEXT3, state, 450, 2, 20);   /* clear of the moon */
   const theme_hint_item hints[] = {{theme_confirm_glyph(), tr("Choose")}, {GLYPH_TRIANGLE, tr("Search again")},

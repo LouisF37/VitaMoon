@@ -134,5 +134,28 @@ code. Each correction that a PC can check has its test, which fails on the code 
 | Longer waits over the Internet | `test_http.c` | an unreachable PC is said after about 8 seconds, no longer 3 |
 | A game chosen while the games are being updated | `test_http.c`: the update gives way within a second | open VitaMoon, press × on a game at once |
 
+What its first sessions on a Vita showed is in the [history](../HISTORY.md): the pairing, the report on a phone, a pause
+and a session of 48 minutes went well. Against 1.7.0-rc.1: as smooth, the same delay on the Vita, a picture drawn in 3.7 ms
+instead of 4.3 to 4.7, a game started about a second sooner. Two things did not: the sound (180 gaps in 48 minutes) and
+the look of the screens.
+
 Left for later, on purpose: checking the certificate of the PC at each connection. It touches the pairing, which can only be
 made again at the PC.
+
+## 2.0.0-rc.4: the sound, and the screens seen on a Vita
+
+Published on 27 December 2026. The first photos of 2.0 on a Vita showed what the preview on a PC did not: vita2d draws no
+line given to `vita2d_draw_array()`, so the outline of a card, of a switch, of the battery had never shown. The preview
+drew them. It no longer does, and the outlines are now made of triangles.
+
+| | Checked on a PC | To check on the Vita |
+|---|---|---|
+| Fewer gaps in the sound | `test_audio.c`; the packets of recorded sessions given to the code of rc.3 and of rc.4 | a session of half an hour: *Gaps in the sound* on its card, by ear every ten minutes; log lines `sound gap N`, columns `aud_underrun` and `aud_target_us` |
+| The sound is not late | 80 ms at most by construction | a menu whose sounds follow the cursor |
+| The screens | every screen, three languages, two sizes, five themes, 54 journeys | the outlines show; the lists and the card end at the same height; the sky shows behind the card |
+| Text size, *Large* | nothing cut, three languages | every text changes at once, over the game too |
+| The session card | `test_sessions.c`; the file read back by the code of rc.3 | the marks of the sound are where it was heard |
+| A display that was *Paced* | read as *Smooth* | |
+
+The setting of the text size has a new key (`larger_text`): the one of rc.1 to rc.3 was on by default and changed the small
+texts only. The update therefore leaves the texts as they look today.

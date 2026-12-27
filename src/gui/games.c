@@ -245,6 +245,7 @@ static void import_sessions(const char *pc) {
     s.delay_x10 = old.r2p_ms_x10;
     s.lost = old.lost;
     s.cuts = -1;
+    s.sound = -1;
     s.signal = -1;
     snprintf(s.pc, sizeof(s.pc), "%s", pc);
     snprintf(s.name, sizeof(s.name), "%s", list.game[i].name);

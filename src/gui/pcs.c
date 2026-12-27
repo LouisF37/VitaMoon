@@ -225,7 +225,7 @@ bool pcs_ready(int index) {
 static int shown[MAX_HOSTS];           /* the paired ones, as indexes in known_devices */
 static int shown_count = 0;
 static conn_result tests[MAX_HOSTS];   /* the last connection test of each */
-static kit_list list = {.row_h = K_ROW_H, .step = K_ROW_STEP, .x = K_X, .y = K_TOP, .w = K_LIST_W, .h = K_CARD_H};
+static kit_list list = {.row_h = K_ROW_H, .step = K_ROW_STEP, .x = K_X, .y = K_TOP, .w = K_LIST_W, .h = K_LIST_H};
 
 static void enter(void) {
   shown_count = 0;
@@ -242,16 +242,24 @@ static device_info_t *selected(void) {
   return list.at < shown_count ? &known_devices.devices[shown[list.at]] : NULL;
 }
 
+#define TEST_H 100
+static const char *not_tested(void) {
+  return tr("The connection has not been tested yet: triangle, then Test the connection.");
+}
+
+static float test_height(const conn_result *r) {
+  return r->verdict == CONN_NONE ? kit_text_end(20, TS_SMALL, not_tested(), K_CARD_W - 2 * K_CARD_PAD, 3, 20) - 16 : TEST_H;
+}
+
 static void draw_test(const conn_result *r, float y) {
-  const float x = K_CARD_X + 20, w = K_CARD_W - 40;
+  const float x = K_CARD_X + K_CARD_PAD, w = K_CARD_W - 2 * K_CARD_PAD;
   char text[200];
   if (r->verdict == CONN_NONE) {
-    kit_text(x, y + 20, TS_SMALL, TH_TEXT3, tr("The connection has not been tested yet: triangle, then Test the connection."),
-             (int)w, 3, 20);
+    kit_text(x, y + 20, TS_SMALL, TH_TEXT3, not_tested(), (int)w, 3, 20);
     return;
   }
   unsigned int color = r->verdict == CONN_GOOD ? TH_OK : r->verdict == CONN_FAIR ? TH_WARN : TH_ERR;
-  theme_rounded_rect(x, y, w, 100, 10, theme_alpha(color, 24));
+  theme_rounded_rect(x, y, w, TEST_H, 10, theme_alpha(color, 24));
   kit_icon(r->verdict == CONN_GOOD ? ICON_CHECK : ICON_WARN, x + 22, y + 24, r->verdict == CONN_GOOD ? ICON_SMALL : ICON_SIZE,
            color);
   theme_text_fit(x + 42, y + 30, color, TS_HINT,
@@ -270,17 +278,20 @@ static void draw_test(const conn_result *r, float y) {
 }
 
 static void draw_card(void) {
-  const float x = K_CARD_X + 20, w = K_CARD_W - 40;
+  const float x = K_CARD_X + K_CARD_PAD, w = K_CARD_W - 2 * K_CARD_PAD;
   const device_info_t *pc = selected();
-  kit_panel(K_CARD_X, K_TOP, K_CARD_W, K_CARD_H, 14);
   if (!pc) {
+    const char *what =
+        tr("VitaMoon finds the PCs of your network that run Sunshine, pairs with the one you choose, then tests the connection.");
+    kit_card(K_TOP, kit_text_end(K_TOP + 72, TS_HINT, what, (int)w, 6, 24));
     theme_text_fit(x, K_TOP + 38, TH_TEXT, TS_LEAD, tr("Add a PC"), (int)w);
-    kit_text(x, K_TOP + 72, TS_HINT, TH_TEXT2,
-             tr("VitaMoon finds the PCs of your network that run Sunshine, pairs with the one you choose, then tests the connection."),
-             (int)w, 6, 24);
+    kit_text(x, K_TOP + 72, TS_HINT, TH_TEXT2, what, (int)w, 6, 24);
     return;
   }
   int index = shown[list.at], state = pcs_state(index);
+  const char *advice = state_advice(state, pc);
+  const conn_result *test = &tests[list.at];
+  kit_card(K_TOP, advice ? kit_text_end(K_TOP + 272, TS_HINT, advice, (int)w, 5, 23) : K_TOP + 260 + test_height(test) + K_CARD_PAD);
   bool in_use = index == games_pc_index();
   theme_text_fit(x, K_TOP + 38, TH_TEXT, TS_LEAD, pc->name, (int)w);
   char line[160];
@@ -313,16 +324,14 @@ static void draw_card(void) {
     }
   }
   kit_pair(x, K_TOP + 198, w, tr("Last game"), last);
-  const char *advice = state_advice(state, pc);
   if (advice)
-    kit_text(x, K_TOP + 272, TS_HINT, state == HOST_STATE_OFFLINE ? TH_TEXT2 : TH_WARN, advice, (int)w, 4, 23);
+    kit_text(x, K_TOP + 272, TS_HINT, state == HOST_STATE_OFFLINE ? TH_TEXT2 : TH_WARN, advice, (int)w, 5, 23);
   else
-    draw_test(&tests[list.at], K_TOP + 260);
+    draw_test(test, K_TOP + 260);
 }
 
 static void draw(bool on) {
-  kit_title(tr("PC"));
-  kit_pill(config.away ? tr("Away") : tr("At home"), 0);
+  kit_pill(config.away ? tr("Away") : tr("At home"), 0, 0);
   kit_list_begin(&list);
   for (int i = 0; i < list.count; i++) {
     if (!kit_list_seen(&list, i))
@@ -465,7 +474,7 @@ static void options(void) {
         return;
       case OPT_CONNECTION: {
         const kit_choice choices[] = {{tr("At home"), tr("On the same network as the PC"), false},
-                                      {tr("Away"), tr("Over the Internet, with a lower bitrate"), false}};
+                                      {tr("Away"), tr("By Internet, lower bitrate"), false}};
         int chosen = kit_pick(tr("Connection"), tr("Where you play from"), choices, 2, config.away);
         if (chosen >= 0)
           pcs_set_away(chosen == 1);

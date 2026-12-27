@@ -35,16 +35,16 @@
 #include <string.h>
 
 /* ---- layout: the large card, a line of text, the covers ---- */
-#define VIEW_Y     98            /* what scrolls is cut above this and below K_BOTTOM */
-#define HERO_Y     104
+#define VIEW_Y     (K_TOP - 6)   /* what scrolls is cut above this and below K_BOTTOM */
+#define HERO_Y     K_TOP
 #define HERO_H     144
 #define COLS       5
 #define COVER_W    128
 #define COVER_H    171
 #define COL_STEP   144
 #define ROW_STEP   183
-#define GRID_Y     296           /* the first row, the large card showing */
-#define GRID_TOP   138           /* the first row shown once it is scrolled away */
+#define GRID_Y     256           /* the first row, the large card showing */
+#define GRID_TOP   98           /* the first row shown once it is scrolled away */
 
 #define ZONE_HERO  900           /* the covers are 0, 1, 2... in the order shown */
 
@@ -248,13 +248,12 @@ static void draw_games(bool on) {
 }
 
 static void draw_welcome(bool on, const char *title, const char *text, const char *button) {
-  theme_text(K_X, 148, TH_TEXT, TS_TITLE, title);
-  kit_text(K_X, 184, TS_BODY, TH_TEXT2, text, 600, 4, 28);
-  kit_button(ZONE_HERO, K_X, 300, 40, NULL, button, true, on);
+  theme_text(K_X, K_TOP + 44, TH_TEXT, TS_TITLE, title);
+  kit_text(K_X, K_TOP + 80, TS_BODY, TH_TEXT2, text, 600, 4, 28);
+  kit_button(ZONE_HERO, K_X, K_TOP + 196, 40, NULL, button, true, on);
 }
 
 static void draw(bool on) {
-  kit_title(tr("Games"));
   const device_info_t *pc = games_pc();
   if (!pc) {
     draw_welcome(on, tr("Welcome"),
@@ -266,13 +265,13 @@ static void draw(bool on) {
   const char *news = update_known();
   snprintf(pill, sizeof(pill), "%s \xC2\xB7 %s", pc->name,
            state == HOST_STATE_ONLINE ? (config.away ? tr("Away") : tr("At home")) : pcs_state_text(state));
-  kit_pill(pill, pcs_state_color(state));
+  float from = 0;
   if (news) {
-    int left = theme_text_width(TS_LEAD, tr("Games")) + 20;
     char text[96];
     snprintf(text, sizeof(text), tr("VitaMoon %s is out"), news);
-    kit_tag(K_X + left, 78, text, TH_ACCENT);
+    from = K_X + kit_tag(K_X, 33, text, TH_ACCENT) + 14;
   }
+  kit_pill(pill, pcs_state_color(state), from);
   if (games()->count == 0) {
     char title[192];
     bool there = state == HOST_STATE_ONLINE || state == PC_LOOKING;

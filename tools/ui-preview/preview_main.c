@@ -370,18 +370,19 @@ typedef struct {
   int fps_x10, delay_x10, kbps, lost, cuts, frozen_ms, signal;
   bool away;
   const char *marks;
+  int sound;   /* gaps in the sound, -1: not known */
 } fake_session;
 
 static void fake_sessions(void) {
   static const fake_session k_sessions[] = {
-    {"2026-10-02 18:00", 1003, "DuckStation", 540, 571, 980, 0, 12, -1, 0, -1, false, ""},
-    {"2026-11-10 18:05", 1006, "Hollow Knight", 2460, 430, 402, 6100, 4, 0, 0, 71, false, ""},
-    {"2026-11-12 21:15", 1007, "Celeste", 1500, 566, 455, 4900, 81, 9, 5200, 38, false, "cc...c........c......c.....c"},
+    {"2026-10-02 18:00", 1003, "DuckStation", 540, 571, 980, 0, 12, -1, 0, -1, false, "", -1},
+    {"2026-11-10 18:05", 1006, "Hollow Knight", 2460, 430, 402, 6100, 4, 0, 0, 71, false, "", 3},
+    {"2026-11-12 21:15", 1007, "Celeste", 1500, 566, 455, 4900, 81, 9, 5200, 38, false, "cc...c........c..s...c.....c", 22},
     {"2026-11-13 23:13", 1000, "Final Fantasy IX", 720, 412, 581, 4100, 212, 14, 21400, 66, false,
-     "..c..C.c.C...cC..c.C.CC..c...C..c"},
-    {"2026-11-14 21:10", 1002, "Chrono Cross", 4320, 581, 433, 5200, 31, 8, 6900, 70, true, "....c...c.....c...c"},
-    {"2026-11-14 22:40", 1001, "Final Fantasy VIII", 3900, 584, 409, 5900, 3, 0, 0, 64, false, ""},
-    {"2026-11-15 19:46", 1000, "Final Fantasy IX", 2520, 586, 412, 5900, 3, 1, 420, 64, false, ".........................c"},
+     "..c..C.c.C...cC..c.C.CC..c...C..c", 41},
+    {"2026-11-14 21:10", 1002, "Chrono Cross", 4320, 581, 433, 5200, 31, 8, 6900, 70, true, "....c...c.....c...c", 9},
+    {"2026-11-14 22:40", 1001, "Final Fantasy VIII", 3900, 584, 409, 5900, 3, 0, 0, 64, false, "........ss.........s........ss.........s", 180},
+    {"2026-11-15 19:46", 1000, "Final Fantasy IX", 2520, 586, 412, 5900, 3, 1, 420, 64, false, ".........................c", 2},
   };
   for (int i = 0; i < (int)(sizeof(k_sessions) / sizeof(k_sessions[0])); i++) {
     const fake_session *k = &k_sessions[i];
@@ -396,6 +397,7 @@ static void fake_sessions(void) {
     e.delay_x10 = k->delay_x10;
     e.kbps = (unsigned)k->kbps;
     e.lost = (unsigned)k->lost;
+    e.sound = k->sound;
     e.cuts = k->cuts;
     e.frozen_ms = (unsigned)k->frozen_ms;
     e.signal = k->signal;
@@ -643,7 +645,9 @@ static void scenario_sessions(void) {
   fake_all();
   PRESS(O, DN, DN, X);
   snap("sessions_1_good");
-  PRESS(DN, DN);
+  PRESS(DN);
+  snap("sessions_2_sound");
+  PRESS(DN);
   snap("sessions_2_away");
   PRESS(DN);
   snap("sessions_3_bad");
@@ -1099,8 +1103,8 @@ int main(int argc, char **argv) {
   if (theme)
     config.theme = atoi(theme);
 
-  const char *text = getenv("PREVIEW_TEXT");   /* "normal": the small text as it was before 2.0's Large */
-  config.large_text = !text || strcmp(text, "normal") != 0;
+  const char *text = getenv("PREVIEW_TEXT");   /* "large": Settings, Look, Text size */
+  config.large_text = text && !strcmp(text, "large");
 
   const char *s = argv[1];
   if (!strcmp(s, "splash")) {   /* it brings the menus up itself */

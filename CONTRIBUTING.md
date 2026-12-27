@@ -26,7 +26,7 @@ Measurements comparing settings on the same game and spot are the most useful co
 - Threads that call moonlight-common-c or the HTTP client are pthreads; streaming threads go
   through `thread_place()` (`src/thread_policy.c`).
 - Logic that does not need the Vita belongs in a module the PC tests can build (like
-  `src/video/pacing.c`), with a test in `tools/tests`.
+  `src/audio/reserve.h`), with a test in `tools/tests`.
 
 Before a pull request: the VPK builds, `tools/tests/run.sh` passes, and for interface changes
 `tools/ui-preview/run.sh` reports no text that does not fit, in the three languages.

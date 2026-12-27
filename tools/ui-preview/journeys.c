@@ -35,6 +35,7 @@
 #define LT  SCE_CTRL_LEFT
 #define RT  SCE_CTRL_RIGHT
 #define RTR SCE_CTRL_RTRIGGER
+#define LTR SCE_CTRL_LTRIGGER
 #define W   0x80000000u   /* not a button: a second with nothing pressed */
 
 /* ---------------- what happens on the other threads ---------------- */
@@ -234,15 +235,15 @@ static const journey k_journeys[] = {
    {{0}},
    {"games", "confirm: *", "quit 1000"}},
 
-  /* the settings changed during a pause need a new stream (here the Paced display): offered */
+  /* the settings changed during a pause need a new stream (here the low-latency sound): offered */
   {"j_settings_during_pause_restart", PC_IDLE,
-   {{"games", {X}}, {"games", {O, DN, DN, DN, X, RTR, X, DN, DN, X, O, UP, UP, UP, X, X}}, {"pick"}, {"confirm", {X}}},
+   {{"games", {X}}, {"games", {O, DN, DN, DN, X, LTR, X, O, UP, UP, UP, X, X}}, {"confirm", {X}}},
    {{AT_PLAYING, 3000, DO_PAUSE}, {AT_PLAYING, 3000, DO_PC_ENDS, 1}},
    {"games", "start", "launch 1000", "connect", "games", "games", "confirm: Some settings need a new stream", "start", "stop",
     "resume 1000", "connect", "stop", "games"}},
 
   {"j_settings_during_pause_no_restart", PC_IDLE,
-   {{"games", {X}}, {"games", {O, DN, DN, DN, X, RTR, X, DN, DN, X, O, UP, UP, UP, X, X}}, {"pick"}, {"confirm", {LT, X}}},
+   {{"games", {X}}, {"games", {O, DN, DN, DN, X, LTR, X, O, UP, UP, UP, X, X}}, {"confirm", {LT, X}}},
    {{AT_PLAYING, 3000, DO_PAUSE}, {AT_PLAYING, 3000, DO_PC_ENDS, 1}},
    {"games", "start", "launch 1000", "connect", "games", "games", "confirm: *", "stop", "games"}},
 

@@ -189,7 +189,7 @@ static int ini_handle(void *out, const char *section, const char *name,
       config->transitions = BOOL(value);
     } else if (strcmp(name, "menu_sounds") == 0) {
       config->menu_sounds = BOOL(value);
-    } else if (strcmp(name, "large_text") == 0) {
+    } else if (strcmp(name, "larger_text") == 0) {
       config->large_text = BOOL(value);
     } else if (strcmp(name, "twinkle_stars") == 0) {
       config->twinkle_stars = BOOL(value);
@@ -211,7 +211,7 @@ static int ini_handle(void *out, const char *section, const char *name,
     // (1.7.0-beta.1, dropped), test_decode_spacing and test_two_step (the
     // tests T9 and T12), then decode_spacing and two_step_decoder (their
     // settings in Advanced, beta.2 to beta.4: always on since 1.7.0-rc.1,
-    // config_decoder_tuned()), test_catchup_retry (beta.2 and beta.3, T5,
+    // video/vita.c), test_catchup_retry (beta.2 and beta.3, T5,
     // dropped in beta.4) and test_adaptive_smooth (beta.4, no effect
     // measured, dropped in rc.1). Nor, since 2.0, what the tests had settled
     // and is always as config_set_defaults() says: match_refresh_rate,
@@ -251,7 +251,8 @@ void config_sanitize(PCONFIGURATION config) {
   // 0 was the original display, no longer offered since 1.6.0-beta.4: its nearest mode.
   if (config->display_mode == 0)
     config->display_mode = DISPLAY_MODE_LOW_LATENCY;
-  if (config->display_mode < DISPLAY_MODE_LOW_LATENCY || config->display_mode > DISPLAY_MODE_PACED)
+  // 3 was Paced, removed in 2.0.0-rc.4.
+  if (config->display_mode < DISPLAY_MODE_LOW_LATENCY || config->display_mode > DISPLAY_MODE_SMOOTH)
     config->display_mode = DISPLAY_MODE_SMOOTH;
   if (config->touchscreen_mode < 0 || config->touchscreen_mode > 3)
     config->touchscreen_mode = 0;
@@ -344,7 +345,7 @@ void config_save(const char* filename, PCONFIGURATION config) {
   write_config_bool(fd, "swap_shoulder_buttons", config->swap_shoulder_buttons); // top level
   write_config_bool(fd, "transitions", config->transitions);
   write_config_bool(fd, "menu_sounds", config->menu_sounds);
-  write_config_bool(fd, "large_text", config->large_text);
+  write_config_bool(fd, "larger_text", config->large_text);
   write_config_bool(fd, "twinkle_stars", config->twinkle_stars);
   write_config_int(fd, "sky_speed", config->sky_speed);
   write_config_bool(fd, "sky_anticlockwise", config->sky_anticlockwise);
@@ -506,7 +507,7 @@ void config_set_defaults(PCONFIGURATION config) {
   // A trackpad tap may last 250 ms, as in Moonlight for Android
   // (RelativeTouchContext.TAP_TIME_THRESHOLD); it was 100 ms.
   config->tap_time_ms = TAP_TIME_DEFAULT;
-  config->large_text = true;
+  config->large_text = false;
   config->transitions = true;
   config->menu_sounds = true;
   config->twinkle_stars = true;

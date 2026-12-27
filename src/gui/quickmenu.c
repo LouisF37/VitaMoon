@@ -263,13 +263,13 @@ void quickmenu_draw(void) {
     const char *value = row_value(rows[i]);
     int label_max = w - 32;
     if (value) {
-      theme_text_right(right, cy + TS_HINT * 0.36f, TH_TEXT2, TS_HINT, value);
+      theme_text_right(right, cy + theme_text_middle(TS_HINT), TH_TEXT2, TS_HINT, value);
       label_max -= theme_text_width(TS_HINT, value) + 12;
     } else if (rows[i] == QM_TOOLS) {
       theme_chevron(right - 4, cy, 5.0f, 1, TH_TEXT3);
       label_max -= 20;
     }
-    theme_text_fit(x + 16, cy + TS_BODY * 0.36f, rows[i] != QM_QUIT ? TH_TEXT : confirm_quit ? TH_WARN : TH_ERR, TS_BODY,
+    theme_text_fit(x + 16, cy + theme_text_middle(TS_BODY), rows[i] != QM_QUIT ? TH_TEXT : confirm_quit ? TH_WARN : TH_ERR, TS_BODY,
                    label, label_max);
     if (i == selected)
       theme_rounded_frame(x - 4, y - 4, w + 8, QM_ROW_H + 8, 14, 2.0f, TH_TEXT);
@@ -278,7 +278,7 @@ void quickmenu_draw(void) {
   const float base = QM_Y + QM_H - 18;
   const theme_hint_item hints[2] = {
     {theme_confirm_glyph(), tr("Choose")},
-    {theme_cancel_glyph(), page == QM_PAGE_TOOLS ? tr("Back") : tr("Resume")},
+    {theme_cancel_glyph(), page == QM_PAGE_TOOLS ? tr("Back") : tr("Close")},
   };
   float hx = QM_X + 28;
   for (int i = 0; i < 2; i++) {

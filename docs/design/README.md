@@ -3,7 +3,7 @@
 - [architecture.md](architecture.md): source layout, threads and CPU cores, the interface and its rules, data on
   the memory card.
 - [streaming.md](streaming.md): from the network to the screen and the speakers: video decoding, the
-  display modes, the paced display, audio, the network library and its patches.
+  displays, audio, the network library and its patches.
 - [performance.md](performance.md): every change made for speed or smoothness, where it comes from,
   whether it was measured, by whom, and how to measure it on your own setup.
 - [hardware.md](hardware.md): the chips a picture and a press go through, what is left to gain from each, and the leads

@@ -53,7 +53,7 @@ static CONFIGURATION sample(void) {
   c.save_debug_log = true;
   c.enable_front_touchzones = true;
   c.mouse_acceleration = 175;
-  c.large_text = false;
+  c.large_text = true;
   c.transitions = false;
   c.menu_sounds = false;
   c.twinkle_stars = false;
@@ -66,7 +66,7 @@ static CONFIGURATION sample(void) {
   c.enable_ref_frame_invalidation = true;
   c.boost_clocks = true;
   c.low_latency_audio = true;
-  c.display_mode = DISPLAY_MODE_PACED;
+  c.display_mode = DISPLAY_MODE_LOW_LATENCY;
   c.video_reorder_wait_ms = 30;
   c.continue_on_loss = true;
   c.auto_reconnect = false;   /* not the default: the file must carry it */
@@ -204,13 +204,12 @@ int main(void) {
   config_file_parse((char *)k_file, &c);
   config_sanitize(&c);
   CHECK(c.display_mode == DISPLAY_MODE_LOW_LATENCY, "sanitize: a saved Direct display becomes Low latency");
-  /* Spaced decoder calls and the two-step decoder (settings of Advanced in
-   * 1.7.0-beta.2 to beta.4): no longer settings since rc.1, they follow the
-   * display; a file that still has them, or the tests before them, changes
-   * nothing (config_decoder_tuned). */
-  CHECK(config_decoder_tuned(DISPLAY_MODE_SMOOTH) && config_decoder_tuned(DISPLAY_MODE_LOW_LATENCY),
-        "the decoder's tuning: on with Smooth and Low latency");
-  CHECK(!config_decoder_tuned(DISPLAY_MODE_PACED), "the decoder's tuning: off with Paced (never measured)");
+  /* The Paced display was removed in 2.0.0-rc.4: a saved one becomes Smooth. */
+  memset(&c, 0, sizeof(c));
+  write_text("display_mode = 3\n");
+  config_file_parse((char *)k_file, &c);
+  config_sanitize(&c);
+  CHECK(c.display_mode == DISPLAY_MODE_SMOOTH, "sanitize: a saved Paced display becomes Smooth");
   /* What the file used to carry is still read without harm: the next save
    * writes none of it. */
   memset(&c, 0, sizeof(c));
@@ -270,7 +269,7 @@ int main(void) {
   memset(&d, 0, sizeof(d));
   config_set_defaults(&d);
   CHECK(d.theme == CONFIG_THEME_DEFAULT && CONFIG_THEME_DEFAULT == 4, "default theme: Eclipse (theme 4)");
-  CHECK(d.sky_speed == SKY_MEDIUM && d.large_text && d.transitions && d.menu_sounds && d.twinkle_stars && !d.sky_anticlockwise,
+  CHECK(d.sky_speed == SKY_MEDIUM && !d.large_text && d.transitions && d.menu_sounds && d.twinkle_stars && !d.sky_anticlockwise,
         "default sky: moving (Medium), twinkling, clockwise");
   CHECK(d.stream.width == 960 && d.stream.height == 544 && d.stream.fps == 60 && d.sops && d.thread_pinning,
         "config_set_defaults sets the stream and the rest as config_parse did");
@@ -280,8 +279,6 @@ int main(void) {
   CHECK(d.display_mode == DISPLAY_MODE_SMOOTH && d.decoder_catchup && d.low_latency_audio,
         "default profile: Smooth with decoder catch-up and low-latency sound");
   CHECK(!d.test_immediate_flip, "Show frames at once off by default");
-  CHECK(config_decoder_tuned(d.display_mode),
-        "the default display (Smooth) has spaced decoder calls and the two-step decoder (1.7.0-rc.1)");
   CHECK(d.net_indicator == NET_INDICATOR_PILL, "connection warning: the pill by default");
 
   remove(k_file);

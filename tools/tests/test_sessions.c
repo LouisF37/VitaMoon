@@ -15,6 +15,7 @@ static session_entry make(const char *when, int id, unsigned seconds, int cuts) 
   s.delay_x10 = 412;
   s.kbps = 5900;
   s.lost = 3;
+  s.sound = 4;
   s.cuts = cuts;
   s.frozen_ms = (unsigned)cuts * 400;
   s.signal = 64;
@@ -54,6 +55,16 @@ static void test_lines(void) {
   a.asked_kbps = 0;
   session_format(&a, line, sizeof(line));
   THAT(strstr(line, "@") == NULL && session_parse(line, &b) && b.asked_fps == 60 && b.asked_kbps == 0);
+  /* the sound: after the pictures lost, which the versions before read alone */
+  a = make("2026-12-27 11:54", 1000, 2880, 0);
+  a.lost = 7;
+  a.sound = 180;
+  session_format(&a, line, sizeof(line));
+  THAT(strstr(line, "\t7+180\t") != NULL && strtoul(strstr(line, "7+180"), NULL, 10) == 7);
+  THAT(session_parse(line, &b) && b.lost == 7 && b.sound == 180);
+  a.sound = -1;
+  session_format(&a, line, sizeof(line));
+  THAT(strstr(line, "+") == NULL && session_parse(line, &b) && b.lost == 7 && b.sound == -1);
   char small[20];
   THAT(session_format(&a, small, sizeof(small)) == -1);
 }
@@ -70,6 +81,13 @@ static void test_timeline(void) {
   in[1001] = 'C';
   session_squeeze(in, 2000, out);
   THAT(out[30] == 'C');
+  /* the sound alone is the least of them; each stretch counts once */
+  in[1000] = in[1001] = 's';
+  in[500] = 'c';
+  session_squeeze(in, 2000, out);
+  THAT(out[30] == 's' && out[15] == 'c' && session_moments(out) == 2);
+  THAT(session_worse('s', '.') == 's' && session_worse('s', 'c') == 'c' && session_worse('C', 's') == 'C');
+  THAT(session_moments("") == 0 && session_moments("ss.s") == 2);
   /* shorter than the line */
   session_squeeze("c..", 3, out);
   THAT(out[0] == 'c' && out[1] == '.' && strlen(out) == SESSION_MARKS);
@@ -81,6 +99,7 @@ static void test_join(void) {
   b.marks[59] = 'C';
   THAT(session_follows(&a, &b));
   session_join(&a, &b, &r);
+  THAT(r.sound == 8);
   THAT(r.seconds == 2400 && r.cuts == 6 && r.lost == 6 && r.frozen_ms == 2400);
   THAT(strcmp(r.when, a.when) == 0 && r.fps_x10 == 585);
   THAT(r.marks[0] == 'c' && r.marks[59] == 'C' && strlen(r.marks) == SESSION_MARKS);
@@ -116,6 +135,12 @@ static void test_rating(void) {
   s = make("2026-12-25 19:46", 1000, 60, 1);
   s.frozen_ms = 350;
   THAT(session_rate(&s) == SESSION_GOOD);
+  /* a good picture, a sound that broke up more than once a minute */
+  s = make("2026-12-27 11:54", 1000, 2880, 0);
+  s.sound = 180;
+  THAT(session_rate(&s) == SESSION_GOOD && session_advice(&s) == SESSION_SAY_SOUND);
+  s.sound = 20;
+  THAT(session_advice(&s) == SESSION_SAY_FINE);
   /* the PC did not keep up: few pictures, no cuts */
   s = make("2026-12-25 19:46", 1000, 1200, 0);
   s.fps_x10 = 410;
@@ -151,6 +176,12 @@ static void test_list(void) {
   THAT(sessions_played(l, 4, "2026-12-25 21:00", 30, 1) == 300);
   THAT(sessions_played(l, 4, "2026-12-25 21:00", 365, 1) == 400);
   THAT(sessions_played(l, 4, "?", 30, 0) == 0);
+  /* the total of 30 days needs a list that is 30 days old, by what 2.0 kept */
+  THAT(sessions_cover(l, 4, "2026-12-25 21:00", 30));
+  l[0].cuts = -1;
+  THAT(!sessions_cover(l, 4, "2026-12-25 21:00", 30) && sessions_cover(l, 4, "2027-01-19 08:00", 30));
+  THAT(!sessions_cover(l, 0, "2026-12-25 21:00", 30));
+  l[0].cuts = 0;
   /* game 1 has a later session: its first one goes */
   THAT(sessions_to_drop(l, 4) == 0);
   l[0].id = 9;

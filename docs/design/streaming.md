@@ -54,21 +54,20 @@ on a home network.
 3. **Decoder catch-up** (method from VitaRPS5): the hardware decoder returns at most one picture per
    call, so a call that returns none leaves a picture inside for good, one frame of delay each time.
    When pictures are held back, an extra call with an empty access unit takes one out.
-4. The picture is handed to the display thread through a pool of textures ("slots": 3, 4 in *Paced*)
+4. The picture is handed to the display thread through a pool of textures (3 "slots")
    so that the decoder never writes into the texture being drawn.
 
 ## Video: display modes
 
-Set by *Settings > Performance > Profile* or *Display*. Buffer flips always wait for the vertical
+Set by *Settings > Picture > Display*, for all the games or for one. Buffer flips always wait for the vertical
 blank (vita2d's `NEXTFRAME`), so no mode tears.
 
 | Mode | Who draws | Which frame | When |
 |---|---|---|---|
 | Smooth (default) | `vid_display` | the oldest waiting, one per refresh; a lasting backlog is trimmed | just in time: the thread sleeps after each blank until only the drawing budget is left |
-| Paced | `vid_display` | the newest frame that is due | at the PC's capture cadence, plus a margin (below) |
 | Lowest latency | `vid_display` | the newest, at once (older ones dropped) | as soon as it is decoded, at most two draws per refresh |
 
-**Just-in-time drawing** (*Smooth*, *Paced*): vita2d waits for the next refresh to show a flip, a
+**Just-in-time drawing** (*Smooth*): vita2d waits for the next refresh to show a flip, a
 median 6.5 ms measured by juanjsebgarcia, during which a newer frame may arrive and the one drawn is
 replaced (18 % of frames in his measurement). Picking the frame late in the refresh, with the
 drawing budget measured on the fly (3.5 to 12 ms), shows the newest frame at the earliest flip.
@@ -105,10 +104,35 @@ after a 3 s pause shown within 3 refreshes. The cost: the margin adds a few mill
   rewritten while it plays. After a stall, audio queued beyond 60 ms is decoded but not played
   (dubleyu/vita-moonlight-relay), so the sound does not stay behind the picture.
 - **Low latency** (default): decoded audio goes into a ring buffer, and a dedicated thread feeds a
-  5.33 ms port. The buffer is adaptive: playback starts once a cushion is there (10 ms to begin with),
-  each gap raises the cushion by 5 ms (up to 50 ms), 30 s without a gap lowers it by 1 ms, and delay that
-  builds up is trimmed with a short cross-fade.
+  5.33 ms port. What is kept ahead, the reserve, follows the network (`src/audio/reserve.h`, below).
 - A lost packet is replaced by Opus concealment in both modes. Only stereo is supported.
+
+**The reserve** (2.0.0-rc.4). It starts at 30 ms and goes at once to the longest wait between two packets of the
+last quarter of an hour, plus 6 ms, up to 80 ms. It comes down by 1 ms every 10 s when less is enough. A
+stream started again keeps what the one before learned.
+
+- *Why a quarter of an hour.* Every ten minutes, for about ten seconds, the packets are held up some 45 times
+  for 40 to 70 ms. It was found in every session it was looked for in, since the first traces of December. It
+  comes from the PC's side, most likely its Wi-Fi looking for other networks. Up to rc.3 the reserve grew
+  by 5 ms at each gap, to 50 ms, and forgot between two of these moments: each was heard as some forty gaps.
+- *Why 80 ms.* Gaps in 10 minutes, by the most the reserve may hold, computed on the packets of
+  recorded sessions:
+
+  | At most | 50 ms | 60 ms | 70 ms | **80 ms** | 100 ms |
+  |---|---|---|---|---|---|
+  | An irregular Wi-Fi | 62 | 29 | 15 | **10** | 6 |
+  | A steadier one | 32 | 11 | 2 | **1** | 1 |
+
+  Past 80 ms little is gained. Sound is noticed as late from about 125 ms after the picture (ITU-R BT.1359),
+  and the picture has its own delay on the Vita. A wait of more than 100 ms is a cut that no reserve
+  would cover: it is not remembered.
+- *How it changes.* A reserve too small grows by 2.5 to 7.5 ms played twice, at most twice a second; one too
+  large is trimmed. Both join two places that sound alike, over 1.3 ms.
+- *What is left.* At a gap the sound fades out over its own end played backwards, and fades in when it comes
+  back, instead of stopping dead.
+
+The code itself, given the same packets (`tools/tests/test_audio.c` runs it on a simulated clock): 55 and 29 gaps in
+10 minutes with rc.3, 9 and 1 with rc.4, for a reserve of 78 and 72 ms on average. **To be heard on a Vita.**
 
 ## Input
 

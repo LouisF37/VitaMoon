@@ -132,7 +132,7 @@ static void draw_frame(void) {
     float width = (float)theme_text_width(TS_HERO, APP_NAME);
     float bar_x = (float)(theme_has_mark() ? TH_NAME_X : TH_MARGIN);
     splash_place np = splash_name_place(name_glide, SPLASH_MOON_CX, SPLASH_NAME_BASE, (float)TS_HERO, width,
-                                        bar_x, (float)TH_TOPBAR_BASE, (float)TS_LEAD);
+                                        bar_x, (float)TH_TOPBAR_BASE, (float)theme_text_px(TS_LEAD));
     float rise = (1.0f - name_alpha) * SPLASH_NAME_RISE * (1.0f - name_glide);
     theme_set_alpha(name_alpha);
     theme_text_scaled(np.x, np.y + rise, TH_TEXT, TS_HERO, np.scale, APP_NAME);

@@ -18,6 +18,7 @@
  */
 
 #include "../log.h"
+#include "reserve.h"
 #include "../audio.h"
 #include "../config.h"
 #include "../debug.h"
@@ -60,13 +61,17 @@ enum {
  * 5.33 ms port (256 frames; the port size must be a multiple of 64 frames) and
  * the receive thread never blocks on audio. The ring is an adaptive jitter
  * buffer:
- *   - playback (re)starts once a small cushion ("target") is buffered;
- *   - each gap (the ring ran empty) raises the target by 5 ms, so the cushion
- *     grows to what the Wi-Fi link actually needs; it shrinks again by 1 ms
- *     per 30 s without a gap;
+ *   - playback (re)starts once a cushion ("target") is buffered;
+ *   - the target follows the longest wait between two packets of the last
+ *     quarter of an hour, up to 80 ms (reserve.h);
+ *   - a gap (the ring ran empty) is softened: the sound fades out over its own
+ *     end played backwards, and fades in when it comes back, instead of
+ *     stopping and starting dead;
  *   - delay that builds up (a burst after a Wi-Fi stall, clock drift between
- *     PC and Vita) is trimmed back to the target with a short cross-fade,
- *     based on the smallest cushion seen over the last half second.
+ *     PC and Vita) is trimmed back to the target, based on the smallest cushion
+ *     seen over the last half second; a cushion that is too small, by the
+ *     largest one seen, grows by a few milliseconds played twice. Both with a
+ *     short cross-fade, between two places that sound alike.
  *
  * In both modes a lost packet is replaced by Opus loss concealment, which
  * keeps the timing and avoids a hard gap.
@@ -76,17 +81,13 @@ enum {
 #define BUFFER_SIZE (2 * VITA_SAMPLES)
 
 #define LL_GRAIN 256            /* frames per port write: 5.33 ms at 48 kHz */
-#define LL_RING_FRAMES 8192     /* ring capacity: 170 ms (power of two) */
-#define LL_TARGET_START 480     /* cushion kept in the ring: 10 ms to begin with */
-#define LL_TARGET_MIN 240       /* never below 5 ms */
-#define LL_TARGET_MAX 2400      /* never above 50 ms */
-#define LL_TARGET_STEP 240      /* +5 ms after each gap */
-#define LL_TARGET_DECAY 48      /* -1 ms after LL_CALM_GRAINS without a gap */
-#define LL_CALM_GRAINS 5625     /* 30 s of output */
+#define LL_RING_FRAMES 16384    /* ring capacity: 341 ms (power of two), for what a cut brings at once */
 #define LL_TRIM_SLACK 240       /* extra cushion tolerated before trimming: 5 ms */
 #define LL_HARD_EXCESS 2880     /* trim at once above target + 60 ms */
 #define LL_WINDOW_GRAINS 96     /* the cushion is judged over ~0.5 s */
-#define LL_XFADE 64             /* cross-fade length when trimming: 1.3 ms */
+#define LL_XFADE 64             /* cross-fade length when the place changes: 1.3 ms */
+#define LL_LOOK 240             /* two places that sound alike are looked for over 5 ms */
+#define LL_GROW 120             /* what is played twice: 2.5 to 7.5 ms, twice a second at most */
 #define LL_OUT_BUFFERS 4        /* output blocks used in rotation */
 #define LL_MAX_PACKET 960       /* largest Opus packet accepted: 20 ms */
 
@@ -117,32 +118,30 @@ static volatile bool ll_running = false;
 static SceUID ll_thread = -1;
 
 /* Sound gap diagnostics (written by the AudioDec thread, read by the output
- * thread): when the last packet came, and packets lost since the last gap. */
+ * thread): when the last packet came, and packets lost since the last gap; the
+ * longest wait between two packets since the output thread last asked. */
 static uint64_t last_packet_us = 0;     /* __atomic: 64 bits on a 32-bit CPU */
 static volatile uint32_t lost_packets = 0;
+static uint32_t longest_wait_us = 0;    /* __atomic */
+static sound_reserve reserve;           /* the output thread only; kept from one stream to the next */
 static uint32_t gap_count = 0;
 
-/* Output thread, at a gap: one log line saying whether the sound stopped
- * coming (last packet long ago: Wi-Fi or PC) or came too slowly for the
- * output (recent packet: the Vita side). At most one line a second; the
+/* Output thread, when the sound comes back after a gap: one log line saying
+ * whether it had stopped coming (long wait: Wi-Fi or PC) or came too slowly
+ * for the output (short wait: the Vita side). At most one line a second; the
  * gaps in between are counted in the next one. */
-static inline uint32_t frames_to_us(uint32_t frames);
-
-static void log_gap(uint32_t target_frames) {
+static void log_gap(uint32_t wait_us) {
   static uint64_t last_log_us = 0;
   static uint32_t unlogged = 0;
-  gap_count++;
   uint64_t now = LiGetMicroseconds();
   if (last_log_us != 0 && now - last_log_us < 1000000) {
     unlogged++;
     return;
   }
-  uint64_t last = __atomic_load_n(&last_packet_us, __ATOMIC_RELAXED);
   uint32_t lost = __atomic_exchange_n(&lost_packets, 0, __ATOMIC_RELAXED);
-  LOGI("audio", "sound gap %u: last packet %u ms ago, %d packets waiting, %u lost and %u gaps not logged "
-       "since the previous line, cushion now %u ms",
-       gap_count, last && now > last ? (unsigned)((now - last) / 1000) : 0, LiGetPendingAudioFrames(), lost,
-       unlogged, frames_to_us(target_frames) / 1000);
+  LOGI("audio", "sound gap %u: %u ms between two packets, %d packets waiting, %u lost and %u gaps not logged "
+       "since the previous line, reserve now %u ms",
+       gap_count, wait_us / 1000, LiGetPendingAudioFrames(), lost, unlogged, reserve.target_us / 1000);
   unlogged = 0;
   last_log_us = now;
 }
@@ -151,21 +150,94 @@ static inline uint32_t frames_to_us(uint32_t frames) {
   return frames * 125 / 6; /* 1e6 / 48000 */
 }
 
+static inline uint32_t us_to_frames(uint32_t us) {
+  return us * 6 / 125;
+}
+
 static inline void ring_read(uint32_t pos, short *left, short *right) {
   uint32_t idx = pos & (LL_RING_FRAMES - 1);
   *left = ll_ring[2 * idx];
   *right = ll_ring[2 * idx + 1];
 }
 
+/* The last block before a gap: the `left` frames there still are, then the
+ * sound before them played backwards while it fades out. Backwards, it goes on
+ * from the value it had: no click. Those frames are still in the ring, which
+ * is far from full when it runs empty. */
+static void ll_fade_out(uint32_t tail, uint32_t left, short *out) {
+  for (uint32_t i = 0; i < LL_GRAIN; i++) {
+    short l, r;
+    if (i < left) {
+      ring_read(tail + i, &l, &r);
+    } else {
+      int fade = (int)(LL_GRAIN - i), over = (int)(LL_GRAIN - left);
+      ring_read(tail + left - 1 - (i - left), &l, &r);
+      l = (short)(l * fade / over);
+      r = (short)(r * fade / over);
+    }
+    out[2 * i] = l;
+    out[2 * i + 1] = r;
+  }
+}
+
+static void ll_fade_in(short *out) {
+  for (int i = 0; i < 2 * LL_GRAIN; i++)
+    out[i] = (short)(out[i] * (i / 2) / LL_GRAIN);
+}
+
+/* How far from `from` + `to_least` a place sounds most like `from`, over the
+ * next LL_LOOK frames: joining the two there is hardly heard. */
+static int ll_alike(uint32_t from, int to_least) {
+  int best = 0;
+  uint32_t best_gap = 0xFFFFFFFF;
+  for (int d = 0; d < LL_LOOK; d += 2) {
+    uint32_t gap = 0;
+    for (int i = 0; i < LL_XFADE && gap < best_gap; i += 4) {
+      short al, ar, bl, br;
+      ring_read(from + i, &al, &ar);
+      ring_read(from + to_least + d + i, &bl, &br);
+      gap += (uint32_t)(al > bl ? al - bl : bl - al) + (uint32_t)(ar > br ? ar - br : br - ar);
+    }
+    if (gap < best_gap) {
+      best_gap = gap;
+      best = d;
+    }
+  }
+  return best;
+}
+
+/* One block that leaves `tail` for `tail` + jump, back or ahead. */
+static void ll_jump(uint32_t tail, int jump, short *out) {
+  for (int i = 0; i < LL_GRAIN; i++) {
+    short nl, nr;
+    ring_read(tail + jump + i, &nl, &nr);
+    if (i < LL_XFADE) {
+      short ol, or_;
+      ring_read(tail + i, &ol, &or_);
+      nl = (short)((ol * (LL_XFADE - i) + nl * i) / LL_XFADE);
+      nr = (short)((or_ * (LL_XFADE - i) + nr * i) / LL_XFADE);
+    }
+    out[2 * i] = nl;
+    out[2 * i + 1] = nr;
+  }
+}
+
+static void ll_play(short *out) {
+  SceUInt64 t0 = sceKernelGetProcessTimeWide();
+  sceAudioOutOutput(port, out); // blocks until the port accepts 256 more frames
+  stream_stats_on_audio_output((uint32_t)(sceKernelGetProcessTimeWide() - t0));
+}
+
 static int ll_output_thread(SceSize args, void *argp) {
   thread_place(0, CORE_MEDIA);
   bool playing = false;
-  uint32_t target = LL_TARGET_START;  /* cushion wanted in the ring, in frames */
-  uint32_t win_min = 0xFFFFFFFF;      /* smallest cushion seen in the current window */
+  bool ran_out = false;               /* the ring ran empty, and nothing was played since */
+  uint32_t win_min = 0xFFFFFFFF;      /* smallest cushion seen in the current window... */
+  uint32_t win_max = 0;               /* ... and the largest */
   int win_n = 0;
-  uint32_t calm = 0;                  /* grains played since the last gap */
   int out_idx = 0;
 
+  reserve_begin(&reserve, sceKernelGetProcessTimeWide());
   while (ll_running) {
     uint32_t tail = ll_tail;
     uint32_t fill = __atomic_load_n(&ll_head, __ATOMIC_ACQUIRE) - tail;
@@ -174,9 +246,26 @@ static int ll_output_thread(SceSize args, void *argp) {
       // Stream paused: discard what arrives so playback resumes without delay.
       __atomic_store_n(&ll_tail, tail + fill, __ATOMIC_RELEASE);
       playing = false;
+      ran_out = false;
       sceKernelDelayThread(5000);
       continue;
     }
+
+    // What the packets that just came say of the network (written before them).
+    uint32_t wait = __atomic_exchange_n(&longest_wait_us, 0, __ATOMIC_RELAXED);
+    uint32_t before = reserve.target_us;
+    if (wait)
+      reserve_wait(&reserve, sceKernelGetProcessTimeWide(), wait);
+    if (ran_out && fill > 0) {
+      // The sound is back: the wait that emptied the ring is known now.
+      ran_out = false;
+      if (reserve.target_us == before)
+        reserve_more(&reserve, sceKernelGetProcessTimeWide());
+      log_gap(wait);
+    }
+    uint32_t target = us_to_frames(reserve.target_us);   /* cushion wanted in the ring */
+
+    bool starts = !playing;
     if (!playing) {
       // (Re)start only once the cushion is there, and from the newest audio.
       if (fill < target + LL_GRAIN) {
@@ -192,72 +281,68 @@ static int ll_output_thread(SceSize args, void *argp) {
       }
       playing = true;
       win_min = 0xFFFFFFFF;
+      win_max = 0;
       win_n = 0;
-    }
-    if (fill < LL_GRAIN) {
-      // Gap: the ring ran empty. Ask for a larger cushion and rebuild it.
-      stream_stats_on_audio_underrun();
-      playing = false;
-      calm = 0;
-      if (target < LL_TARGET_MAX)
-        target += LL_TARGET_STEP;
-      log_gap(target);
-      continue;
-    }
-
-    // How much delay can be removed without touching the cushion we need?
-    uint32_t cushion = fill - LL_GRAIN;
-    uint32_t trim = 0;
-    if (cushion > target + LL_HARD_EXCESS) {
-      trim = cushion - target;
-    } else {
-      if (cushion < win_min)
-        win_min = cushion;
-      if (++win_n >= LL_WINDOW_GRAINS) {
-        if (win_min > target + LL_TRIM_SLACK)
-          trim = win_min - target;
-        win_min = 0xFFFFFFFF;
-        win_n = 0;
-      }
     }
 
     short *out = ll_out[out_idx];
     out_idx = (out_idx + 1) % LL_OUT_BUFFERS;
-    if (trim > 0) {
-      // Jump ahead by `trim` frames, blending the two positions over LL_XFADE frames.
-      for (int i = 0; i < LL_GRAIN; i++) {
-        short nl, nr;
-        ring_read(tail + trim + i, &nl, &nr);
-        if (i < LL_XFADE) {
-          short ol, or_;
-          ring_read(tail + i, &ol, &or_);
-          out[2 * i] = (short)((ol * (LL_XFADE - i) + nl * i) / LL_XFADE);
-          out[2 * i + 1] = (short)((or_ * (LL_XFADE - i) + nr * i) / LL_XFADE);
-        } else {
-          out[2 * i] = nl;
-          out[2 * i + 1] = nr;
-        }
+    if (fill < LL_GRAIN) {
+      // Gap: the ring ran empty. The cushion is built again before going on.
+      stream_stats_on_audio_underrun();
+      gap_count++;
+      playing = false;
+      ran_out = true;
+      ll_fade_out(tail, fill, out);
+      __atomic_store_n(&ll_tail, tail + fill, __ATOMIC_RELEASE);
+      ll_play(out);
+      continue;
+    }
+
+    // How much delay can be removed without touching the cushion we need, or
+    // is missing: `jump` frames ahead, or back.
+    uint32_t cushion = fill - LL_GRAIN;
+    int jump = 0;
+    if (cushion > target + LL_HARD_EXCESS) {
+      jump = (int)(cushion - target);
+    } else {
+      if (cushion < win_min)
+        win_min = cushion;
+      if (cushion > win_max)
+        win_max = cushion;
+      if (++win_n >= LL_WINDOW_GRAINS) {
+        if (win_min > target + LL_TRIM_SLACK)
+          jump = (int)(win_min - target);
+        else if (win_max < target)
+          jump = -(LL_GROW + LL_LOOK);
+        win_min = 0xFFFFFFFF;
+        win_max = 0;
+        win_n = 0;
       }
-      tail += trim;
-      stream_stats_on_audio_skip(frames_to_us(trim));
+    }
+
+    if (jump) {
+      if (jump >= LL_LOOK)            // up to 5 ms less than what could go
+        jump += ll_alike(tail, jump - LL_LOOK) - LL_LOOK;
+      else if (jump < 0)
+        jump += ll_alike(tail, jump);
+      ll_jump(tail, jump, out);
+      tail += jump;
+      if (jump > 0)
+        stream_stats_on_audio_skip(frames_to_us((uint32_t)jump));
       win_min = 0xFFFFFFFF;
+      win_max = 0;
       win_n = 0;
     } else {
       for (int i = 0; i < LL_GRAIN; i++)
         ring_read(tail + i, &out[2 * i], &out[2 * i + 1]);
     }
+    if (starts)
+      ll_fade_in(out);
     __atomic_store_n(&ll_tail, tail + LL_GRAIN, __ATOMIC_RELEASE);
-    stream_stats_on_audio_fill(frames_to_us(fill), frames_to_us(target));
-
-    if (++calm >= LL_CALM_GRAINS) {
-      calm = 0;
-      if (target > LL_TARGET_MIN)
-        target -= LL_TARGET_DECAY;
-    }
-
-    SceUInt64 t0 = sceKernelGetProcessTimeWide();
-    sceAudioOutOutput(port, out); // blocks until the port accepts 256 more frames
-    stream_stats_on_audio_output((uint32_t)(sceKernelGetProcessTimeWide() - t0));
+    stream_stats_on_audio_fill(frames_to_us(fill), reserve.target_us);
+    reserve_play(&reserve, sceKernelGetProcessTimeWide());
+    ll_play(out);
   }
   return 0;
 }
@@ -311,6 +396,7 @@ static int vita_renderer_init(int audioConfiguration, POPUS_MULTISTREAM_CONFIGUR
   ll_mode = config.low_latency_audio;
   decode_offset = 0;
   __atomic_store_n(&last_packet_us, 0, __ATOMIC_RELAXED);
+  __atomic_store_n(&longest_wait_us, 0, __ATOMIC_RELAXED);
   lost_packets = 0;
   gap_count = 0;
   classic_block = 0;
@@ -385,8 +471,12 @@ static void vita_renderer_decode_and_play_sample(char* data, int length) {
   // aud_wait_max_us), and lost ones (concealed) for the gap log.
   uint64_t now = LiGetMicroseconds();
   uint64_t prev = __atomic_load_n(&last_packet_us, __ATOMIC_RELAXED);
-  if (prev != 0 && now > prev)
-    stream_stats_on_audio_arrival(now - prev > 0xFFFFFFFFull ? 0xFFFFFFFFu : (uint32_t)(now - prev));
+  if (prev != 0 && now > prev) {
+    uint32_t wait = now - prev > 0xFFFFFFFFull ? 0xFFFFFFFFu : (uint32_t)(now - prev);
+    stream_stats_on_audio_arrival(wait);
+    if (wait > __atomic_load_n(&longest_wait_us, __ATOMIC_RELAXED))
+      __atomic_store_n(&longest_wait_us, wait, __ATOMIC_RELAXED);
+  }
   __atomic_store_n(&last_packet_us, now, __ATOMIC_RELAXED);
   if (data == NULL)
     __atomic_fetch_add(&lost_packets, 1, __ATOMIC_RELAXED);

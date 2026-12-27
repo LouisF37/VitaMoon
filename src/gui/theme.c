@@ -45,7 +45,7 @@
 
 /* One font instance per size: vita2d caches each glyph at the first size it
  * is drawn with and rescales it afterwards, which blurs every other size.
- * Inter for the text (Regular for the small sizes, Light from the body size),
+ * Inter for the text (Regular for the small text, Light from TS_BODY),
  * Poppins, the logo's typeface, for the titles. Poppins has Latin only: a title
  * with a character it lacks (Greek, Cyrillic, some accented letters) is drawn
  * with Inter Light at the same size, an instance made the first time one is
@@ -57,18 +57,21 @@ static const char *const k_font_files[FONT_FILES] = {
 static void *font_data[FONT_FILES];
 static unsigned int font_size[FONT_FILES];
 
+typedef enum { FACE_BOTH, FACE_NORMAL, FACE_LARGE } face_use;   /* with which text size */
 typedef struct {
-  int size;
+  int px;
   int file;
+  face_use use;
   vita2d_font *font;
   vita2d_font *fallback;   /* titles only: Inter Light at this size */
 } th_face;
 
 static th_face faces[] = {
-  {TS_MICRO, FONT_TEXT, NULL, NULL},       {TS_SMALL, FONT_TEXT, NULL, NULL},
-  {TS_HINT, FONT_TEXT, NULL, NULL},        {TS_BODY, FONT_TEXT_LIGHT, NULL, NULL},
-  {TS_CLOCK, FONT_TEXT_LIGHT, NULL, NULL}, {TS_LEAD, FONT_TITLE, NULL, NULL},
-  {TS_TITLE, FONT_TITLE, NULL, NULL},      {TS_HERO, FONT_TITLE, NULL, NULL},
+  {14, FONT_TEXT, FACE_NORMAL, NULL, NULL},       {16, FONT_TEXT, FACE_BOTH, NULL, NULL},
+  {18, FONT_TEXT, FACE_LARGE, NULL, NULL},        {18, FONT_TEXT_LIGHT, FACE_NORMAL, NULL, NULL},
+  {20, FONT_TEXT_LIGHT, FACE_BOTH, NULL, NULL},   {22, FONT_TITLE, FACE_NORMAL, NULL, NULL},
+  {24, FONT_TITLE, FACE_LARGE, NULL, NULL},       {TS_TITLE, FONT_TITLE, FACE_BOTH, NULL, NULL},
+  {TS_HERO, FONT_TITLE, FACE_BOTH, NULL, NULL},
 };
 #define FACE_COUNT ((int)(sizeof(faces) / sizeof(faces[0])))
 
@@ -210,9 +213,9 @@ void theme_init_display(void) {
   make_star_dot();
 }
 
-/* The smallest size is only drawn with Text size: Normal (theme_text_px). */
+/* Each text size has its own: only those are loaded. */
 static bool face_used(const th_face *f) {
-  return f->size != TS_MICRO || !config.large_text;
+  return f->use == FACE_BOTH || (f->use == FACE_LARGE) == config.large_text;
 }
 
 static void load_faces(void) {
@@ -237,8 +240,9 @@ void theme_load_fonts(void) {
 /* ---- characters rendered ahead (prewarm.h) ---- */
 
 /* The sizes that every section is written in: ready before the menus show. */
+static th_face *face_for(int size);
 static bool face_first(const th_face *f) {
-  return f->size == TS_HINT || f->size == TS_BODY || f->size == TS_LEAD || (f->size == TS_SMALL && !config.large_text);
+  return f == face_for(TS_HINT) || f == face_for(TS_BODY) || f == face_for(TS_LEAD);
 }
 
 /* The next character to render. */
@@ -265,7 +269,7 @@ static bool warm(warm_place *at, bool first_only, SceUInt64 budget_us, int *coun
     int len = utf8_length((unsigned char)k_prewarm[at->pos]);
     memcpy(one, k_prewarm + at->pos, len);
     at->pos += len;
-    vita2d_font_text_width(f->font, f->size, one);
+    vita2d_font_text_width(f->font, f->px, one);
     if (count)
       (*count)++;
     if (sceKernelGetProcessTimeWide() - start >= budget_us)
@@ -299,15 +303,18 @@ void theme_text_size_changed(void) {
 }
 
 int theme_text_px(int size) {
-  /* 14 and 16: sizes that have their font already (TS_SMALL, TS_HINT) */
-  return config.large_text && size <= TS_SMALL ? size + 2 : size;
+  return config.large_text && size <= TS_LEAD && size != TS_CLOCK ? size + 2 : size;
+}
+
+float theme_text_middle(int size) {
+  return theme_text_px(size) * 0.36f;
 }
 
 static th_face *face_for(int size) {
-  size = theme_text_px(size);
-  th_face *best = &faces[0];
-  for (int i = 1; i < FACE_COUNT; i++) {
-    if (abs(faces[i].size - size) < abs(best->size - size))
+  int px = theme_text_px(size), file = size <= TS_HINT ? FONT_TEXT : size <= TS_CLOCK ? FONT_TEXT_LIGHT : FONT_TITLE;
+  th_face *best = NULL;
+  for (int i = 0; i < FACE_COUNT; i++) {
+    if (faces[i].file == file && face_used(&faces[i]) && (!best || abs(faces[i].px - px) < abs(best->px - px)))
       best = &faces[i];
   }
   return best;
@@ -360,7 +367,7 @@ static uint64_t text_mark(int size, const char *text) {
   uint64_t h = 14695981039346656037ull;   /* FNV-1a */
   for (const unsigned char *p = (const unsigned char *)text; *p; p++)
     h = (h ^ *p) * 1099511628211ull;
-  h = (h ^ (uint64_t)theme_text_px(size)) * 1099511628211ull;
+  h = (h ^ (uint64_t)(face_for(size) - faces + 1)) * 1099511628211ull;
   return h ? h : 1;
 }
 
@@ -372,7 +379,7 @@ int theme_text_width(int size, const char *text) {
   if (width_cache[slot].mark == mark)
     return width_cache[slot].width;
   th_face *f = face_for(size);
-  int width = vita2d_font_text_width(face_font(f, text), f->size, text);
+  int width = vita2d_font_text_width(face_font(f, text), f->px, text);
   width_cache[slot].mark = mark;
   width_cache[slot].width = width;
   return width;
@@ -386,7 +393,7 @@ void theme_text(float x, float y, unsigned int color, int size, const char *text
   if (!text || !*text)
     return;
   th_face *f = face_for(size);
-  vita2d_font_draw_text(face_font(f, text), (int)(x + 0.5f), (int)(y + 0.5f), theme_color(color), f->size, text);
+  vita2d_font_draw_text(face_font(f, text), (int)(x + 0.5f), (int)(y + 0.5f), theme_color(color), f->px, text);
 }
 
 void theme_text_scaled(float x, float y, unsigned int color, int face_size, float size, const char *text) {
@@ -614,36 +621,11 @@ void theme_rounded_rect(float x, float y, float w, float h, float r, unsigned in
   theme_rounded_vgradient(x, y, w, h, r, color, color);
 }
 
+/* A frame of one pixel. Not SCE_GXM_PRIMITIVE_LINES: vita2d_draw_array() leaves
+ * the polygon mode on filled triangles, and a Vita then draws nothing (until
+ * 2.0.0-rc.3 no outline of the menus showed on the console). */
 void theme_rounded_outline(float x, float y, float w, float h, float r, unsigned int color) {
-  if (w <= 0 || h <= 0)
-    return;
-  color = theme_color(color);
-  if (r * 2 > w) r = w / 2;
-  if (r * 2 > h) r = h / 2;
-  const int points = 4 * (CORNER_SEGMENTS + 1);
-  vita2d_color_vertex *v = vita2d_pool_memalign(points * 2 * sizeof(vita2d_color_vertex), sizeof(vita2d_color_vertex));
-  if (!v)
-    return;
-  const float cx[4] = {x + w - r, x + w - r, x + r, x + r};
-  const float cy[4] = {y + r, y + h - r, y + h - r, y + r};
-  const float a0[4] = {-M_PI / 2, 0, M_PI / 2, M_PI};
-  float px[4 * (CORNER_SEGMENTS + 1)], py[4 * (CORNER_SEGMENTS + 1)];
-  int n = 0;
-  for (int c = 0; c < 4; c++) {
-    for (int i = 0; i <= CORNER_SEGMENTS; i++) {
-      float a = a0[c] + (float)(M_PI / 2) * i / CORNER_SEGMENTS;
-      px[n] = cx[c] + r * cosf(a);
-      py[n] = cy[c] + r * sinf(a);
-      n++;
-    }
-  }
-  int k = 0;
-  for (int i = 0; i < n; i++) {
-    int j = (i + 1) % n;
-    v[k++] = (vita2d_color_vertex){px[i], py[i], 0.5f, color};
-    v[k++] = (vita2d_color_vertex){px[j], py[j], 0.5f, color};
-  }
-  vita2d_draw_array(SCE_GXM_PRIMITIVE_LINES, v, k);
+  theme_rounded_frame(x, y, w, h, r, 1.0f, color);
 }
 
 void theme_rounded_frame(float x, float y, float w, float h, float r, float t, unsigned int color) {
@@ -807,7 +789,6 @@ int theme_glyph_width(int glyph) {
     case GLYPH_START:
     case GLYPH_SELECT:
       return theme_text_width(TS_MICRO, glyph_label(glyph)) + 16;
-    case GLYPH_LR: return 52;
     case GLYPH_DPAD_LR: return 26;
     case GLYPH_DPAD_RIGHT: return 12;
     default: return 18;
@@ -815,8 +796,8 @@ int theme_glyph_width(int glyph) {
 }
 
 static void pill_label(float x, float cy, float w, const char *label) {
-  theme_rounded_outline(x, cy - 9, w, 18, 6, TH_TEXT2);
-  theme_text_center(x + w / 2, cy + 4, TH_TEXT2, TS_MICRO, label);
+  theme_rounded_outline(x, cy - 10, w, 20, 6, TH_TEXT2);
+  theme_text_center(x + w / 2, cy + theme_text_middle(TS_MICRO), TH_TEXT2, TS_MICRO, label);
 }
 
 int theme_glyph(int glyph, float cx, float cy) {
@@ -846,10 +827,6 @@ int theme_glyph(int glyph, float cx, float cy) {
     case GLYPH_START:
     case GLYPH_SELECT:
       pill_label(cx - w / 2.0f, cy, w, glyph_label(glyph));
-      break;
-    case GLYPH_LR:
-      pill_label(cx - 26, cy, 24, "L");
-      pill_label(cx + 2, cy, 24, "R");
       break;
     case GLYPH_DPAD_LR:
       theme_chevron(cx - 7, cy, 5.5f, -1, TH_TEXT2);
@@ -884,6 +861,8 @@ int theme_confirm_glyph(void) {
 int theme_cancel_glyph(void) {
   return config.jp_layout ? GLYPH_CROSS : GLYPH_CIRCLE;
 }
+
+static float status_x = TH_RIGHT;
 
 static void topbar(const char *section, bool brand) {
   static int battery = -1;
@@ -945,7 +924,12 @@ static void topbar(const char *section, bool brand) {
   x = bx - 18;
 
   int bars = signal < 0 ? 0 : (signal >= 75 ? 4 : signal >= 50 ? 3 : signal >= 25 ? 2 : 1);
-  theme_signal(x - 18, 39, bars, signal < 0 ? TH_ERR : TH_TEXT);
+  status_x = x - 18;
+  theme_signal(status_x, 39, bars, signal < 0 ? TH_ERR : TH_TEXT);
+}
+
+float theme_topbar_status_x(void) {
+  return status_x;
 }
 
 void theme_topbar(const char *section) {

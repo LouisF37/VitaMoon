@@ -96,11 +96,11 @@ static const setting k_settings[] = {
   {S_MOTION, TAB_CONTROLS, ROW_SWITCH, N_("Motion sensors"),
    N_("Sends the movements of the Vita to the games that use them. Their sensitivity is set in each game.")},
   {S_KEYBOARD, TAB_CONTROLS, ROW_LIST, N_("Keyboard"),
-   N_("Text suits everything you write. The other layouts are for the games that read the keys themselves.")},
+   N_("The Text layout suits everything you write. The others are for the games that read the keys themselves.")},
 
   {S_THEME, TAB_LOOK, ROW_LIST, N_("Theme"), N_("The colours and the sky of the menus. The game is not changed.")},
   {S_TEXT, TAB_LOOK, ROW_LIST, N_("Text size"),
-   N_("The size of the small text, in the menus and over the game. The titles do not change.")},
+   N_("The size of all the texts, in the menus and over the game.")},
   {S_TWINKLE, TAB_LOOK, ROW_SWITCH, N_("Twinkling stars"), N_("The stars of the menus shine in turn.")},
   {S_SKY, TAB_LOOK, ROW_LIST, N_("Moving sky"), N_("The stars turn around the moon, in the menus only.")},
   {S_SKY_WAY, TAB_LOOK, ROW_LIST, N_("Direction of the sky"), N_("Which way the stars turn.")},
@@ -123,7 +123,7 @@ static const setting k_settings[] = {
   {S_REPAIR, TAB_ADVANCED, ROW_SWITCH, N_("Quick repair"),
    N_("After a loss, the PC repairs the picture without sending a full one, if its encoder can (NVIDIA).")},
   {S_SPEED, TAB_ADVANCED, ROW_SWITCH, N_("Full speed"),
-   N_("Processor at 444 MHz during the game. The tests found no difference to be felt, for more battery.")},
+   N_("Processor at 444 MHz during the game. It drains the battery faster, and the tests found no difference to be felt.")},
   {S_PC_SCREEN, TAB_ADVANCED, ROW_SWITCH, N_("Adapt the PC's screen"),
    N_("Lets Sunshine set the PC's screen to the size of the stream (its Display device options).")},
   {S_SHOULDER, TAB_ADVANCED, ROW_SWITCH, N_("Swap L1 R1 and L2 R2"),
@@ -154,25 +154,25 @@ static const setting k_settings[] = {
 static const struct {
   int mode;
   const char *name, *desc;
-} k_displays[3] = {
-  {DISPLAY_MODE_SMOOTH, N_("Smooth"), N_("The most regular \xC2\xB7 41 ms on the Vita")},
-  {DISPLAY_MODE_LOW_LATENCY, N_("Lowest latency"), N_("The most direct \xC2\xB7 28 ms, less smooth")},
-  {DISPLAY_MODE_PACED, N_("Paced"), N_("For an irregular connection")},
+} k_displays[] = {
+  {DISPLAY_MODE_SMOOTH, N_("Smooth"), N_("The most regular movement")},
+  {DISPLAY_MODE_LOW_LATENCY, N_("Lowest latency"), N_("5 to 13 ms sooner, less smooth")},
 };
+#define DISPLAY_COUNT ((int)(sizeof(k_displays) / sizeof(k_displays[0])))
 
 const char *settings_display_name(int mode) {
-  for (int i = 0; i < 3; i++)
+  for (int i = 0; i < DISPLAY_COUNT; i++)
     if (k_displays[i].mode == mode)
       return tr(k_displays[i].name);
   return tr(k_displays[0].name);
 }
 
 int settings_display_choices(kit_choice *out, int *modes) {
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < DISPLAY_COUNT; i++) {
     out[i] = (kit_choice){tr(k_displays[i].name), tr(k_displays[i].desc), i == 0};
     modes[i] = k_displays[i].mode;
   }
-  return 3;
+  return DISPLAY_COUNT;
 }
 
 /* ---------------- the sizes the decoder accepts ---------------- */
@@ -341,7 +341,7 @@ static void values_of(int id, values *v) {
   switch (id) {
     case S_CONNECTION:
       add(v, 0, tr("At home"), tr("On the same network as the PC"), false, config.away);
-      add(v, 1, tr("Away"), tr("Over the Internet, with a lower bitrate"), false, config.away);
+      add(v, 1, tr("Away"), tr("By Internet, lower bitrate"), false, config.away);
       break;
     case S_LANGUAGE:
       for (int i = 0; i < LANG_COUNT; i++)
@@ -432,8 +432,8 @@ static void values_of(int id, values *v) {
       break;
     }
     case S_TEXT:
-      add(v, 1, tr("Large"), tr("Easier to read on the Vita's screen"), true, config.large_text);
-      add(v, 0, tr("Normal"), tr("As small as in the versions before"), false, config.large_text);
+      add(v, 0, tr("Normal"), tr("More on the screen at once"), false, config.large_text);
+      add(v, 1, tr("Large"), tr("All the texts, menus and game"), false, config.large_text);
       break;
     case S_SKY: {
       static const char *const k_names[SKY_SPEED_COUNT] = {N_("Still"), N_("Very slow"), N_("Slow"), N_("Medium"), N_("Fast")};
@@ -643,10 +643,10 @@ static int recommended_switch(int id) {
 typedef enum { PAGE_TABS, PAGE_CORNERS, PAGE_EDGES } page_kind;
 static page_kind shown_page = PAGE_TABS;
 
-static kit_list list = {.row_h = K_ROW_H, .step = K_ROW_STEP, .x = K_X, .y = K_TOP, .w = K_LIST_W, .h = K_CARD_H};
-static kit_list page_list = {.row_h = K_ROW_H, .step = K_ROW_STEP, .x = K_X, .y = K_TOP, .w = K_LIST_W, .h = K_CARD_H};
+static kit_list list = {.row_h = K_TIGHT_H, .step = K_TIGHT_STEP, .x = K_X, .y = K_TOP_UNDER, .w = K_LIST_W, .h = K_TIGHT_LIST};
+static kit_list page_list = {.row_h = K_TIGHT_H, .step = K_TIGHT_STEP, .x = K_X, .y = K_TOP_UNDER, .w = K_LIST_W, .h = K_TIGHT_LIST};
 
-#define DRAW_W (K_CARD_W - 40)
+#define DRAW_W (K_CARD_W - 2 * K_CARD_PAD)
 #define DRAW_H (DRAW_W * HEIGHT / WIDTH)
 #define SCALE  (DRAW_W / (float)WIDTH)
 
@@ -853,18 +853,17 @@ static void draw_page(bool on) {
   }
   kit_list_end(&page_list);
 
-  const float ox = K_CARD_X + 20, oy = K_TOP + 20;
-  kit_panel(K_CARD_X, K_TOP, K_CARD_W, K_CARD_H, 14);
+  const float ox = K_CARD_X + K_CARD_PAD, oy = K_TOP_UNDER + K_CARD_PAD;
+  const char *about = corners ? tr("The corners of the front screen, during the game. A finger that slides out of a corner keeps its shortcut until it is lifted.")
+                              : tr("Touch the back of the Vita: a white dot is a touch that counts, a red one is ignored.");
+  kit_card(K_TOP_UNDER, kit_text_end(oy + DRAW_H + 32, TS_HINT, about, DRAW_W, 6, 23));
   theme_rounded_rect(ox, oy, DRAW_W, DRAW_H, 8, theme_alpha(TH_INK, 170));
   theme_rounded_outline(ox, oy, DRAW_W, DRAW_H, 8, RGBA8(255, 255, 255, 60));
   if (corners)
     draw_corners(ox, oy);
   else
     draw_edges(ox, oy);
-  kit_text(ox, oy + DRAW_H + 32, TS_HINT, TH_TEXT2,
-           corners ? tr("The corners of the front screen, during the game. A finger that slides out of a corner keeps its shortcut until it is lifted.")
-                   : tr("Touch the back of the Vita: a white dot is a touch that counts, a red one is ignored."),
-           DRAW_W, 6, 23);
+  kit_text(ox, oy + DRAW_H + 32, TS_HINT, TH_TEXT2, about, DRAW_W, 6, 23);
 }
 
 /* ---------------- the section ---------------- */
@@ -895,37 +894,35 @@ static const setting *selected(void) {
   return &k_settings[rows[list.at]];
 }
 
+/* L and R stand at both ends of the tabs they turn: the hints do not repeat them. */
+static float draw_tab_key(float x, const char *key) {
+  const float w = 24, cy = 78;
+  theme_rounded_outline(x, cy - 10, w, 20, 6, TH_TEXT2);
+  theme_text_center(x + w / 2, cy + theme_text_middle(TS_MICRO), TH_TEXT2, TS_MICRO, key);
+  return x + w;
+}
+
 static void draw_tabs(void) {
-  float w = 0;
-  for (int i = 0; i < TAB_COUNT; i++) {
-    tab_w[i] = theme_text_width(TS_HINT, tr(k_tabs[i])) + 26;
-    w += tab_w[i];
-  }
-  const float key_w = 24;
-  float x = K_RIGHT - w - 2 * key_w - 12;
-  theme_rounded_outline(x, 69, key_w, 18, 6, TH_TEXT2);
-  theme_text_center(x + key_w / 2, 82, TH_TEXT2, TS_MICRO, "L");
-  x += key_w + 6;
+  const float cy = 78;
+  float x = draw_tab_key(K_X, "L") + 6;
   for (int i = 0; i < TAB_COUNT; i++) {
     tab_x[i] = x;
+    tab_w[i] = theme_text_width(TS_HINT, tr(k_tabs[i])) + 26;
     x += tab_w[i];
   }
   float px = kit_follow(0x7AB0, tab_x[tab]), pw = kit_follow(0x7AB1, tab_w[tab]);
-  theme_rounded_rect(px, 62, pw, 32, 16, RGBA8(255, 255, 255, 36));
+  theme_rounded_rect(px, cy - 16, pw, 32, 16, RGBA8(255, 255, 255, 36));
   for (int i = 0; i < TAB_COUNT; i++) {
-    theme_text_center(tab_x[i] + tab_w[i] / 2, 84, i == tab ? TH_TEXT : TH_TEXT3, TS_HINT, tr(k_tabs[i]));
+    theme_text_center(tab_x[i] + tab_w[i] / 2, cy + theme_text_middle(TS_HINT), i == tab ? TH_TEXT : TH_TEXT3, TS_HINT,
+                      tr(k_tabs[i]));
     kit_zone(ZONE_TAB + i, tab_x[i], 54, tab_w[i], 48);
   }
-  x += 6;
-  theme_rounded_outline(x, 69, key_w, 18, 6, TH_TEXT2);
-  theme_text_center(x + key_w / 2, 82, TH_TEXT2, TS_MICRO, "R");
+  draw_tab_key(x + 6, "R");
 }
 
 static void draw_card(void) {
   const setting *s = selected();
-  const float x = K_CARD_X + 20, w = K_CARD_W - 40;
-  kit_panel(K_CARD_X, K_TOP, K_CARD_W, K_CARD_H, 14);
-  theme_text_fit(x, K_TOP + 38, TH_TEXT, TS_LEAD, tr(s->label), (int)w);
+  const float x = K_CARD_X + K_CARD_PAD, w = K_CARD_W - 2 * K_CARD_PAD;
   char value[64];
   const char *desc = NULL;
   bool recommended = false;
@@ -943,20 +940,25 @@ static void draw_card(void) {
       }
     }
   }
-  float y = K_TOP + 70;
+  const char *about = tr(s->about), *why = blocked(s->id);
+  const float top = K_TOP_UNDER, value_y = top + 70;
+  float rule = desc ? kit_text_end(value_y + 30, TS_HINT, desc, (int)w, 2, 23) - 23 : value_y;
+  float bottom = kit_text_end(rule + 50, TS_HINT, about, (int)w, 7, 23);
+  kit_card(top, why ? kit_text_end(bottom + 10, TS_HINT, why, (int)w, 3, 23) : bottom);
+
+  theme_text_fit(x, top + 38, TH_TEXT, TS_LEAD, tr(s->label), (int)w + 8);   /* a little into the margin */
   char cut[64];
   theme_ellipsize(TS_BODY, value, (int)w, cut, sizeof(cut));
-  theme_text(x, y, TH_ACCENT, TS_BODY, cut);
+  theme_text(x, value_y, TH_ACCENT, TS_BODY, cut);
   int value_w = theme_text_width(TS_BODY, cut), tag_w = theme_text_width(TS_SMALL, tr("Recommended")) + 18;
   if (recommended && value_w + 12 + tag_w <= w)
-    kit_tag(x + value_w + 12, y - 6, tr("Recommended"), TH_OK);
+    kit_tag(x + value_w + 12, value_y - 6, tr("Recommended"), TH_OK);
   if (desc)
-    y = kit_text(x, y + 30, TS_HINT, TH_TEXT2, desc, (int)w, 2, 23) - 23;
-  theme_rect(x, y + 20, w, 1, KC_LINE);
-  y = kit_text(x, y + 50, TS_HINT, TH_TEXT2, tr(s->about), (int)w, 7, 23);
-  const char *why = blocked(s->id);
+    kit_text(x, value_y + 30, TS_HINT, TH_TEXT2, desc, (int)w, 2, 23);
+  theme_rect(x, rule + 20, w, 1, KC_LINE);
+  kit_text(x, rule + 50, TS_HINT, TH_TEXT2, about, (int)w, 7, 23);
   if (why)
-    kit_text(x, y + 10, TS_HINT, TH_WARN, why, (int)w, 3, 23);
+    kit_text(x, bottom + 10, TS_HINT, TH_WARN, why, (int)w, 3, 23);
 }
 
 static void draw(bool on) {
@@ -964,7 +966,6 @@ static void draw(bool on) {
     draw_page(on);
     return;
   }
-  kit_title(tr("Settings"));
   draw_tabs();
   kit_list_begin(&list);
   for (int i = 0; i < list.count; i++) {
@@ -1040,12 +1041,12 @@ static bool act(const kit_input *in, bool first) {
 static int hints(theme_hint_item *out) {
   int n = 0;
   if (shown_page != PAGE_TABS) {
-    out[n++] = (theme_hint_item){theme_confirm_glyph(), tr("Choose")};
+    out[n++] = (theme_hint_item){theme_confirm_glyph(), tr("Change")};
     out[n++] = (theme_hint_item){theme_cancel_glyph(), tr("Back")};
     return n;
   }
-  out[n++] = (theme_hint_item){theme_confirm_glyph(), selected()->kind == ROW_SWITCH ? tr("Change") : tr("Choose")};
-  out[n++] = (theme_hint_item){GLYPH_LR, tr("Tab")};
+  /* one word for the switches and the lists: nothing moves from row to row */
+  out[n++] = (theme_hint_item){theme_confirm_glyph(), tr("Change")};
   out[n++] = (theme_hint_item){theme_cancel_glyph(), tr("Menu")};
   return n;
 }

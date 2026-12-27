@@ -231,6 +231,10 @@ void kit_toast(const char *format, ...) {
   PREVIEW_DIALOG("toast", toast_text);
 }
 
+static bool toast_shown(void) {
+  return sceKernelGetProcessTimeWide() < toast_until;
+}
+
 static void draw_toast(void) {
   SceUInt64 now = sceKernelGetProcessTimeWide();
   if (now >= toast_until)
@@ -292,21 +296,35 @@ void kit_title(const char *title) {
   theme_text(K_X, K_TITLE_BASE, TH_TEXT, TS_LEAD, title);
 }
 
-void kit_pill(const char *text, unsigned int dot) {
+void kit_pill(const char *text, unsigned int dot, float from) {
+  float right = theme_topbar_status_x() - 14;
+  if (from <= 0)
+    from = K_X;
   char cut[96];
-  theme_ellipsize(TS_SMALL, text, 340, cut, sizeof(cut));
-  int w = theme_text_width(TS_SMALL, cut) + 24 + (dot ? 16 : 0);
-  float x = K_RIGHT - w, y = 66;
-  theme_rounded_rect(x, y, w, 26, 13, RGBA8(255, 255, 255, 22));
+  int extra = 24 + (dot ? 16 : 0);
+  theme_ellipsize(TS_SMALL, text, (int)(right - from) - extra, cut, sizeof(cut));
+  int w = theme_text_width(TS_SMALL, cut) + extra;
+  float x = right - w, cy = 33;
+  theme_rounded_rect(x, cy - 13, w, 26, 13, RGBA8(255, 255, 255, 22));
   if (dot)
-    theme_circle(x + 16, y + 13, 4.5f, dot);
-  theme_text(x + 12 + (dot ? 16 : 0), y + 18, TH_TEXT2, TS_SMALL, cut);
+    theme_circle(x + 16, cy, 4.5f, dot);
+  theme_text(x + 12 + (dot ? 16 : 0), cy + theme_text_middle(TS_SMALL), TH_TEXT2, TS_SMALL, cut);
+}
+
+void kit_card(float y, float bottom) {
+  float h = bottom - y, soft = kit_follow(0xCA4D, h);
+#ifdef UI_PREVIEW
+  if (bottom > K_BOTTOM + 8)
+    fprintf(stderr, "CARD TOO TALL (%d px over)\n", (int)(bottom - K_BOTTOM));
+#endif
+  kit_panel(K_CARD_X, y, K_CARD_W, soft > h ? soft : h, 14);
 }
 
 int kit_tag(float x, float cy, const char *text, unsigned int color) {
   int w = theme_text_width(TS_SMALL, text) + 18;
-  theme_rounded_rect(x, cy - 10, w, 20, 10, theme_alpha(color, 38));
-  theme_text(x + 9, cy + 5, color, TS_SMALL, text);
+  float half = theme_text_px(TS_SMALL) > 16 ? 11 : 10;
+  theme_rounded_rect(x, cy - half, w, 2 * half, half, theme_alpha(color, 38));
+  theme_text(x + 9, cy + theme_text_middle(TS_SMALL) - 0.5f, color, TS_SMALL, text);
   return w;
 }
 
@@ -324,7 +342,7 @@ int kit_button(int zone_id, float x, float y, float h, const char *icon, const c
     kit_icon(icon, tx + iw / 2.0f, y + h / 2, ICON_SMALL, ink);
     tx += iw + 10;
   }
-  theme_text(tx, y + h / 2 + TS_HINT * 0.36f, ink, TS_HINT, label);
+  theme_text(tx, y + h / 2 + theme_text_middle(TS_HINT), ink, TS_HINT, label);
   if (zone_id >= 0)
     kit_zone(zone_id, x, y, w, h);
   if (on)
@@ -340,6 +358,11 @@ void kit_step(float x, float cy, int number) {
 }
 
 #define TEXT_LINES 12
+
+static float line_of(int size, float line) {
+  return line < theme_text_px(size) + 4 ? theme_text_px(size) + 4 : line;
+}
+
 float kit_text(float x, float base, int size, unsigned int color, const char *text, int max_w, int max_lines, float line) {
   char lines[TEXT_LINES][256];
   if (max_lines > TEXT_LINES)
@@ -351,11 +374,15 @@ float kit_text(float x, float base, int size, unsigned int color, const char *te
     fprintf(stderr, "TOO MANY LINES (over %d): %s\n", max_lines, text);
 #endif
   int n = theme_wrap(size, text, max_w, lines, max_lines);
-  if (line < theme_text_px(size) + 4)
-    line = theme_text_px(size) + 4;
+  line = line_of(size, line);
   for (int i = 0; i < n; i++)
     theme_text_fit(x, base + i * line, color, size, lines[i], max_w);
   return base + n * line;
+}
+
+float kit_text_end(float base, int size, const char *text, int max_w, int max_lines, float line) {
+  char lines[TEXT_LINES][256];
+  return base + theme_wrap(size, text, max_w, lines, max_lines > TEXT_LINES ? TEXT_LINES : max_lines) * line_of(size, line);
 }
 
 void kit_pair(float x, float y, float w, const char *label, const char *value) {
@@ -399,10 +426,7 @@ void kit_hints(const theme_hint_item *items, int count, float x) {
     int tw = theme_text_width(TS_HINT, items[i].label);
     theme_glyph(items[i].glyph, x + gw / 2.0f, K_HINT_BASE - 6);
     theme_text(x + gw + 9, K_HINT_BASE, TH_TEXT2, TS_HINT, items[i].label);
-    if (items[i].glyph == GLYPH_LR) {
-      kit_zone(K_ZONE_HINT + bit_of(SCE_CTRL_LTRIGGER), x - 6, 498, gw / 2.0f + 6, 46);
-      kit_zone(K_ZONE_HINT + bit_of(SCE_CTRL_RTRIGGER), x + gw / 2.0f, 498, gw / 2.0f + 9 + tw, 46);
-    } else if (glyph_button(items[i].glyph)) {
+    if (glyph_button(items[i].glyph)) {
       kit_zone(K_ZONE_HINT + bit_of(glyph_button(items[i].glyph)), x - 10, 498, gw + tw + 9 + 20, 46);
     }
     x += gw + 9 + tw + 24;
@@ -445,26 +469,26 @@ void kit_row(int zone_id, float x, float y, float w, float h, const kit_row_look
     right -= 20;
   }
   unsigned int label_color = k->disabled ? TH_TEXT_OFF : k->danger ? TH_ERR : TH_TEXT;
-  bool tall = theme_text_px(TS_SMALL) > TS_SMALL;   /* one pixel more each way between the two lines */
-  float base = k->sub ? cy - (tall ? 5 : 4) : cy + TS_BODY * 0.36f;
+  int apart = theme_text_px(TS_SMALL) > 16 ? 1 : 0;   /* between the two lines, one pixel more each way */
+  float base = k->sub ? cy - 5 - apart : cy + theme_text_middle(TS_BODY);
   /* the label has priority: the value takes what is left, a few words at least */
   int label_w = theme_text_width(TS_BODY, k->label ? k->label : "");
   if (k->value && k->value[0]) {
     int room = (int)(right - left) - label_w - 16;
-    const int least = 112;
+    const int least = theme_text_px(TS_HINT) > 16 ? 126 : 112;
     if (room < least)
       room = least;
     char value[128];
     theme_ellipsize(TS_HINT, k->value, room, value, sizeof(value));
-    theme_text_right(right, cy + TS_HINT * 0.36f,
+    theme_text_right(right, cy + theme_text_middle(TS_HINT),
                      k->disabled ? TH_TEXT_OFF : k->value_color ? k->value_color : TH_TEXT3, TS_HINT, value);
-    right -= theme_text_width(TS_HINT, value) + 12;
+    right -= theme_text_width(TS_HINT, value) + 10;
   }
   theme_text_fit(left, base, label_color, TS_BODY, k->label, (int)(right - left));
   if (k->tag && left + label_w + 10 + theme_text_width(TS_SMALL, k->tag) + 18 <= right + 1)
     kit_tag(left + label_w + 10, base - 6, k->tag, TH_OK);
   if (k->sub)
-    theme_text_fit(left, cy + (tall ? 18 : 17), k->disabled ? TH_TEXT_OFF : TH_TEXT3, TS_SMALL, k->sub, (int)(right - left));
+    theme_text_fit(left, cy + 18 + apart, k->disabled ? TH_TEXT_OFF : TH_TEXT3, TS_SMALL, k->sub, (int)(right - left));
   if (zone_id >= 0)
     kit_zone(zone_id, x, y, w, h);
   if (k->on)
@@ -526,30 +550,37 @@ void kit_list_end(kit_list *l) {
   float bar = l->h * l->h / all, room = all - l->h;
   float part = l->scroll / room;
   if (part > 1.0f) part = 1.0f;
-  theme_rounded_rect(l->x + l->w + 8, l->y + (l->h - bar) * part, 3, bar, 1.5f, RGBA8(255, 255, 255, 70));
+  /* halfway to the card, or to the edge of the sheet */
+  float space = l->x + l->w < K_CARD_X ? K_CARD_X - l->x - l->w : K_SHEET_X + K_SHEET_W - l->x - l->w;
+  theme_rounded_rect(l->x + l->w + (space - 3) / 2, l->y + (l->h - bar) * part, 3, bar, 1.5f, RGBA8(255, 255, 255, 70));
 }
 
 /* ---------------- the side sheet ---------------- */
 
-static void sheet_frame(const char *title, const char *sub, float slide_x) {
-  float x = K_SHEET_X + slide_x;
-  theme_rounded_rect(x, K_SHEET_Y, K_SHEET_W, K_SHEET_H, 16, theme_alpha(th_pal.panel, 255));
-  theme_rounded_rect(x, K_SHEET_Y, K_SHEET_W, K_SHEET_H, 16, RGBA8(255, 255, 255, 8));
-  theme_rounded_outline(x, K_SHEET_Y, K_SHEET_W, K_SHEET_H, 16, RGBA8(255, 255, 255, 34));
+#define SHEET_HEAD    80
+#define SHEET_TOP     (K_SHEET_Y + SHEET_HEAD)
+#define SHEET_VIEW    (K_BOTTOM - SHEET_TOP - 16)   /* the rows that can be seen */
+
+/* As tall as its rows. */
+static void sheet_frame(const char *title, const char *sub, float rows_h, float slide_x) {
+  float x = K_SHEET_X + slide_x, h = SHEET_HEAD + rows_h + 16;
+  theme_rounded_rect(x, K_SHEET_Y, K_SHEET_W, h, 16, theme_alpha(th_pal.panel, 255));
+  theme_rounded_rect(x, K_SHEET_Y, K_SHEET_W, h, 16, RGBA8(255, 255, 255, 8));
+  theme_rounded_outline(x, K_SHEET_Y, K_SHEET_W, h, 16, RGBA8(255, 255, 255, 34));
   theme_text_fit(x + 20, K_SHEET_Y + 36, TH_TEXT, TS_LEAD, title, K_SHEET_W - 40);
   if (sub && *sub)
     theme_text_fit(x + 20, K_SHEET_Y + 58, TH_TEXT3, TS_SMALL, sub, K_SHEET_W - 40);
 }
 
+/* A notice takes their place for a moment. */
 static void sheet_hints(void) {
+  if (toast_shown())
+    return;
   const theme_hint_item hints[] = {{theme_confirm_glyph(), tr("Choose")}, {theme_cancel_glyph(), tr("Close")}};
   kit_hints(hints, 2, K_SHEET_X + 20);
 }
 
-#define SHEET_TOP     (K_SHEET_Y + 80)
-#define SHEET_VIEW    (K_SHEET_H - 80 - 16)
 #define SHEET_HEAD_H  28
-#define SHEET_GAP_H   18
 #define SHEET_ROWS    16
 
 static bool sheet_takes(sheet_kind k) {
@@ -561,21 +592,30 @@ int kit_sheet(const char *title, const char *sub, const sheet_row *rows, int cou
   if (count > SHEET_ROWS)
     count = SHEET_ROWS;
   float top[SHEET_ROWS + 1];
-  float y = 0;
+  float row_h = 0, all = 0;
+  /* a little tighter rather than a row cut in two */
+  for (int tight = 0; tight < 2 && (tight == 0 || all > SHEET_VIEW); tight++) {
+    const float step = tight ? 52 : K_ROW_STEP, gap = tight ? 14 : 18;
+    float y = 0;
+    row_h = tight ? 46 : K_ROW_H;
+    for (int i = 0; i < count; i++) {
+      top[i] = y;
+      y += rows[i].kind == SHEET_HEADING ? SHEET_HEAD_H : rows[i].kind == SHEET_GAP ? gap : step;
+    }
+    top[count] = y;
+    all = y - (step - row_h);
+  }
   int sel = -1;
-  for (int i = 0; i < count; i++) {
-    top[i] = y;
-    y += rows[i].kind == SHEET_HEADING ? SHEET_HEAD_H : rows[i].kind == SHEET_GAP ? SHEET_GAP_H : K_ROW_STEP;
+  for (int i = 0; i < count; i++)
     if (sheet_takes(rows[i].kind) && (sel < 0 || rows[i].id == at))
       sel = i;
-  }
-  top[count] = y;
-  float room = y - (K_ROW_STEP - K_ROW_H) - SHEET_VIEW, scroll = 0;
+  float room = all - SHEET_VIEW, scroll = 0;
   if (room < 0)
     room = 0;
   float in = again ? 1.0f : 0.0f;
   int chosen = -1;
   if (!again) {
+    toast_until = 0;
     gui_touch_reset();
     kit_select_jump();
   }
@@ -602,7 +642,7 @@ int kit_sheet(const char *title, const char *sub, const sheet_row *rows, int cou
     float want = scroll;
     if (sel >= 0) {
       if (top[sel] < want) want = top[sel];
-      if (top[sel] + K_ROW_H > want + SHEET_VIEW) want = top[sel] + K_ROW_H - SHEET_VIEW;
+      if (top[sel] + row_h > want + SHEET_VIEW) want = top[sel] + row_h - SHEET_VIEW;
       if (sel == 0) want = 0;
     }
     if (want > room) want = room;
@@ -612,24 +652,26 @@ int kit_sheet(const char *title, const char *sub, const sheet_row *rows, int cou
     kit_begin();
     draw_covered(in);
     float dx = 24.0f * (1.0f - in) * (1.0f - in);
-    sheet_frame(title, sub, dx);
-    if (room > 0) {
-      vita2d_set_clip_rectangle(K_SHEET_X, SHEET_TOP - 6, WIDTH, SHEET_TOP + SHEET_VIEW + 6);
-      vita2d_enable_clipping();
-    }
+    sheet_frame(title, sub, room > 0 ? SHEET_VIEW : all, dx);
     float x = K_SHEET_X + 16 + dx;
     for (int i = 0; i < count; i++) {
       float ry = SHEET_TOP + top[i] - scroll;
+      if (ry < SHEET_TOP - 2 || ry + (rows[i].kind == SHEET_HEADING ? 20 : row_h) > SHEET_TOP + SHEET_VIEW + 2)
+        continue;   /* whole rows only */
       if (rows[i].kind == SHEET_HEADING) {
         theme_text(x + 4, ry + 16, TH_TEXT3, TS_SMALL, rows[i].label);
       } else if (rows[i].kind != SHEET_GAP) {
         kit_row_look look = {.label = rows[i].label, .value = rows[i].value, .on = i == sel,
                              .chevron = rows[i].kind == SHEET_VALUE, .danger = rows[i].kind == SHEET_DANGER,
                              .toggle = rows[i].kind == SHEET_TOGGLE ? 1 + rows[i].on : 0};
-        kit_row(i, x, ry, K_SHEET_W - 32, K_ROW_H, &look);
+        kit_row(i, x, ry, K_SHEET_W - 32, row_h, &look);
       }
     }
-    vita2d_disable_clipping();
+    if (room > 0) {
+      float bar = SHEET_VIEW * SHEET_VIEW / all;
+      theme_rounded_rect(K_SHEET_X + dx + K_SHEET_W - 16 + 6.5f, SHEET_TOP + (SHEET_VIEW - bar) * scroll / room, 3, bar, 1.5f,
+                         RGBA8(255, 255, 255, 70));
+    }
     sheet_hints();
     kit_end();
     theme_set_alpha(1.0f);
@@ -643,9 +685,13 @@ int kit_pick(const char *title, const char *sub, const kit_choice *choices, int 
   for (int i = 0; i < count; i++)
     tall |= choices[i].desc != NULL;
   kit_list list = {.count = count, .at = current < 0 ? 0 : current, .row_h = tall ? 72 : K_ROW_H,
-                   .step = tall ? 80 : K_ROW_STEP, .y = SHEET_TOP, .w = K_SHEET_W - 32, .h = tall ? 312 : 328};
+                   .step = tall ? 80 : K_ROW_STEP, .y = SHEET_TOP, .w = K_SHEET_W - 32};
+  /* whole rows, as many as there is room for */
+  int seen = (int)((SHEET_VIEW - list.row_h) / list.step) + 1;
+  list.h = ((count < seen ? count : seen) - 1) * list.step + list.row_h;
   float in = 0.0f;
   int chosen = -2;
+  toast_until = 0;
   gui_touch_reset();
   kit_select_jump();
   while (chosen == -2) {
@@ -663,7 +709,7 @@ int kit_pick(const char *title, const char *sub, const kit_choice *choices, int 
     kit_begin();
     draw_covered(in);
     float dx = 24.0f * (1.0f - in) * (1.0f - in);
-    sheet_frame(title, sub, dx);
+    sheet_frame(title, sub, list.h, dx);
     list.x = K_SHEET_X + 16 + dx;
     kit_list_begin(&list);
     for (int i = 0; i < count; i++) {
@@ -703,6 +749,7 @@ int kit_message(kit_msg kind, const char *title, const char *text, const char *c
     at = count - 1;
   float in = 0.0f;
   int chosen = -2;
+  toast_until = 0;
   gui_touch_reset();
   kit_select_jump();
   if (kind == MSG_WARNING)

@@ -29,7 +29,7 @@ Sources:
 | Change | Setting (default) | Source | Evidence |
 |---|---|---|---|
 | Just-in-time drawing, one frame per refresh | *Display: Smooth* | this project | juan: vita2d's wait for the refresh is a median 6.5 ms and 18 % of drawn frames were never shown |
-| Paced display at the PC's capture cadence | *Display: Paced* | dubleyu (12 ms fixed); adaptive anchor: this project | PC simulations (`tools/tests/test_pacing.c`) |
+| Paced display at the PC's capture cadence | removed in 2.0.0-rc.4 | dubleyu (12 ms fixed); adaptive anchor: this project | one session of 1.6: 88 ms on the Vita side against 86 with Smooth, and no smoother ([tests-1.7.md](tests-1.7.md)) |
 | Newest frame at once | *Display: Lowest latency* | this project | — |
 | No full-screen clear when the picture covers the screen | always | dubleyu | one full-screen write less per frame (no figure) |
 | 4x multisampling of the menus only (2.0.0-beta.1; of the stream too before) | *Smooth edges* (on) | this project | a frame of the game took about 4.7 ms to draw with it; without it, to be measured ([tests-2.0.md](tests-2.0.md)) |
@@ -38,7 +38,7 @@ Sources:
 
 | Change | Setting (default) | Source | Evidence |
 |---|---|---|---|
-| Low-latency output with an adaptive buffer | *Low-latency sound* (on) | this project; output blocks used in rotation as in VitaRPS5 | — |
+| Low-latency output with a reserve that follows the network | *Low-latency sound* (on) | this project; output blocks used in rotation as in VitaRPS5 | recorded packets given to the real code: 55 gaps in 10 min with 2.0.0-rc.3, 9 with rc.4 ([streaming.md](streaming.md#audio)); to be heard on a Vita |
 | Classic mode: two alternating blocks, 60 ms catch-up | with *Low-latency sound* off | dubleyu (catch-up) | — |
 
 ## System

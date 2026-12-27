@@ -1,7 +1,7 @@
 # The VitaMoon guide
 
 VitaMoon shows on the PS Vita the games of a PC running [Sunshine](https://app.lizardbyte.dev/Sunshine), at home
-or over the Internet. This guide describes version **2.0.0-rc.3** (26 December 2026). The version installed is
+or over the Internet. This guide describes version **2.0.0-rc.4** (27 December 2026). The version installed is
 shown at the bottom left when the menu is selected, and in *Help > About*.
 
 En français : [GUIDE-FR.md](GUIDE-FR.md) · The journey, version after version: [HISTORY.md](HISTORY.md)
@@ -98,8 +98,8 @@ keeps its sessions; it comes back to the list from *PC*, △, *Hidden games*.
 **PC.** Your PCs and their state, with the address, the connection, the wake-up and the last test on the right.
 △: wake the PC up, test the connection, switch between *At home* and *Away*, change the address, rename, forget.
 
-**Sessions.** Each time you played, with a simple rating (*Good*, *Average*, *Poor*), its cuts along a line, the
-figures, and what to try. Two sessions of the same game less than three minutes apart count as one.
+**Sessions.** Each time you played, with a simple rating (*Good*, *Average*, *Poor*), its cuts along a line (half
+as tall: the sound only), the figures, and what to try. Two sessions of the same game less than three minutes apart count as one.
 
 ![A session](screenshots/sessions.png)
 
@@ -153,11 +153,13 @@ begin with.
 | | What it does | Delay on the Vita |
 |---|---|---|
 | **Smooth** (recommended) | keeps one picture in reserve, which hides the hesitations of the Wi-Fi | 41 ms |
-| **Lowest latency** | shows the last picture received at once; a little less regular | 28 ms |
-| **Paced** | follows the PC's rhythm, for an irregular connection | 88 ms in 1.6, not measured since |
+| **Lowest latency** | shows the last picture received at once; a little less regular | 5 to 13 ms less |
 
 **The bitrate** sets itself: 8 Mbps at home in 960 x 544, 6 Mbps away. **The resolution** 960 x 544 is the one
 of the Vita's screen: larger is not sharper, and costs delay.
+
+**The text size** changes every text, in the menus and over the game. *Normal* shows more at once, *Large* is read from
+further away.
 
 **Go on after a loss** is new and has not been tried on a Vita yet: when a picture is lost the game goes on,
 damaged for a moment, instead of stopping.

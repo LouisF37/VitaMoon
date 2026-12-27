@@ -81,9 +81,10 @@ unsigned int theme_alpha(unsigned int color, unsigned int alpha);
 #define TH_NAME_X        (TH_MARGIN + 34)
 
 /* ---- type scale: use only these sizes ---- */
-/* The first two are two pixels larger with Settings > Look > Text size: Large. */
-#define TS_MICRO   12
-#define TS_SMALL   14
+/* Up to TS_LEAD, two pixels larger with Settings > Look > Text size: Large
+ * (theme_text_px); nothing is smaller than 14, hardly read on the console. */
+#define TS_MICRO   14
+#define TS_SMALL   16
 #define TS_HINT    16
 #define TS_BODY    18
 #define TS_CLOCK   20
@@ -93,7 +94,7 @@ unsigned int theme_alpha(unsigned int color, unsigned int alpha);
 
 enum {
   GLYPH_CROSS, GLYPH_CIRCLE, GLYPH_TRIANGLE, GLYPH_SQUARE,
-  GLYPH_START, GLYPH_SELECT, GLYPH_LR, GLYPH_DPAD_LR, GLYPH_DPAD_RIGHT
+  GLYPH_START, GLYPH_SELECT, GLYPH_DPAD_LR, GLYPH_DPAD_RIGHT
 };
 
 typedef struct {
@@ -131,6 +132,8 @@ void theme_text_fit_right(float right, float y, unsigned int color, int size, co
 int theme_text_width(int size, const char *text);
 /* The size in pixels a TS_* is really drawn at, for what is placed around it. */
 int theme_text_px(int size);
+/* What a baseline adds to the middle of a text of this size, to centre it. */
+float theme_text_middle(int size);
 /* Text of the size-`face_size` font drawn at another size (scaled, for a
  * movement: never rendered again at that size). */
 void theme_text_scaled(float x, float y, unsigned int color, int face_size, float size, const char *text);
@@ -184,6 +187,8 @@ int theme_cancel_glyph(void);
 /* Top bar: the app name + optional section on the left; Wi-Fi, battery and
  * clock on the right. */
 void theme_topbar(const char *section);
+/* Where the status of the top bar begins (its left edge), once drawn. */
+float theme_topbar_status_x(void);
 /* The same without the mark and the name (the start-up screen moves them there). */
 void theme_topbar_status(void);
 /* Whether the top bar has its mark (assets/logo_mark.png loaded). */

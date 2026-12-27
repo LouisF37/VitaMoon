@@ -17,6 +17,7 @@ Chaque version répond à ce que la précédente a montré : c'est le fil à sui
 <!-- table -->
 | Version | Date | En un mot |
 |---|---|---|
+| [2.0.0-rc.4](#200-rc4--le-son-et-des-écrans-enfin-à-leur-place) | 27 décembre 2026 | Le son, et des écrans enfin à leur place |
 | [2.0.0-rc.3](#200-rc3--le-code-relu) | 26 décembre 2026 | Le code relu |
 | [2.0.0-rc.2](#200-rc2--lappairage-laissé-tranquille) | 25 décembre 2026 | L'appairage laissé tranquille |
 | [2.0.0-rc.1](#200-rc1--la-version-candidate-de-la-20) | 25 décembre 2026 | La version candidate de la 2.0 |
@@ -71,11 +72,19 @@ Le réseau, le PC et le jeu s'y ajoutent.
 <!-- versions -->
 ### 2.0 "Pleine Lune" : une appli d'un seul tenant
 
+#### 2.0.0-rc.4 : Le son, et des écrans enfin à leur place
+
+27 décembre 2026 · [télécharger](https://github.com/LouisF37/VitaMoon/releases/tag/v2.0.0-rc.4) · [notes complètes](../CHANGELOG.md#200-rc4-pleine-lune-2026-12-27) · [changements du code](https://github.com/LouisF37/VitaMoon/compare/v2.0.0-rc.3...v2.0.0-rc.4)
+
+Beaucoup moins de coupures de son : VitaMoon garde en réserve ce que le réseau a demandé au dernier quart d'heure, tout seul. Les écrans sont remis d'aplomb : des contours visibles, des listes qui s'arrêtent à une ligne entière, une carte à la hauteur de son texte qui laisse voir le ciel, des boutons du bas qui ne bougent plus. La grande taille agrandit tous les textes. Les Sessions comptent les coupures de son. L'affichage Cadencé disparaît.
+
 #### 2.0.0-rc.3 : Le code relu
 
 26 décembre 2026 · [télécharger](https://github.com/LouisF37/VitaMoon/releases/tag/v2.0.0-rc.3) · [notes complètes](../CHANGELOG.md#200-rc3-pleine-lune-2026-12-26) · [changements du code](https://github.com/LouisF37/VitaMoon/compare/v2.0.0-rc.2...v2.0.0-rc.3)
 
 La même que la rc.2, avec onze défauts corrigés : oublier un PC pouvait effacer l'appairage d'un autre, un fichier en cours d'écriture pouvait être perdu, une touche pouvait rester enfoncée sur le PC. VitaMoon attend plus longtemps un PC par Internet, et un jeu démarre sans attendre la liste des jeux.
+
+**Ce qu'elle a montré :** La première 2.0 à tourner sur une Vita. Le PC reste appairé, un jeu démarre une seconde plus tôt qu'avec la 1.7, tout aussi fluide : 7 images perdues en 48 minutes. Mais le son a sauté 180 fois, presque toujours à quatre moments espacés de dix minutes, et les photos ont montré des contours qu'une Vita ne dessine pas, des listes trop basses et une taille de texte qui ne changeait rien.
 
 #### 2.0.0-rc.2 : L'appairage laissé tranquille
 
