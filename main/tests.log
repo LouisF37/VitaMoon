@@ -8,48 +8,37 @@ In file included from /home/runner/work/VitaMoon/VitaMoon/third_party/mdnsniff/u
 build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but argument is of type ‘int *’
   230 | int sceNetRecvfrom(int s, void *buf, unsigned int len, int flags, SceNetSockaddr *from, unsigned int *fromlen);
       |                                                                                         ~~~~~~~~~~~~~~^~~~~~~
-[pacing]
-    steady 60 fps            frames  3600 shown  3596 dropped   4 repeats    0 | wait max early  28.7, late  24.7, avg late  14.0 ms | margin  4.0 ms
-  ok    frames shown in order
-  ok    every frame shown or dropped
-  ok    at most 0.2 % dropped on a steady link
-  ok    margin comes down to the minimum when nothing is late
-  ok    steady: almost no repeated frame
-  ok    wait stays within the delay plus two refreshes
-    60 fps, 0-15 ms jitter   frames  3600 shown  3597 dropped   3 repeats    0 | wait max early  38.6, late  35.8, avg late  23.0 ms | margin  4.0 ms
-  ok    frames shown in order
-  ok    even cadence despite jitter: almost no repeated frame
-  ok    margin within its bounds
-  ok    at most 5 % dropped with heavy jitter
-  ok    wait bounded by the maximum delay
-    PC clock 200 ppm fast    frames  7200 shown  7191 dropped   9 repeats    0 | wait max early  34.0, late  28.8, avg late  19.1 ms | margin  4.0 ms
-  ok    wait does not grow with a fast PC clock
-  ok    few frames dropped with a fast PC clock
-  ok    fast PC clock: few repeated frames
-    PC clock 200 ppm slow    frames  7200 shown  7192 dropped   8 repeats    2 | wait max early  29.3, late  26.0, avg late  16.3 ms | margin  4.0 ms
-  ok    wait bounded with a slow PC clock
-  ok    few frames dropped with a slow PC clock
-  ok    slow PC clock: few repeated frames
-    PC clock 0.1 % fast      frames  7200 shown  7185 dropped  15 repeats    0 | wait max early  34.5, late  30.5, avg late  21.0 ms | margin  4.0 ms
-  ok    0.1 % fast: wait does not grow
-  ok    0.1 % fast: under 2 % dropped
-    PC clock 0.1 % slow      frames  7200 shown  7171 dropped  29 repeats   19 | wait max early  27.4, late  25.4, avg late  14.5 ms | margin  4.0 ms
-  ok    0.1 % slow: wait bounded
-  ok    0.1 % slow: under 2 % dropped
-    59.94 fps (matched)      frames  3596 shown  3596 dropped   0 repeats    0 | wait max early  27.3, late  26.3, avg late  24.8 ms | margin  4.0 ms
-  ok    matched rate: no drop, no repeat
-    30 fps                   frames  1800 shown  1800 dropped   0 repeats  897 | wait max early  33.3, late  28.3, avg late  18.4 ms | margin  4.0 ms
-  ok    frames shown in order
-  ok    30 fps: nearly nothing dropped
-    3 s pause on the PC      frames  1620 shown  1618 dropped   2 repeats    0 | wait max early  30.1, late  23.1, avg late  19.2 ms | margin  8.0 ms
-  ok    first frame after a pause shown within 3 refreshes
-  ok    every frame shown or dropped after a pause
-  ok    catch-up picks the newest frame
-  ok    catch-up drops the older frames
-  ok    catch-up anchors on the frame shown
-  ok    first frame due after the start delay
-  ok    clock going back re-anchors
-[pacing] 31 checks, 0 failed
+[sound reserve]
+  ok    a stream begins with 30 ms
+  ok    at once what a wait asks for
+  ok    a gap that no wait explains: 5 ms more
+  ok    down to what is needed, and there for a quarter of an hour
+  ok    the same wait covered since: it still counts
+  ok    nothing any more: down to the least
+  ok    never above 80 ms
+  ok    nor by a gap after that
+  ok    a stream started again remembers
+  ok    a quarter of an hour later it does not
+  ok    a cut that no reserve covers is not remembered
+  ok    a clock that goes back: everything forgotten
+[sound output]
+  ok    a good network: no gap in 20 min
+  ok    and a small reserve after a while
+  ok    no click, also when the delay is trimmed
+  ok    a Vita that plays faster than the PC sends: no gap either
+  ok    no click
+  ok    a Vita that plays slower: nor
+  ok    no click
+        four bad moments of 45 waits: 3 gaps, 57 ms of silence, reserve 80 ms
+  ok    four bad moments of ten seconds: 4 gaps at most, in the first one
+  ok    the reserve covers the longest wait, 80 ms at most
+  ok    no click around a gap
+  ok    the connection started again: nothing to learn
+  ok    a cut of 300 ms: one gap
+  ok    which does not make the sound late afterwards
+  ok    and what comes at once after it has its place
+  ok    no click
+[sound output] 27 checks, 0 failed
 
 [press-to-picture test]
     20 presses measured, 0 missed: median 103.1 ms (min 86.4, max 103.1, mean 101.4; simulated mean 101.6)
@@ -316,8 +305,7 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
   ok    sanitize: a tap time of 100 ms is kept
   ok    sanitize: the fastest sky is kept
   ok    sanitize: a saved Direct display becomes Low latency
-  ok    the decoder's tuning: on with Smooth and Low latency
-  ok    the decoder's tuning: off with Paced (never measured)
+  ok    sanitize: a saved Paced display becomes Smooth
   ok    a beta.4 file with the old keys: read, the display kept
   ok    saved again: the removed keys are not written
   ok    sanitize leaves valid settings alone
@@ -339,9 +327,8 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
   ok    maximum CPU and GPU speed off by default (1.6.0-beta.4: no noticeable gain)
   ok    default profile: Smooth with decoder catch-up and low-latency sound
   ok    Show frames at once off by default
-  ok    the default display (Smooth) has spaced decoder calls and the two-step decoder (1.7.0-rc.1)
   ok    connection warning: the pill by default
-[config] 107 checks, 0 failed
+[config] 105 checks, 0 failed
 
 [sps rewrite]
   ok    test SPS built
@@ -653,12 +640,19 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
   ok    strcmp(name, "a b c") == 0
   ok    strstr(line, "\t60@8000\t") != NULL && atoi(strstr(line, "60@8000")) == 60
   ok    strstr(line, "@") == NULL && session_parse(line, &b) && b.asked_fps == 60 && b.asked_kbps == 0
+  ok    strstr(line, "\t7+180\t") != NULL && strtoul(strstr(line, "7+180"), NULL, 10) == 7
+  ok    session_parse(line, &b) && b.lost == 7 && b.sound == 180
+  ok    strstr(line, "+") == NULL && session_parse(line, &b) && b.lost == 7 && b.sound == -1
   ok    session_format(&a, small, sizeof(small)) == -1
   ok    strlen(out) == SESSION_MARKS && strspn(out, ".") == SESSION_MARKS
   ok    out[30] == 'c' && strspn(out, ".") == 30
   ok    out[30] == 'C'
+  ok    out[30] == 's' && out[15] == 'c' && session_moments(out) == 2
+  ok    session_worse('s', '.') == 's' && session_worse('s', 'c') == 'c' && session_worse('C', 's') == 'C'
+  ok    session_moments("") == 0 && session_moments("ss.s") == 2
   ok    out[0] == 'c' && out[1] == '.' && strlen(out) == SESSION_MARKS
   ok    session_follows(&a, &b)
+  ok    r.sound == 8
   ok    r.seconds == 2400 && r.cuts == 6 && r.lost == 6 && r.frozen_ms == 2400
   ok    strcmp(r.when, a.when) == 0 && r.fps_x10 == 585
   ok    r.marks[0] == 'c' && r.marks[59] == 'C' && strlen(r.marks) == SESSION_MARKS
@@ -674,6 +668,8 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
   ok    session_advice(&s) == SESSION_SAY_AWAY
   ok    session_rate(&s) == SESSION_BAD
   ok    session_rate(&s) == SESSION_GOOD
+  ok    session_rate(&s) == SESSION_GOOD && session_advice(&s) == SESSION_SAY_SOUND
+  ok    session_advice(&s) == SESSION_SAY_FINE
   ok    session_rate(&s) == SESSION_BAD && session_advice(&s) == SESSION_SAY_PC
   ok    session_rate(&s) == SESSION_UNRATED && session_advice(&s) == SESSION_SAY_NOTHING_KNOWN
   ok    session_bitrate_to_try(&s, 20000) == 6000
@@ -687,10 +683,13 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
   ok    sessions_played(l, 4, "2026-12-25 21:00", 30, 1) == 300
   ok    sessions_played(l, 4, "2026-12-25 21:00", 365, 1) == 400
   ok    sessions_played(l, 4, "?", 30, 0) == 0
+  ok    sessions_cover(l, 4, "2026-12-25 21:00", 30)
+  ok    !sessions_cover(l, 4, "2026-12-25 21:00", 30) && sessions_cover(l, 4, "2027-01-19 08:00", 30)
+  ok    !sessions_cover(l, 0, "2026-12-25 21:00", 30)
   ok    sessions_to_drop(l, 4) == 0
   ok    sessions_to_drop(l, 4) == 2
   ok    sessions_to_drop(l, 4) == 0
-[sessions] 47 checks, 0 failed
+[sessions] 59 checks, 0 failed
 
 [connection test]
   ok    r.verdict == CONN_GOOD && r.trip_x10 == 50 && r.spread_x10 == 20 && r.lost == 0
@@ -1039,7 +1038,7 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
 [frames after a loss] 21 checks, 0 failed
 
 [start of a stream]
-  ok    a PC that closes 1.2 s after its answer: the exchange takes 9 ms
+  ok    a PC that closes 1.2 s after its answer: the exchange takes 8 ms
   ok    and the answer is whole
   ok    its time is in the log
   ok    a PC that answers late is waited for
@@ -1095,8 +1094,8 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
   ok    only the certificate, the key and the identifier were written
 [pairing with a PC] 9 checks, 0 failed
 
-translations: 601 texts shown, 612 in the table, 0 unused, 0 errors
+translations: 603 texts shown, 614 in the table, 0 unused, 0 errors
 private details: 273 files, 0 errors
-history: 31 versions, 0 errors
+history: 32 versions, 0 errors
 [release pages] OK
 all tests passed
