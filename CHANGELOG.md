@@ -9,6 +9,7 @@ moon ([docs/RELEASING.md](docs/RELEASING.md)). Notes are kept as they were writt
 those of their time.
 
 <!-- versions -->
+- **2.1** "Pleine Lune": [2.1.0-beta.1](#210-beta1-pleine-lune-2026-12-29)
 - **2.0** "Pleine Lune": [2.0.0-rc.4](#200-rc4-pleine-lune-2026-12-27), [2.0.0-rc.3](#200-rc3-pleine-lune-2026-12-26), [2.0.0-rc.2](#200-rc2-pleine-lune-2026-12-25), [2.0.0-rc.1](#200-rc1-pleine-lune-2026-12-25), [2.0.0-beta.2](#200-beta2-pleine-lune-2026-12-25), [2.0.0-beta.1](#200-beta1-pleine-lune-2026-12-25)
 - **1.7** "Premier Quartier": [1.7.0-rc.1](#170-rc1-premier-quartier-2026-12-22), [1.7.0-beta.4](#170-beta4-premier-quartier-2026-12-13), [1.7.0-beta.3](#170-beta3-premier-quartier-2026-12-13), [1.7.0-beta.2](#170-beta2-premier-quartier-2026-12-12), [1.7.0-beta.1](#170-beta1-premier-quartier-2026-12-11)
 - **1.6** "Premier Croissant": [1.6.0-beta.4](#160-beta4-premier-croissant-2026-12-06), [1.6.0-beta.3](#160-beta3-premier-croissant-2026-11-28), [1.6.0-beta.2](#160-beta2-premier-croissant-2026-11-22), [1.6.0-beta.1](#160-beta1-premier-croissant-2026-11-22)
@@ -16,6 +17,82 @@ those of their time.
 - **1.1** "Premier Croissant": [1.1.0-beta.4](#110-beta4-premier-croissant-2026-11-19), [1.1.0-beta.3](#110-beta3-premier-croissant-2026-11-18), [1.1.0-beta.2](#110-beta2-premier-croissant-2026-11-17), [1.1.0-beta.1](#110-beta1-premier-croissant-2026-11-17)
 - **1.0** "Nouvelle Lune": [1.0.0](#100-nouvelle-lune-2026-11-17), [1.0.0-beta.11](#100-beta11-nouvelle-lune-2026-11-16), [1.0.0-beta.10](#100-beta10-nouvelle-lune-2026-11-16), [1.0.0-beta.9](#100-beta9-nouvelle-lune-2026-11-16), [1.0.0-beta.8](#100-beta8-nouvelle-lune-2026-11-16), [1.0.0-beta.7](#100-beta7-nouvelle-lune-2026-11-16), [1.0.0-beta.6](#100-beta6-nouvelle-lune-2026-11-16), [1.0.0-beta.5](#100-beta5-nouvelle-lune-2026-11-16), [1.0.0-beta.4](#100-beta4-nouvelle-lune-2026-11-16), [1.0.0-beta.3](#100-beta3-nouvelle-lune-2026-11-16), [1.0.0-beta.2](#100-beta2-nouvelle-lune-2026-11-16), [1.0.0-beta.1](#100-beta1-nouvelle-lune-2026-11-15)
 <!-- /versions -->
+
+## 2.1.0-beta.1 "Pleine Lune" (2026-12-29)
+
+Everything that was left on the list before a final version, in one beta: an update that installs itself for real, a
+picture that comes back when it stops, a quicker start, menus in two layouts, and three things on trial, off by default.
+**To install with VitaShell over rc.4**, whose own update cannot do it; the next versions come from the app. The PCs stay
+paired, the settings stay, and rc.4 reads the settings of this one if you go back. Checked on a PC only.
+
+### The update from the app
+
+- **No more "the card is full" with 23 GB free.** The room left was asked for in a way that the Vita answers wrongly. The
+  screen now says how much there is, and never stops for a room it cannot read.
+- **It can be installed.** A step was missing: a running app must let go of its own folder before its files are replaced.
+  Each file is read again once in place.
+- **The version you had comes back** if the new one does not reach its first screen in two starts, or if you stop in the
+  middle.
+
+### Playing
+
+- **A picture that stops while the connection holds**: a whole one is asked for after 4 s, then the stream starts again,
+  once, after 10 s. Until now only a sign told of it.
+- **The battery** is said over the game at 15 % and at 5 %.
+- **L + R + SELECT** is recalled at the first game after the installation, once. It stays in *Help > During the game*.
+- **Triangle alone.** It also sent a click of the touch pad, *Share* and the four paddles of a controller: its number
+  overflowed in the message to the PC. In the code since the first version.
+- **Buttons** (*Settings > Controls*): what each button of the Vita sends, for all the games or for one (△ on the game).
+  Swapping L and R with the rear pad is now one of the layouts; the button file still works when it is set.
+- **Dead zone of the sticks**, for a stick that moves the game by itself. None by default.
+- **Louder sound** (*General*): 125 or 150 %. The loudest moments are held back instead of being cut flat. Off by default.
+- The motion sensors sent half of the movement: right scale now, and the direction of the accelerometer.
+
+### Starting a game
+
+- **Quicker**: what the PC said in the last 30 seconds is used instead of asking again.
+- **A PC that does not answer**: VitaMoon says what it knows, no Wi-Fi on the Vita, a PC that is on without Sunshine, or
+  nothing back. A game left open on the PC that stands in the way can be quit from the message.
+- The Vita no longer goes to sleep while it waits for the PC or for the connection.
+
+### Away
+
+- **Automatic bitrate: 8 Mb/s** instead of 6, as at home. At 6 the picture was at its limit six times out of ten.
+- **Each Wi-Fi keeps the bitrate you chose on it.** Its name is written nowhere.
+
+### Sessions
+
+- The battery used, the time from the press to the first picture, and a word when the bitrate held the picture back.
+- They follow a PC that is renamed.
+
+### Menus
+
+- **Two layouts** (*Settings > Look > Layout*). *Classic*, as before. *Plain*: the sections as tabs that L and R turn from
+  everywhere, 12 covers at once, a single frame, the one of what is selected. It changes at once.
+- Letters and stars are drawn together: far fewer orders to the graphics chip.
+
+### On trial, off by default (*Settings > Advanced*)
+
+- **Decoder's signal**: the decoder says when a picture is ready instead of being asked every half millisecond. About
+  0.6 ms expected.
+- **Direct display**: in *Smooth*, the decoder's picture goes to the screen without the graphics chip. About 5 ms expected,
+  from replays. **Not known: whether a picture can show cut in two.** Not used while something is written over the game,
+  statistics included.
+- **Test an option**: 3 minutes without it, 3 with it, 3 without, then a verdict that leaves aside what changes by itself.
+- If the Vita refuses one of the two, the game goes on without it; if a game ends badly with one, they are turned off.
+
+### Under the bonnet
+
+- **Tasks at rest** (*Advanced*, on): five tasks each woke up 2,000 times a second for nothing. They now sleep until there is
+  something to do. No change in the delay; less work for the processor. To turn off if a game freezes.
+- The sound's last step is done four samples at a time: the same sound, to the bit.
+- `stats/starts.csv`: one line a start, to see whether some of them give a longer delay than others.
+
+### Corrected
+
+- A very long bitrate typed by hand could close VitaMoon.
+
+What was checked, and what to look at on the Vita: [docs/design/tests-2.1.md](docs/design/tests-2.1.md).
 
 ## 2.0.0-rc.4 "Pleine Lune" (2026-12-27)
 
@@ -50,7 +127,8 @@ that were not quite as they had been drawn. **To install in place of rc.3**; the
 
 ### Removed
 
-- **The Paced display.** Measured once, it was no smoother than *Smooth*, with as much delay. A game or a setting that had it takes
+- **The Paced display.** Measured once, it was no smoother than *Smooth*, with as much delay. *(Corrected on 29 December: over
+  all the sessions it was a little more regular than* Smooth*, for 11 to 23 ms more delay. It stays removed.)* A game or a setting that had it takes
   *Smooth*. The column `pace_delay_us` of the statistics stays, always 0.
 
 ### Texts

@@ -34,6 +34,7 @@ WORDS = {
 }
 # The subject of each family of versions, for the headings.
 FAMILIES = {
+    '2.1': {'en': 'finished, and at your hand', 'fr': 'finie, et à sa main'},
     '2.0': {'en': 'one app from end to end', 'fr': 'une appli d\'un seul tenant'},
     '1.7': {'en': 'the decoder', 'fr': 'le décodeur'},
     '1.6': {'en': 'away from home, and measuring', 'fr': 'loin de chez soi, et mesurer'},

@@ -11,7 +11,8 @@ trap 'rm -rf "$work"' EXIT
 export PREVIEW_COVERS=1
 shots="games:games_1_continue games:games_5_options:game-options pcs:pc_2_online:pc sessions:sessions_4_weak_signal:sessions
 settings:settings_4_picture:settings quickmenu:ingame_1_menu:in-game-menu start:start_4:start add_pc:add_6_good:connection-test
-sessions:sessions_9_report:report update:update_3_offered:update"
+sessions:sessions_9_report:report update:update_3_offered:update
+plain:plain_1_games:plain-games plain:plain_7_sessions_bad:plain-sessions"
 for lang in en fr; do
   to="$docs"; [ $lang = fr ] && to="$docs/fr"
   mkdir -p "$work/$lang"

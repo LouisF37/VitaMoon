@@ -1,9 +1,12 @@
 # The Vita's hardware: what a streaming client can still get out of it
 
 A study of 25 December 2026, for VitaMoon and for VitaPlay (the PS5 client, another project): each chip a picture or a
-press goes through, what the two apps already use of it, and what is left. **Nothing here is coded.** Each line says
+press goes through, what the two apps already use of it, and what is left. **Nothing here was coded then.** Each line says
 how it is known: *read* in public sources, *measured* on a Vita (by whom), or *simulated* on frame traces recorded with
 VitaMoon 1.7.
+
+Since then, 2.1.0-beta.1 has coded two of the leads, off by default: the decoder's signal, and the pictures given to the
+screen without the graphics chip ([streaming.md](streaming.md#video-display-modes)).
 
 ## In short
 
@@ -11,7 +14,7 @@ VitaMoon 1.7.
 |---|---|---|---|
 | [Read the buttons from the controller chip](#the-buttons) | a press seen 8 to 10 ms sooner, 17 at most | measured by two other homebrews; the cause confirmed in 51 sessions of VitaMoon | needs a small kernel module; proposed |
 | [A shorter reserve before the screen refreshes](#the-reserve-of-the-smooth-display) | 2 ms with the safety margin alone, 5 to 6 ms with the lighter frames of 2.0 | simulated on 6 traces, as smooth as before | first half in 2.0, to be measured; the rest proposed |
-| [Wait for the decoder's signal instead of asking it again](#the-video-decoder) | about 0.6 ms, 8 calls fewer for each picture | read; the interval measured in 24 sessions | proposed |
+| [Wait for the decoder's signal instead of asking it again](#the-video-decoder) | about 0.6 ms, 8 calls fewer for each picture | read; the interval measured in 24 sessions | on trial in 2.1.0-beta.1 |
 | [The decoder's low-delay modes, in the program that has them](#the-video-decoder) | not known, perhaps nothing | read: why they were refused in 1.6 | a test to propose |
 | [Keep the GPU under 166 MHz](#the-brightness) (VitaPlay) | the screen at its full brightness instead of 77 % | read, and measured by a plugin that lifts the limit | VitaMoon is fine by default; to check in VitaPlay |
 | [Lock the screen to the stream](#the-screen) | 1 to 2 ms at equal smoothness | simulated | **not worth it** |
@@ -77,7 +80,8 @@ Vita measured 42 to 47:
 
 Going further means no drawing at all: the decoder writes RGB straight into a buffer that the screen shows. The screen
 accepts it, but the decoder's conversion then costs more, and nothing can be written over the picture. 1 to 3 ms more at
-best: after the rest, if at all.
+best: after the rest, if at all. *(28 December: VitaPlay's pictures, in RGB, cost its decoder no more than VitaMoon's do; the
+gain expected becomes 4 to 6 ms, on trial in 2.1.0-beta.1.)*
 
 ## The video decoder
 

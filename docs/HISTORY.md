@@ -18,6 +18,7 @@ code. Each version answers what the one before it showed: that is the thread to 
 <!-- table -->
 | Version | Date | In a word |
 |---|---|---|
+| [2.1.0-beta.1](#210-beta1-all-that-was-left-on-the-list) | 29 December 2026 | All that was left on the list |
 | [2.0.0-rc.4](#200-rc4-the-sound-and-the-screens-as-they-should-be) | 27 December 2026 | The sound, and the screens as they should be |
 | [2.0.0-rc.3](#200-rc3-the-code-read-again) | 26 December 2026 | The code read again |
 | [2.0.0-rc.2](#200-rc2-the-pairing-left-alone) | 25 December 2026 | The pairing left alone |
@@ -71,6 +72,14 @@ network, the PC and the game come on top.
 ## Version by version
 
 <!-- versions -->
+### 2.1 "Pleine Lune": finished, and at your hand
+
+#### 2.1.0-beta.1: All that was left on the list
+
+29 December 2026 · [download](https://github.com/LouisF37/VitaMoon/releases/tag/v2.1.0-beta.1) · [full notes](../CHANGELOG.md#210-beta1-pleine-lune-2026-12-29) · [code changes](https://github.com/LouisF37/VitaMoon/compare/v2.0.0-rc.4...v2.1.0-beta.1)
+
+The update from the app installs itself, and gives the old version back if the new one does not start. A picture that stops comes back by itself. Games start sooner. Buttons of your own, for all the games or for one. A louder sound if you want it. Battery warnings during the game. The menus in two layouts, Classic or Plain. And three things to try in Advanced, off by default, with a test that says whether they help.
+
 ### 2.0 "Pleine Lune": one app from end to end
 
 #### 2.0.0-rc.4: The sound, and the screens as they should be
@@ -78,6 +87,8 @@ network, the PC and the game come on top.
 27 December 2026 · [download](https://github.com/LouisF37/VitaMoon/releases/tag/v2.0.0-rc.4) · [full notes](../CHANGELOG.md#200-rc4-pleine-lune-2026-12-27) · [code changes](https://github.com/LouisF37/VitaMoon/compare/v2.0.0-rc.3...v2.0.0-rc.4)
 
 Far fewer gaps in the sound: VitaMoon keeps ahead what the network asked for in the last quarter of an hour, by itself. The screens are put right: outlines that show, lists that stop at a whole row, a card as tall as its text that lets the sky through, hints that no longer move. Large text enlarges every text. The Sessions count the gaps in the sound. The Paced display is gone.
+
+**What it showed:** The sound is right: 2 gaps in nearly two hours, against 180 in 48 minutes with rc.3, and not one picture lost. The update from the app did not work: it said the card was full with 23 GB free, and a step was missing behind that. The picture sometimes shows small squares, for want of bitrate.
 
 #### 2.0.0-rc.3: The code read again
 

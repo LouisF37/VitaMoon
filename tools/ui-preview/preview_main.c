@@ -364,7 +364,7 @@ bool update_room(unsigned *free_mb, unsigned *needed_mb) {
 }
 const update_offer *update_offered(void) {
   static update_offer o = {.version = "2.1.0", .date = "2027-01-10", .size = 3812711};
-  snprintf(o.notes, sizeof(o.notes), "%s", config.language == LANG_FR ?
+  if (getenv("PREVIEW_NOTES")) snprintf(o.notes, sizeof(o.notes), "%s", getenv("PREVIEW_NOTES")); else snprintf(o.notes, sizeof(o.notes), "%s", config.language == LANG_FR ?
     "Un exemple de ce que dit une nouvelle version : ce qui change pour vous, en quelques phrases, dans votre langue. Les notes complètes restent sur GitHub, avec les fichiers de chaque version et ce que les essais ont montré." :
     "An example of what a new version says: what changes for you, in a few sentences, in your language. The full notes stay on GitHub, with the files of each version and what its tests showed.");
   return &o;

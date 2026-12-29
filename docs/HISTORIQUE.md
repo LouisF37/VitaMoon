@@ -17,6 +17,7 @@ Chaque version répond à ce que la précédente a montré : c'est le fil à sui
 <!-- table -->
 | Version | Date | En un mot |
 |---|---|---|
+| [2.1.0-beta.1](#210-beta1--tout-ce-qui-restait-sur-la-liste) | 29 décembre 2026 | Tout ce qui restait sur la liste |
 | [2.0.0-rc.4](#200-rc4--le-son-et-des-écrans-enfin-à-leur-place) | 27 décembre 2026 | Le son, et des écrans enfin à leur place |
 | [2.0.0-rc.3](#200-rc3--le-code-relu) | 26 décembre 2026 | Le code relu |
 | [2.0.0-rc.2](#200-rc2--lappairage-laissé-tranquille) | 25 décembre 2026 | L'appairage laissé tranquille |
@@ -70,6 +71,14 @@ Le réseau, le PC et le jeu s'y ajoutent.
 ## Version par version
 
 <!-- versions -->
+### 2.1 "Pleine Lune" : finie, et à sa main
+
+#### 2.1.0-beta.1 : Tout ce qui restait sur la liste
+
+29 décembre 2026 · [télécharger](https://github.com/LouisF37/VitaMoon/releases/tag/v2.1.0-beta.1) · [notes complètes](../CHANGELOG.md#210-beta1-pleine-lune-2026-12-29) · [changements du code](https://github.com/LouisF37/VitaMoon/compare/v2.0.0-rc.4...v2.1.0-beta.1)
+
+La mise à jour depuis l'appli s'installe pour de bon, et rend l'ancienne version si la nouvelle ne démarre pas. Une image arrêtée revient toute seule. Les jeux démarrent plus vite. Vos propres touches, pour tous les jeux ou pour un seul. Un son plus fort si vous voulez. Des alertes de batterie en jeu. Les menus en deux dispositions, Classique ou Épurée. Et trois choses à essayer dans Avancé, coupées par défaut, avec un essai qui dit si elles aident.
+
 ### 2.0 "Pleine Lune" : une appli d'un seul tenant
 
 #### 2.0.0-rc.4 : Le son, et des écrans enfin à leur place
@@ -77,6 +86,8 @@ Le réseau, le PC et le jeu s'y ajoutent.
 27 décembre 2026 · [télécharger](https://github.com/LouisF37/VitaMoon/releases/tag/v2.0.0-rc.4) · [notes complètes](../CHANGELOG.md#200-rc4-pleine-lune-2026-12-27) · [changements du code](https://github.com/LouisF37/VitaMoon/compare/v2.0.0-rc.3...v2.0.0-rc.4)
 
 Beaucoup moins de coupures de son : VitaMoon garde en réserve ce que le réseau a demandé au dernier quart d'heure, tout seul. Les écrans sont remis d'aplomb : des contours visibles, des listes qui s'arrêtent à une ligne entière, une carte à la hauteur de son texte qui laisse voir le ciel, des boutons du bas qui ne bougent plus. La grande taille agrandit tous les textes. Les Sessions comptent les coupures de son. L'affichage Cadencé disparaît.
+
+**Ce qu'elle a montré :** Le son est réglé : 2 coupures en près de deux heures, contre 180 en 48 minutes avec la rc.3, et pas une image perdue. La mise à jour depuis l'appli, elle, ne marchait pas : elle disait la carte pleine avec 23 Go libres, et une étape manquait derrière. L'image montre parfois de petits carrés, faute de débit.
 
 #### 2.0.0-rc.3 : Le code relu
 

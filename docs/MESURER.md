@@ -2,7 +2,7 @@
 
 Pour qui essaie une bêta, compare deux réglages ou signale un problème. Se servir de VitaMoon :
 [GUIDE-FR.md](GUIDE-FR.md). Ce que chaque version demande d'essayer :
-[design/tests-2.0.md](design/tests-2.0.md) (en anglais, comme ceux de la [1.7](design/tests-1.7.md) et de la
+[design/tests-2.1.md](design/tests-2.1.md) (en anglais, comme ceux de la [1.7](design/tests-1.7.md) et de la
 [1.1](design/tests-1.1.md)).
 
 ## Les fichiers

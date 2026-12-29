@@ -29,7 +29,7 @@ Sources:
 | Change | Setting (default) | Source | Evidence |
 |---|---|---|---|
 | Just-in-time drawing, one frame per refresh | *Display: Smooth* | this project | juan: vita2d's wait for the refresh is a median 6.5 ms and 18 % of drawn frames were never shown |
-| Paced display at the PC's capture cadence | removed in 2.0.0-rc.4 | dubleyu (12 ms fixed); adaptive anchor: this project | one session of 1.6: 88 ms on the Vita side against 86 with Smooth, and no smoother ([tests-1.7.md](tests-1.7.md)) |
+| Paced display at the PC's capture cadence | removed in 2.0.0-rc.4 | dubleyu (12 ms fixed); adaptive anchor: this project | a little more regular than Smooth, for 11 to 23 ms more delay over all its sessions; in one session of 1.6 at home, 88 ms on the Vita side against 86, and no smoother ([tests-1.7.md](tests-1.7.md)) |
 | Newest frame at once | *Display: Lowest latency* | this project | — |
 | No full-screen clear when the picture covers the screen | always | dubleyu | one full-screen write less per frame (no figure) |
 | 4x multisampling of the menus only (2.0.0-beta.1; of the stream too before) | *Smooth edges* (on) | this project | a frame of the game took about 4.7 ms to draw with it; without it, to be measured ([tests-2.0.md](tests-2.0.md)) |

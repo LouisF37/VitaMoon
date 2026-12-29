@@ -17,7 +17,7 @@ set(VERSION_NAME "Pleine Lune")
 
 Numbering follows [Semantic Versioning](https://semver.org): the patch number for fixes, the minor for
 features, the major for a change of the whole. Names are the phases of the moon, in French: *Nouvelle Lune*
-(1.0), *Premier Croissant* (1.1 to 1.6), *Premier Quartier* (1.7), *Pleine Lune* (2.0).
+(1.0), *Premier Croissant* (1.1 to 1.6), *Premier Quartier* (1.7), *Pleine Lune* (2.0 and 2.1).
 
 A beta is worth publishing when it brings something to try or to measure; two changes that could be
 mistaken for one another in a game go in two betas.

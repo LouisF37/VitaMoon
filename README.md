@@ -27,8 +27,8 @@ with the smooth display, instead of 97 in version 1.0.0
 
 | | |
 |---|---|
-| **To play** | [1.7.0-rc.1](../../releases/tag/v1.7.0-rc.1), the version candidate of 1.7: its betas were played for weeks, and a picture crosses the Vita twice as fast as in [1.5.0](../../releases/tag/v1.5.0), the last final version |
-| **To try what is coming** | [2.0.0-rc.4](../../releases/tag/v2.0.0-rc.4), the version candidate of 2.0: a new interface, and a version that updates itself. Checked on a PC, not on a Vita yet: keep the file of the version you play with, you can go back to it |
+| **To play** | [2.0.0-rc.4](../../releases/tag/v2.0.0-rc.4), the version candidate of 2.0, played on a Vita since 27 December: a new interface, and 2 gaps in the sound in two hours. The last final version is [1.5.0](../../releases/tag/v1.5.0) |
+| **To try what is coming** | [2.1.0-beta.1](../../releases/tag/v2.1.0-beta.1): it updates itself for good, starts games sooner, and has menus in two layouts. Checked on a PC, not on a Vita yet: keep the file of the version you play with, you can go back to it |
 | **To follow the project** | [the journey](docs/HISTORY.md), every version since the first, what it brought and what its tests showed · [en français](docs/HISTORIQUE.md) |
 | **To use it** | [the guide](docs/GUIDE.md) · [en français](docs/GUIDE-FR.md) |
 | **To find a document** | [docs/](docs/README.md): guides, history, tests, design, building |
@@ -46,10 +46,12 @@ with the smooth display, instead of 97 in version 1.0.0
   <img src="docs/screenshots/game-options.png" alt="The options of a game: favourite, its own display and bitrate" width="48%"/>
   <img src="docs/screenshots/report.png" alt="The report of a session goes to a phone through a QR code" width="48%"/>
   <img src="docs/screenshots/update.png" alt="VitaMoon updates itself: what is new, then the download and the installation" width="48%"/>
+  <img src="docs/screenshots/plain-games.png" alt="The plain layout: the sections as tabs, twelve covers at once" width="48%"/>
+  <img src="docs/screenshots/plain-sessions.png" alt="The plain layout: one frame only, the one of what is selected" width="48%"/>
   <img src="docs/screenshots/themes.png" alt="The five colour themes: Eclipse, Night, Dawn, Aurora, Twilight" width="97%"/>
 </div>
 
-<sub>Version 2.0.0-rc.4, rendered on a PC by `tools/ui-preview` with sample data: the names, addresses and
+<sub>Version 2.1.0-beta.1, rendered on a PC by `tools/ui-preview` with sample data: the names, addresses and
 figures are not real measurements, and the covers are drawn for the occasion.</sub>
 
 ## Features
@@ -65,7 +67,7 @@ figures are not real measurements, and the covers are drawn for the occasion.</s
 - **At home and away**: two addresses and two bitrates for each PC, and VitaMoon notices when to change. The PC
   is woken up when a game is started.
 - **A game that survives the Wi-Fi**: the stream comes back by itself after a drop or a sleep of the Vita, into
-  the same game.
+  the same game; a picture that stops is asked for again.
 - **Sessions**: each time played has its rating, its cuts and one piece of advice, applied with one button when it is a
   lower bitrate. Its report goes to a phone through a QR code, without anything private in it.
 - **Updates from the app**: what is new, the download, its check and the installation, in *Help > About*.
@@ -73,9 +75,9 @@ figures are not real measurements, and the covers are drawn for the occasion.</s
   connection, pause, quit.
 - **Controls**: Xbox or PlayStation controller, rear pad for L2 R2 L3 R3, front screen as a PlayStation touch
   pad, mouse or pen tablet, shortcuts in the corners, motion sensors, keyboard that types text whatever the PC's
-  layout, button files.
+  layout, buttons of your own for all the games or for one.
 - **One interface**: five sections, the same buttons everywhere, everything also by touch, in English, French
-  and Spanish, in two sizes of text, with five colour themes under a sky that turns.
+  and Spanish, in two layouts and two sizes of text, with five colour themes under a sky that turns.
 - **What to look at when something is wrong**: statistics for each stream (one line a second and a summary with
   percentiles), a log of each run, and tools that measure the delay from a press to its picture.
 
@@ -117,7 +119,7 @@ games](docs/GUIDE.md#adding-your-games-to-sunshine) to it, by hand or all at onc
 |---|---|
 | Arrows | move |
 | ✕ · ○ · △ | open · go back · options of what is selected |
-| L, R | change tab |
+| L, R | change tab; in the plain layout, change section |
 | Touch | select, then open |
 
 | In a game | |

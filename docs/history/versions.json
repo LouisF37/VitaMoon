@@ -543,6 +543,24 @@
    "es": "Muchos menos cortes de sonido: VitaMoon guarda por adelantado lo que la red pidió en el último cuarto de hora, sin ajustar nada. Las pantallas quedan en su sitio: contornos visibles, listas que acaban en una fila entera, una ficha tan alta como su texto que deja ver el cielo, ayudas que ya no se mueven. El texto grande agranda todos los textos. Las Sesiones cuentan los cortes de sonido. La visualización Acompasado desaparece."
   },
   "learned": {
+   "en": "The sound is right: 2 gaps in nearly two hours, against 180 in 48 minutes with rc.3, and not one picture lost. The update from the app did not work: it said the card was full with 23 GB free, and a step was missing behind that. The picture sometimes shows small squares, for want of bitrate.",
+   "fr": "Le son est réglé : 2 coupures en près de deux heures, contre 180 en 48 minutes avec la rc.3, et pas une image perdue. La mise à jour depuis l'appli, elle, ne marchait pas : elle disait la carte pleine avec 23 Go libres, et une étape manquait derrière. L'image montre parfois de petits carrés, faute de débit."
+  },
+  "name": "Pleine Lune"
+ },
+ {
+  "version": "2.1.0-beta.1",
+  "date": "2026-12-29",
+  "title": {
+   "en": "All that was left on the list",
+   "fr": "Tout ce qui restait sur la liste"
+  },
+  "brought": {
+   "en": "The update from the app installs itself, and gives the old version back if the new one does not start. A picture that stops comes back by itself. Games start sooner. Buttons of your own, for all the games or for one. A louder sound if you want it. Battery warnings during the game. The menus in two layouts, Classic or Plain. And three things to try in Advanced, off by default, with a test that says whether they help.",
+   "fr": "La mise à jour depuis l'appli s'installe pour de bon, et rend l'ancienne version si la nouvelle ne démarre pas. Une image arrêtée revient toute seule. Les jeux démarrent plus vite. Vos propres touches, pour tous les jeux ou pour un seul. Un son plus fort si vous voulez. Des alertes de batterie en jeu. Les menus en deux dispositions, Classique ou Épurée. Et trois choses à essayer dans Avancé, coupées par défaut, avec un essai qui dit si elles aident.",
+   "es": "La actualización desde la aplicación se instala de verdad, y devuelve la versión anterior si la nueva no arranca. Una imagen parada vuelve sola. Los juegos empiezan antes. Sus propios botones, para todos los juegos o para uno. Un sonido más alto si lo desea. Avisos de batería durante el juego. Los menús en dos disposiciones, Clásica o Depurada. Y tres cosas para probar en Avanzado, apagadas de entrada, con una prueba que dice si ayudan."
+  },
+  "learned": {
    "en": "",
    "fr": ""
   },

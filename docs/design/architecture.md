@@ -12,12 +12,16 @@ Embedded.
 | `src/main.c` | start-up: data folder, log and settings, then the steps run behind the start-up screen (network, controls, decoder probe, PCs), then the menus |
 | `src/log.c`, `src/log_core.c` | the log: levels, ring, writer thread, budgets (pure part tested on a PC) |
 | `src/app_info.h` | name of the app and of its data folder (package identity: top of `CMakeLists.txt`) |
+| `src/option_test.c`, `option_test_logic.h` | the test of an option during a game (off, on, off, a verdict), and what turns the options on trial off after a game that ended badly |
+| `src/wifi_rate.c`, `wifi_rate_logic.h` | the Away bitrate of each Wi-Fi |
+| `src/assets.c` | where the app's own files are read from |
 | `src/config.c` | settings file `vitamoon.conf`: defaults, reading, sanitising, writing |
 | `src/connection.c` | stream state machine (ready, paired, connected, paused) and moonlight-common-c callbacks |
 | `src/video/vita.c` | video renderer: hardware H.264 decoding, frame slots, display thread, display modes |
 | `src/video/latency_test.c`, `latency_logic.h` | press-to-picture test from the quick menu (state machine tested on a PC); test page in `tools/latency/` |
 | `src/video/stream_stats.c` | per-second statistics, overlay, CSV and session summary; `histogram.h` for percentiles |
 | `src/video/press_meter.c`, `press_logic.h` | in-game delay meter (detector tested on a PC) |
+| `src/video/scan_out.h` | direct display: which pictures the screen may still be reading (tested on a PC) |
 | `src/video/net_indicator_logic.h`, `src/gui/netwarn.c` | connection warning over the stream: what to show (tested on a PC), and its drawing |
 | `src/video/frame_trace.c`, `frame_trace_logic.h` | frame trace from the quick menu: every step of each frame for 5 minutes (records and lines tested on a PC) |
 | `src/audio/vita.c`, `reserve.h` | Opus decoding and audio output, classic and low-latency; how much sound is kept ahead (tested on a PC, the output itself included) |
@@ -183,7 +187,17 @@ Everything is made of the same parts, so that a change of one of them is a chang
 | `sec_help.c` | **Help**: six topics |
 | `play.c` | from a game chosen to the end of its stream: the four steps, the wake-up, the pause, the reconnection, the errors and what to do about each |
 | `quickmenu.c`, `quickmenu_logic.h` | the in-game menu |
+| `buttons_sheet.c`, `gamesay.c`, `text_batch.c` | the buttons of all the games or of one; a line said over the game; letters and stars drawn together |
 | `netwarn.c`, `boxart.c`, `cover_shape.c`, `splash.c`, `guilib.c` | connection warning, covers from the PC, their corners and the empty ones, start-up screen, frames and buttons |
+
+**Two layouts** (*Settings > Look > Layout*, `menu_layout`). *Classic* has its menu on the left; *Plain* has the sections as
+tabs, turned by L and R from everywhere. The sections are written once: the grid of `kit.h` (`K_X`, `K_LIST_W`, `K_CARD_X`...),
+`kit_row()` and `kit_card()` know which one is in use. Only the shell (`draw_top_tabs()`, `act_plain()`), the covers
+(`draw_plain()`) and the tabs of the settings, turned by the arrows there, have code of their own. One of the two goes before
+the final version.
+
+**Fewer orders to the graphics chip**: the letters of a text are caught at the library's own function (`--wrap`, in
+`CMakeLists.txt`) and drawn together, and the stars by brightness, 32 levels (`text_batch.c`).
 
 The rules every screen follows, which `kit.c` holds rather than each screen:
 
@@ -211,13 +225,18 @@ shows what it brings: the page of each version carries that text in the three la
    against `assets/roots.pem`, the authorities that sign GitHub's sites (`tools/dev/make_roots.py`), else against
    the Vita's own list; never without a check. The file must have the size and the SHA-256 GitHub gives, be a
    whole package, and be VitaMoon's.
-2. **Unpack** each file next to the one in use, as `<name>.new` in `ux0:app/VMOON0001`, checked against its sum.
+2. **The app lets go of its folder**: `sceAppMgrUmount("app0:")`. A running app keeps its own files open, and the
+   system refuses to replace them (up to 2.0.0-rc.4 this step was missing). What the screens still need is then read from
+   `ux0:app/VMOON0001/assets` (`src/assets.c`). The room left is asked of the card itself (`sceIoDevctl`, `0x3001`); a room
+   that cannot be read stops nothing.
+3. **Unpack** each file next to the one in use, as `<name>.new` in `ux0:app/VMOON0001`, checked against its sum.
    Until here nothing has changed: any failure deletes them.
-3. `update/state.txt` says *ready*. Each file **takes the place** of the old one by its name (by its content if
-   the system keeps the old one open), `eboot.bin` last. Then *done*.
-4. **`sceAppMgrLoadExec`** starts the new program.
-5. The next start (`update_settle()`, before the first picture) puts the package away once the new version runs,
-   or finishes step 3 if it was cut.
+4. `update/state.txt` says *ready*. Each file **takes the place** of the old one, which goes to `update/before/`, `eboot.bin`
+   last, and is read again there. Then *done*.
+5. **`sceAppMgrLoadExec`** starts the new program.
+6. The next start (`update_settle()`, before the first picture) goes on where it was cut. `state.txt` says *tried*, then
+   *again*, at each start of the new version until its first screen is there (`update_confirm()`): after two starts without
+   one, or an unpacking that cannot end, the files of `update/before/` come **back**, and VitaMoon says so.
 
 VitaDB Downloader updates itself the same way (its files written over, then `sceAppMgrLoadExec`); VitaShell
 installs a small app that installs the new version and is then deleted. The first needs no second bubble. Its
@@ -249,12 +268,15 @@ Moonlight, which keeps `ux0:data/moonlight`.
 | `<PC name>/games.txt` | its games as last read from it, shown before it answers (2.0; `home.txt` of 1.x is read once) |
 | `<PC name>/connection.txt` | its last connection test |
 | `sessions.txt` | the last 200 sessions, one line each: when, how long, the figures, the cuts along the session (`src/sessions_logic.h`) |
-| `game_options.txt` | the display and the bitrate chosen for one game only |
+| `game_options.txt` | the display, the bitrate and the buttons chosen for one game only |
+| `wifi.txt` | the Away bitrate of each Wi-Fi, by a number made from its name; the name itself is not kept |
+| `trial.txt` | while a stream runs its first minute with an option on trial: found at the next start, it turns them off |
 | `hidden.txt` | the games left out of Games, one app id per line |
 | `new_version.txt` | the day GitHub was last asked, and its answer |
-| `update/` | only during an update: the package, and `state.txt`, how far it went |
+| `update/` | only during an update: the package, `state.txt`, how far it went, and `before/`, the files of the version in use until then |
 | `stats/session-<date>.csv`, `.txt` | per stream: one line per second, settings and percentiles; the last 100 streams kept (`src/video/stats_prune.h`) |
 | `stats/session-<date>-presses.csv` | per stream with a press measured by the in-game delay meter: one line per press (`src/video/press_meter.c`) |
+| `stats/starts.csv` | one line per start of a game: the time of each part, the delays that followed; in the report of a session too |
 | `stats/last_<app>.txt` | written by 1.x: figures of the last session of each game, read once to fill the Sessions list |
 | `favorites.txt` | the favourite games, one app id per line |
 | `boxart/<PC>/<app>.cover` | cover art, resized (192 x 256 RGBA; its corners are made transparent when it is loaded, `src/gui/cover_shape.c`) |

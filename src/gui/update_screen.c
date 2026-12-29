@@ -34,6 +34,24 @@
 #define TEXT_W (K_RIGHT - TEXT_X)
 #define BUTTON_Y 420
 
+/* " · 23 GB free", asked of the card once a second at most. */
+static void add_room(char *out, size_t n) {
+  static SceUInt64 asked;
+  static unsigned left;
+  static bool known;
+  SceUInt64 now = sceKernelGetProcessTimeWide();
+  if (!asked || now - asked > 1000000) {
+    unsigned needed;
+    known = update_room(&left, &needed);
+    asked = now;
+  }
+  size_t at = strlen(out);
+  if (known && left >= 1000)
+    snprintf(out + at, n - at, tr(" \xC2\xB7 %u GB free"), left / 1000);
+  else if (known)
+    snprintf(out + at, n - at, tr(" \xC2\xB7 %u MB free"), left);
+}
+
 static float shown;                  /* the moon and the bar follow the real progress */
 
 static void say_megabytes(uint32_t bytes, char *out, size_t n) {
@@ -88,6 +106,7 @@ static void draw(update_state state, const buttons *b) {
       snprintf(title, sizeof(title), "VitaMoon %s", o->version);
       say_megabytes(o->size, size, sizeof(size));
       snprintf(sub, sizeof(sub), tr("You have %s \xC2\xB7 %s MB to download"), VERSION_TEXT, size);
+      add_room(sub, sizeof(sub));
       text = o->notes;
       break;
     case UPDATE_DOWNLOADING: {

@@ -57,6 +57,15 @@ on a home network.
 4. The picture is handed to the display thread through a pool of textures (3 "slots")
    so that the decoder never writes into the texture being drawn.
 
+5. **The decoder's signal** (*Advanced*, on trial in 2.1, off by default). The last argument of `sceAvcdecDecodeAuInternal()`
+   is a time to wait, in microseconds ([hardware.md](hardware.md#the-video-decoder)): with 12.5 ms the call sleeps until the
+   picture is ready, instead of coming back at once to ask every 0.5 ms. Never when three frames wait or more; the reads stay
+   as a fallback. A refusal, or fewer than half of 240 waits that end with their picture, turns it off for the stream.
+
+**A picture that stops** while the connection holds (`src/reconnect.h`, looked at ten times a second by `src/gui/play.c`): a
+key frame is asked for after 4 s, the stream is started again after 10 s, once. It may do so again only after a minute of
+pictures: a PC that sends nothing would otherwise make it go round. GreenVita waits 4 and 8 s.
+
 ## Video: display modes
 
 Set by *Settings > Picture > Display*, for all the games or for one. Buffer flips always wait for the vertical
@@ -72,8 +81,23 @@ median 6.5 ms measured by juanjsebgarcia, during which a newer frame may arrive 
 replaced (18 % of frames in his measurement). Picking the frame late in the refresh, with the
 drawing budget measured on the fly (3.5 to 12 ms), shows the newest frame at the earliest flip.
 
+**Direct display** (*Advanced*, on trial in 2.1, off by default; idea of [GreenVita](https://github.com/michalkrol/green-vita)).
+In *Smooth*, at 960 x 544, with nothing to write over the game, the decoder writes RGBA into a buffer of the size of the
+screen, given to it with `sceDisplaySetFrameBuf(NEXTFRAME)`. The picture is chosen 1.5 to 4 ms before the refresh, instead of
+the time to draw it plus a margin, and the graphics chip rests.
+
+- *The screen reads the decoder's own buffer*, which must not be written in until the refresh after another one was given.
+  `src/video/scan_out.h` keeps it aside; hence a fourth buffer. The count of refreshes is read **after** the picture was
+  given: read before, a refresh in between would free the old one too soon.
+- *Anything over the game needs the chip*: that picture is then drawn as usual. A picture drawn by vita2d reaches the screen
+  from a thread of its own: the one it replaces waits for two refreshes.
+- *Each buffer is two textures*, RGBA and NV21, so that the option can change during a stream.
+- *At the end of a stream* the screen is taken off those buffers before they are freed.
+- Expected from replays of 12 traces: 4 to 6 ms less at equal smoothness. **Not measured on a Vita.**
+
 ## Video: the Paced display
 
+Removed in 2.0.0-rc.4 (over all its sessions, a little more regular than *Smooth* for 11 to 23 ms more delay). It was
 `src/video/pacing.c`, tested by `tools/tests/test_pacing.c`. Idea from dubleyu/vita-moonlight-relay
 (fixed 12 ms buffer); the adaptive part is this project's.
 
@@ -105,6 +129,9 @@ after a 3 s pause shown within 3 refreshes. The cost: the margin adds a few mill
   (dubleyu/vita-moonlight-relay), so the sound does not stay behind the picture.
 - **Low latency** (default): decoded audio goes into a ring buffer, and a dedicated thread feeds a
   5.33 ms port. What is kept ahead, the reserve, follows the network (`src/audio/reserve.h`, below).
+- Opus gives floating point; `src/audio/sound_out.h` turns it into what the port plays, four samples at a time, with the very
+  rounding of the library's own function, which calls `lrintf()` for each sample. *Louder sound* comes in between: a gain of
+  1.25 or 1.5 that comes down within 1 ms when a block would go over the top, and rises again 0.2 s after.
 - A lost packet is replaced by Opus concealment in both modes. Only stereo is supported.
 
 **The reserve** (2.0.0-rc.4). It starts at 30 ms and goes at once to the longest wait between two packets of the

@@ -1,8 +1,8 @@
 # Le guide de VitaMoon
 
 VitaMoon affiche sur la PS Vita les jeux d'un PC équipé de [Sunshine](https://app.lizardbyte.dev/Sunshine),
-à la maison ou par Internet. Ce guide décrit la version **2.0.0-rc.4** (27 décembre 2026). La version
-installée s'affiche en bas à gauche quand le menu est sélectionné, et dans *Aide > À propos*.
+à la maison ou par Internet. Ce guide décrit la version **2.1.0-beta.1** (29 décembre 2026). La version
+installée s'affiche dans *Aide > À propos*, et en bas à gauche quand le menu est sélectionné.
 
 In English: [GUIDE.md](GUIDE.md) · Le parcours, version par version : [HISTORIQUE.md](HISTORIQUE.md) ·
 Mesurer et signaler un problème : [MESURER.md](MESURER.md)
@@ -21,11 +21,13 @@ VitaMoon a sa propre bulle et son propre dossier (`ux0:data/vitamoon`) : il s'in
 y toucher. Une mise à jour s'installe par-dessus : PC, réglages, favoris et sessions restent.
 
 **Les mises à jour suivantes** se font depuis VitaMoon : *Aide > À propos > Rechercher une mise à jour*. Il dit ce
-que la nouvelle version apporte, la télécharge, la vérifie, l'installe et se rouvre. S'il est interrompu, il termine
-au prochain lancement ; au pire, le fichier attend dans `ux0:data/vitamoon/update` pour VitaShell. *Réglages > Avancé >
+que la nouvelle version apporte et la place qui reste sur la carte, la télécharge, la vérifie, l'installe et se rouvre.
+S'il est interrompu, il termine au prochain lancement. Si la nouvelle version n'arrive pas à son premier écran, l'ancienne
+revient toute seule ; au pire, le fichier attend dans `ux0:data/vitamoon/update` pour VitaShell. **La 2.0.0-rc.4 et les
+précédentes ne savent pas encore le faire** : installez cette version-ci avec VitaShell, les suivantes viendront seules. *Réglages > Avancé >
 Nouvelles versions* choisit entre les versions finales, les bêtas aussi, ou aucune.
 
-**Revenir à une version d'avant la 2.0.** Installez-la par-dessus avec VitaShell : les PC restent appairés, et les
+**Revenir à une version plus ancienne.** Installez-la par-dessus avec VitaShell : les PC restent appairés, et les
 réglages qui existent dans les deux versions restent. Gardez pour cela le fichier `.vpk` de la version avec laquelle
 vous jouez. Seule exception : les versions 2.0.0-beta.1 à rc.1 chiffraient la clé d'appairage, que les versions
 d'avant ne savent pas lire. Installez alors la 2.0.0-rc.2 ou une suivante et ouvrez-y chaque PC une fois ; elle remet
@@ -82,17 +84,27 @@ Les mêmes sur tous les écrans, et rappelés en bas :
 | ○ | revenir ; depuis une section, aller au menu |
 | △ | les options de ce qui est sélectionné |
 | □ | dans Sessions, baisser le débit du jeu quand la session le conseille |
-| L, R | changer d'onglet (Réglages) |
+| L, R | changer d'onglet (Réglages) ; en disposition Épurée, changer de section, et ◄ ► changent l'onglet des Réglages |
 
 Tout se fait aussi au doigt : un premier appui sélectionne, un second ouvre ; le menu, les onglets et les
 boutons agissent tout de suite ; les indications du bas se touchent aussi.
+
+## Les deux dispositions
+
+*Réglages > Apparence > Disposition* change l'arrangement des menus, tout de suite ; vos réglages et vos jeux ne bougent pas.
+
+- **Classique** : le menu à gauche, la carte du jeu à reprendre en grand. C'est elle que montre ce guide.
+- **Épurée** : les sections en onglets, en haut, changés par L et R depuis partout ; 12 jaquettes d'un coup, celle du jeu à
+  reprendre en premier ; un seul cadre, celui de ce qui est sélectionné. ○ propose de quitter.
+
+![La disposition Épurée](screenshots/fr/plain-games.png)
 
 ## Les cinq sections
 
 **Jeux.** La grande carte reprend le dernier jeu, ou celui qui est ouvert sur le PC. Dessous, tous les jeux :
 les favoris d'abord, puis les derniers joués. La pastille en haut à droite dit quel PC est utilisé et s'il
 répond. Les jeux restent affichés quand le PC est éteint : en lancer un réveille le PC. △ sur un jeu : favori,
-affichage et débit **pour ce jeu seulement**, ses sessions, le masquer, ou le quitter s'il est ouvert. Un jeu masqué
+affichage, débit et touches **pour ce jeu seulement**, ses sessions, le masquer, ou le quitter s'il est ouvert. Un jeu masqué
 reste sur le PC et garde ses sessions ; il se remet dans la liste depuis *PC*, △, *Jeux masqués*.
 
 ![Les jeux](screenshots/fr/games.png)
@@ -101,7 +113,7 @@ reste sur le PC et garde ses sessions ; il se remet dans la liste depuis *PC*, �
 le PC, tester la connexion, passer en *Maison* ou *À distance*, changer l'adresse, renommer, oublier.
 
 **Sessions.** Chaque partie avec une note simple, *Bonne*, *Moyenne* ou *Mauvaise*, la frise de ses coupures
-(à mi-hauteur : le son seulement), les chiffres, et ce qu'il faut essayer. Deux parties du même jeu à moins de trois minutes d'écart n'en font
+(à mi-hauteur : le son seulement), la batterie utilisée, le temps de connexion, les chiffres, et ce qu'il faut essayer. Deux parties du même jeu à moins de trois minutes d'écart n'en font
 qu'une.
 
 ![Une session](screenshots/fr/sessions.png)
@@ -131,7 +143,11 @@ l'image va mal, la pause, quitter le jeu (deux appuis). Le jeu continue derrièr
 le menu est ouvert.
 
 **Si la connexion tombe**, VitaMoon attend une minute que le Wi-Fi revienne et retourne tout seul dans le jeu,
-qui a continué sur le PC. ○ annule.
+qui a continué sur le PC. ○ annule. **Si l'image s'arrête** alors que la connexion tient, il la redemande après 4 secondes,
+puis relance la connexion après 10, une seule fois.
+
+**La batterie** s'annonce par-dessus le jeu à 15 % et à 5 %. Au premier jeu après l'installation, VitaMoon rappelle aussi
+comment ouvrir le menu en jeu ; il ne le redit plus.
 
 **Un doigt garde sa zone.** Sur le pavé arrière et dans les coins de l'écran, un doigt qui glisse garde le
 bouton sur lequel il s'est posé jusqu'à ce qu'il se lève.
@@ -145,11 +161,11 @@ n'y a rien à changer.
 
 | Onglet | Ce qu'on y trouve |
 |---|---|
-| **Général** | connexion (Maison ou À distance), langue, statistiques à l'écran (Non, Légères, Complètes), alerte de connexion, reconnexion automatique |
+| **Général** | connexion (Maison ou À distance), langue, statistiques à l'écran (Non, Légères, Complètes), alerte de connexion, reconnexion automatique, son plus fort |
 | **Image** | affichage, résolution, images par seconde, débit, continuer après une perte, remplir l'écran |
-| **Commandes** | manette annoncée au PC, écran tactile, pavé arrière, raccourcis dans les coins, capteurs de mouvement, clavier |
-| **Apparence** | thème, taille du texte, étoiles, ciel, transitions, sons des menus, valider avec rond |
-| **Avancé** | ce qu'il ne faut toucher que pour une raison précise : son, paquets, écran du PC, boutons échangés, fichier de boutons, bouton PS, bords du pavé arrière, journal détaillé, nouvelles versions |
+| **Commandes** | manette annoncée au PC, touches, zone morte des sticks, écran tactile, pavé arrière, raccourcis dans les coins, capteurs de mouvement, clavier |
+| **Apparence** | thème, disposition, taille du texte, étoiles, ciel, transitions, sons des menus, valider avec rond |
+| **Avancé** | ce qu'il ne faut toucher que pour une raison précise : son, paquets, écran du PC, tâches au repos, options à l'essai, bouton PS, bords du pavé arrière, journal détaillé, nouvelles versions |
 
 **L'affichage** est le seul choix qui change vraiment le jeu :
 
@@ -158,7 +174,7 @@ n'y a rien à changer.
 | **Fluide** (recommandé) | garde une image en réserve, qui cache les hésitations du Wi-Fi | 41 ms |
 | **Latence minimale** | affiche la dernière image reçue tout de suite ; un peu moins régulier | 5 à 13 ms de moins |
 
-**Le débit** se règle tout seul : 8 Mb/s à la maison en 960 x 544, 6 Mb/s à distance. **La résolution**
+**Le débit** se règle tout seul : 8 Mb/s en 960 x 544. À distance, chaque Wi-Fi garde celui que vous y avez choisi. **La résolution**
 960 x 544 est celle de l'écran de la Vita : plus grand n'est pas plus net, et coûte du délai.
 
 **La taille du texte** change tous les textes, dans les menus et par-dessus le jeu. *Normale* en montre plus à la
@@ -166,6 +182,19 @@ fois, *Grande* se lit de plus loin.
 
 **Continuer après une perte** est nouveau et n'a pas encore été essayé sur une Vita : quand une image se perd,
 le jeu continue, abîmé un instant, au lieu de s'arrêter.
+
+**Les touches** : *Réglages > Commandes > Touches* choisit ce que chaque touche de la Vita envoie aux jeux, pavé arrière
+compris ; deux lignes en bas échangent L et R avec l'arrière, ou reviennent aux touches habituelles. Un jeu peut avoir les
+siennes : △ sur sa jaquette. Le menu en jeu reste sur L + R + SELECT. La **zone morte des sticks** sert quand un stick fait
+bouger le jeu tout seul.
+
+**Un son plus fort**, 125 ou 150 %, dans *Général* : les moments les plus forts sont retenus pour ne pas grésiller.
+
+**Les options à l'essai** (*Avancé*), coupées par défaut : *Signal du décodeur* (environ 0,6 ms de moins attendu) et
+*Affichage direct* (environ 5 ms, en Fluide, sans rien d'écrit sur le jeu). Elles n'ont pas encore été mesurées sur une Vita.
+**Tester une option** le fait pour vous : au prochain jeu, 3 minutes sans, 3 avec, 3 sans, puis un verdict quand vous
+quittez le jeu. Si une image apparaît coupée en deux avec l'affichage direct, coupez-le. Un jeu qui se termine mal avec une
+de ces options les coupe tout seul.
 
 Certains réglages ne comptent qu'au démarrage d'un jeu. Si vous les changez pendant une pause, VitaMoon propose
 de relancer le stream à la reprise ; le jeu, lui, ne s'arrête pas.
@@ -192,6 +221,10 @@ l'adresse Internet sont gardées à part : changer l'une ne touche pas l'autre.
 |---|---|
 | Des saccades ou des arrêts | regardez la session : elle dit si c'est le signal, le trajet ou le PC. Sur la Vita, *Paramètres > Économie d'énergie* : coupez l'économie d'énergie Wi-Fi. Coupez le Bluetooth s'il ne sert pas. La Vita ne connaît que le 2,4 GHz : jouez près de la box, sur un canal calme |
 | Du délai | affichage *Latence minimale* ; PC relié à la box par un câble |
+| « Sunshine ne répond pas » | le PC est allumé, mais Sunshine est arrêté : relancez-le. À distance, ce peut être aussi un port fermé sur la box |
+| « La Vita n'est pas connectée » | son Wi-Fi est coupé, ou ne mène pas à Internet |
+| Un jeu resté ouvert empêche d'en lancer un | *Quitter le jeu sur le PC*, dans le message |
+| Un jeu se fige | *Réglages > Avancé > Tâches au repos* : Non, et envoyez le rapport de la session |
 | Le son craque | *Réglages > Avancé > Son à faible latence* : Non |
 | Le PC n'apparaît pas | Sunshine tourne-t-il ? même réseau ? sinon, saisissez son adresse |
 | « Le PC n'a pas pu lancer le jeu » | regardez le PC : une fenêtre attend souvent une réponse |
