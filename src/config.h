@@ -139,11 +139,22 @@ typedef struct _CONFIGURATION {
   int net_indicator;        // NET_INDICATOR_*: how a poor or lost connection shows during a stream
   // Advanced; the key keeps its 1.6 name so that saved settings carry over.
   bool test_immediate_flip; // Low latency display: a frame goes on screen at once
+  bool kernel_waits;        // the stream's threads sleep until they are woken (LiVitaKernelWaits); false: as up to 2.0
+  bool decoder_signal;      // trial: the decoder says when a picture is ready, instead of being asked again and again
+  bool direct_display;      // trial: the decoder's picture goes on screen as it is, without the graphics chip
+  int sound_level;          // 100, 125 or 150 %: louder than what the PC sends (audio/loud.h)
+  int stick_dead_zone;      // % of the way of the sticks that counts for nothing (0..STICK_DEAD_ZONE_MAX)
+  int menu_layout;          // MENU_CLASSIC (menu on the left) or MENU_PLAIN (sections along the top)
+  bool menu_hint_shown;     // the way to the in-game menu was told once, over the first game
 } CONFIGURATION, *PCONFIGURATION;
 
 /* Reference frames the decoder is created with, as in 1.0 (Tests (beta) also
  * offered 2 and 1 until 1.6.0-beta.3: removed, see docs/design/tests-1.1.md). */
 #define DECODER_REF_FRAMES 4
+
+#define STICK_DEAD_ZONE_MAX 30
+
+enum { MENU_CLASSIC, MENU_PLAIN, MENU_LAYOUT_COUNT };
 
 /* Trackpad tap: the settings offer 100 to 250 ms in steps of 50. */
 #define TAP_TIME_MIN 100
@@ -161,8 +172,10 @@ extern CONFIGURATION config;
 
 /* Bitrate (kbps) suited to the Vita's Wi-Fi for a resolution and frame rate. */
 int config_auto_bitrate(int width, int height, int fps);
-/* The automatic bitrate of the Away connection: three quarters of the Home
- * one (6 Mbps at 960 x 544, 60 fps), for a phone's or a hotel's connection. */
+/* The automatic bitrate of the Away connection: the Home one since 2.1 (it was
+ * three quarters of it: 6 Mbps at 960 x 544, 60 fps, where 60 % of the pictures
+ * of a session far away reached the limit and showed squares, while the
+ * connection lost nothing). Kept apart: the two may differ again. */
 int config_away_auto_bitrate(int width, int height, int fps);
 /* Recomputes stream.bitrate and away_bitrate when their automatic bitrate is on. */
 void config_apply_auto_bitrate(PCONFIGURATION config);

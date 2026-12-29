@@ -15,8 +15,12 @@
 
 
 
-// TODO: Config Value
-static uint32_t MOTION_SCALE = 28;
+/* The Vita gives rad/s and G; the protocol wants deg/s and m/s2, gravity
+ * included (LI_MOTION_TYPE_* in Limelight.h). Up to 2.0.0-rc.4 both were
+ * multiplied by 28: turning counted for half, and leaning for three times too
+ * much. Each game has its own sensitivity on top. */
+#define DEG_PER_RAD 57.29578f
+#define MS2_PER_G 9.80665f
 
 bool active_motion_threads = false;
 
@@ -122,15 +126,13 @@ void motion_process_gyro() {
   SceMotionState motionState;
   sceMotionGetState(&motionState);
 
-  //Angular velocity should be in deg/s
-
   float vx = motionState.angularVelocity.x;
   float vy = motionState.angularVelocity.z;
   float vz = motionState.angularVelocity.y * -1;
 
-  vx = vx * MOTION_SCALE;
-  vy = vy * MOTION_SCALE;
-  vz = vz * MOTION_SCALE;
+  vx = vx * DEG_PER_RAD;
+  vy = vy * DEG_PER_RAD;
+  vz = vz * DEG_PER_RAD;
 
   //vita_debug_log("Gyro: vx: %f vy: %f vz: %f", vx, vy, vz);
   LiSendControllerMotionEvent(0, LI_MOTION_TYPE_GYRO, vx, vy, vz);
@@ -140,15 +142,15 @@ void motion_process_accel() {
   SceMotionState motionState;
   sceMotionGetState(&motionState);
 
-  float vx = motionState.acceleration.x;
-  float vy = motionState.acceleration.z;
-  float vz = motionState.acceleration.y * -1;
+  /* The Vita gives the pull of gravity (lying flat: 0, 0, -1), a controller the
+   * push that holds it (lying flat: 0, +1, 0): the other way round. */
+  float vx = motionState.acceleration.x * -1;
+  float vy = motionState.acceleration.z * -1;
+  float vz = motionState.acceleration.y;
 
-  vx = vx * MOTION_SCALE;
-  vy = vy * MOTION_SCALE;
-  vz = vz * MOTION_SCALE;
+  vx = vx * MS2_PER_G;
+  vy = vy * MS2_PER_G;
+  vz = vz * MS2_PER_G;
 
-  //vita_debug_log("Accel: vx: %f\nvy: %f\nvz: %f\n", vx, vy, vz);
   LiSendControllerMotionEvent(0, LI_MOTION_TYPE_ACCEL, vx, vy, vz);
-
 }

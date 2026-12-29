@@ -6,7 +6,7 @@
 # connection test, report given to a phone, version numbers, update from the app, sounds of the menus, touch zones, rounded and empty covers, twinkling stars, trackpad tap and
 # the Home and Away connections (addresses of a PC), what follows a lost frame, the exchanges that start
 # a stream, the pairing key, the files that must not be lost and the list of the PCs, the controls released on the
-# PC, the end of a stream during a pause and the requests given up.
+# PC, the end of a stream during a pause, the requests given up and the waits of the stream's threads.
 # Built with AddressSanitizer and UBSan.
 #   VITASDK=/path/to/vitasdk tools/tests/run.sh
 set -e
@@ -65,7 +65,7 @@ $cc -I"$here" -I"$root/src/gui" "$here/test_sounds.c" -o "$out/test_sounds" -lm
 echo 'extern char test_app[200], test_api[100];' > "$out/inc/test_update_places.h"
 $cc -w -DVERSION_TEXT='"v2.0.0"' -DAPP_TITLE_ID='"VMOON0001"' -DUPDATE_APP=test_app -DUPDATE_API=test_api \
     -DUPDATE_FILES='"http://127.0.0.1:"' -DUPDATE_ROOTS='"/dev/null"' -DUPDATE_BY='"http"' -include "$out/inc/test_update_places.h" \
-    -I"$here" -I"$out/inc" -I"$root/src" -I"$root/third_party/moonlight-common-c/src" "$here/test_update.c" "$root/src/update.c" \
+    -I"$here" -I"$out/inc" -I"$root/src" -I"$root/third_party/moonlight-common-c/src" "$here/test_update.c" "$root/src/update.c" "$root/src/assets.c" \
     "$root/src/vpk.c" -lcurl -lcrypto -lz -lpthread -o "$out/test_update"
 $cc -I"$here" -I"$root/src" "$here/test_version.c" -o "$out/test_version"
 $cc -I"$here" -I"$root/src/input" "$here/test_touch_zones.c" -o "$out/test_touch_zones"
@@ -83,6 +83,9 @@ mcc="$root/third_party/moonlight-common-c/src"
 $cc -w -DHAS_SOCKLEN_T -DLC_POSIX -I"$here" -I"$mcc" -I"$root/third_party/enet/include" "$here/test_rtsp.c" \
     "$mcc/RtspParser.c" "$mcc/Platform.c" "$mcc/PlatformSockets.c" "$mcc/PlatformCrypto.c" \
     "$root"/third_party/enet/*.c -lcrypto -lpthread -o "$out/test_rtsp"
+$cc -w -D__vita__ -DHAS_SOCKLEN_T -include "$out/inc/psp2/kernel/threadmgr.h" -I"$here" -I"$out/inc" -I"$mcc" \
+    -I"$root/third_party/enet/include" "$here/test_waits.c" "$mcc/Platform.c" "$mcc/LinkedBlockingQueue.c" \
+    -lpthread -o "$out/test_waits"
 $cc -D__vita__ -I"$here" -I"$out/inc" -I"$root/libgamestream" "$here/test_identity.c" "$root/libgamestream/identity.c" \
     "$root/libgamestream/mkcert.c" -lcrypto -o "$out/test_identity"
 $cc -w -fcommon -D__vita__ -I"$here" -I"$out/inc" -I"$root/libgamestream" -I"$root/src" \
@@ -92,7 +95,7 @@ $cc -w -fcommon -D__vita__ -I"$here" -I"$out/inc" -I"$root/libgamestream" -I"$ro
     -lssl -lcrypto -lexpat -o "$out/test_pair"
 
 status=0
-for t in test_audio test_latency test_press test_trace test_netind test_adaptive test_misc test_config test_sps test_quickmenu test_log test_ui test_mdns test_splash test_library test_games test_sessions test_conn_test test_safe_file test_input test_connection test_http test_report test_update test_version test_sounds test_touch_zones test_cover test_route test_loss test_rtsp test_identity test_pair; do
+for t in test_audio test_latency test_press test_trace test_netind test_adaptive test_misc test_config test_sps test_quickmenu test_log test_ui test_mdns test_splash test_library test_games test_sessions test_conn_test test_safe_file test_input test_connection test_http test_report test_update test_version test_sounds test_touch_zones test_cover test_route test_loss test_rtsp test_waits test_identity test_pair; do
   no_proxy="127.0.0.1" TESTS_DIR="$here" "$out/$t" || status=1
 done
 python3 "$root/tools/i18n/check.py" || status=1

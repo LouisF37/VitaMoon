@@ -2,6 +2,7 @@
 #include "vita2d_smoothing.h"
 #include "theme.h"
 
+#include "../assets.h"
 #include "../config.h"
 #include "../platform.h"
 
@@ -25,9 +26,6 @@
 #include "../log.h"
 #include <psp2/kernel/processmgr.h>
 
-#ifndef ASSET_PREFIX
-#define ASSET_PREFIX "app0:assets/"
-#endif
 
 /* Icon font (stream indicators). All interface text uses theme_text(). */
 vita2d_font *font;
@@ -186,8 +184,10 @@ static vita2d_texture *moon_sheet = NULL;
 /* One picture of the moon (moon.h), its top-left corner at (x, y), scaled and
  * faded: the start-up screen's moon. */
 void guilib_draw_moon(int phase, float x, float y, float scale, float alpha) {
-  if (!moon_sheet)
-    moon_sheet = vita2d_load_PNG_file(ASSET_PREFIX "moon.png");
+  if (!moon_sheet) {
+    char path[96];
+    moon_sheet = vita2d_load_PNG_file(assets_path(path, sizeof(path), "moon.png"));
+  }
   if (!moon_sheet || phase < 0 || phase > MOON_PHASES - 1 || alpha <= 0.0f)
     return;
   unsigned int a = alpha >= 1.0f ? 255u : (unsigned int)(alpha * 255.0f + 0.5f);
@@ -234,7 +234,11 @@ void guilib_load_icons(void) {
   if (done)
     return;
   done = true;
-  font = vita2d_load_font_file(ASSET_PREFIX "icons.ttf");
+  /* From the memory, as the fonts of the texts: from its file, an icon not drawn
+   * yet would be looked for in a folder that an update has let go of. */
+  unsigned int size = 0;
+  void *data = theme_read_asset("icons.ttf", &size);
+  font = data ? vita2d_load_font_mem(data, size) : NULL;
   if (font) {
     // The stream's two icons (draw_indicators), rendered now rather than by the
     // display thread the first time the Wi-Fi weakens.

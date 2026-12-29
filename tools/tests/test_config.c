@@ -62,6 +62,11 @@ static CONFIGURATION sample(void) {
   c.tap_time_ms = 150;
   c.rear_touch = false;       /* not the default: the file must carry it */
   c.test_immediate_flip = true;
+  c.kernel_waits = false;     /* not the default: the file must carry it */
+  c.decoder_signal = c.direct_display = c.menu_hint_shown = true;
+  c.sound_level = 150;
+  c.stick_dead_zone = 15;
+  c.menu_layout = MENU_PLAIN;
   c.net_indicator = NET_INDICATOR_LINE;
   c.enable_ref_frame_invalidation = true;
   c.boost_clocks = true;
@@ -107,6 +112,7 @@ int main(void) {
   SAME(rear_touch); SAME(test_immediate_flip); SAME(net_indicator);
   SAME(large_text); SAME(transitions); SAME(menu_sounds); SAME(twinkle_stars); SAME(sky_speed); SAME(sky_anticlockwise); SAME(tap_time_ms);
   SAME(stream.width); SAME(stream.height); SAME(stream.fps); SAME(stream.bitrate);
+  SAME(kernel_waits); SAME(decoder_signal); SAME(direct_display); SAME(sound_level); SAME(stick_dead_zone); SAME(menu_layout); SAME(menu_hint_shown);
   SAME(auto_bitrate); SAME(away); SAME(away_bitrate); SAME(away_auto_bitrate);
   SAME(stream.packetSize); SAME(sops); SAME(localaudio);
   SAME(center_region_only); SAME(disable_powersave); SAME(jp_layout);
@@ -244,13 +250,13 @@ int main(void) {
 
   /* Away: three quarters of the Home bitrate, both recomputed together; a
    * stream starts with the bitrate of the connection in use. */
-  CHECK(config_away_auto_bitrate(960, 544, 60) == 6000, "away auto bitrate: 6 Mbps at 960x544, 60 fps");
-  CHECK(config_away_auto_bitrate(1280, 720, 60) == 7500, "away auto bitrate: 7.5 Mbps at 1280x720, 60 fps");
+  CHECK(config_away_auto_bitrate(960, 544, 60) == 8000, "away auto bitrate: 8 Mbps at 960x544, 60 fps");
+  CHECK(config_away_auto_bitrate(1280, 720, 60) == 10000, "away auto bitrate: 10 Mbps at 1280x720, 60 fps");
   memset(&c, 0, sizeof(c));
   c.stream.width = 960; c.stream.height = 544; c.stream.fps = 60;
   c.auto_bitrate = true; c.away_auto_bitrate = true;
   config_apply_auto_bitrate(&c);
-  CHECK(c.stream.bitrate == 8000 && c.away_bitrate == 6000, "auto bitrates applied: Home 8000, Away 6000");
+  CHECK(c.stream.bitrate == 8000 && c.away_bitrate == 8000, "auto bitrates applied: Home 8000, Away 8000");
   c.away_auto_bitrate = false; c.away_bitrate = 12000;
   c.stream.fps = 30;
   config_apply_auto_bitrate(&c);

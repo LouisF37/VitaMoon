@@ -191,6 +191,22 @@ static void test_list(void) {
   THAT(sessions_to_drop(l, 4) == 0);
 }
 
+static void test_pcs(void) {
+  session_entry s = {.id = 7};
+  snprintf(s.pc, sizeof(s.pc), "MINI-PC");
+  THAT(session_is_of(&s, "MINI-PC", 7) && !session_is_of(&s, "OFFICE", 7) && !session_is_of(&s, "MINI-PC", 8));
+  THAT(session_is_of(&s, "", 7) && session_is_of(&s, NULL, 7));
+  THAT(!session_rename_pc(&s, "OFFICE", "Home") && !session_rename_pc(&s, "", "Home") && !strcmp(s.pc, "MINI-PC"));
+  THAT(session_rename_pc(&s, "MINI-PC", "Home\tPC") && !strcmp(s.pc, "Home PC") && session_is_of(&s, "Home\tPC", 7));
+  char longer[100];
+  memset(longer, 'x', 90);
+  longer[90] = 0;
+  session_rename_pc(&s, "Home PC", longer);
+  THAT(strlen(s.pc) == sizeof(s.pc) - 1 && session_is_of(&s, longer, 7));
+  s.pc[0] = 0;                /* the first versions did not say which PC */
+  THAT(session_is_of(&s, "OFFICE", 7));
+}
+
 int main(void) {
   TEST_BEGIN("sessions");
   test_lines();
@@ -199,5 +215,6 @@ int main(void) {
   test_rating();
   test_bitrate();
   test_list();
+  test_pcs();
   return TEST_END();
 }

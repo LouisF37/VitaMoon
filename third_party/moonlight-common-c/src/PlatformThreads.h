@@ -26,6 +26,22 @@ typedef struct _PLT_THREAD {
     Thread thread;
     bool cancelled;
 } PLT_THREAD;
+#elif defined(__vita__)
+// Two kinds, chosen when the object is made (LiVitaKernelWaits): the kernel's
+// (id > 0), whose waits sleep until they are signalled, or pthread's, whose
+// pthread_cond_wait() wakes up every 500 us to look around.
+typedef struct _PLT_MUTEX {
+    SceUID id;
+    pthread_mutex_t posix;
+} PLT_MUTEX;
+typedef struct _PLT_COND {
+    SceUID id;
+    pthread_cond_t posix;
+} PLT_COND;
+typedef struct _PLT_THREAD {
+    pthread_t thread;
+    bool cancelled;
+} PLT_THREAD;
 #elif defined (LC_POSIX)
 typedef pthread_mutex_t PLT_MUTEX;
 typedef pthread_cond_t PLT_COND;

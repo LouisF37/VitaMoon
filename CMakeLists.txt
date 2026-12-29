@@ -112,6 +112,7 @@ add_executable(${PROJECT_NAME}.elf
 	src/sessions.c
 	src/conn_test.c
 	src/update.c
+	src/assets.c
 	src/vpk.c
 	src/debug.c
 	src/log.c

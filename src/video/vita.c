@@ -207,6 +207,11 @@ bool LiVitaContinueOnLoss(void) {
   return config.continue_on_loss;
 }
 
+/* ... (0009): Settings > Advanced > Tasks at rest. */
+bool LiVitaKernelWaits(void) {
+  return config.kernel_waits;
+}
+
 /* The stronger catch-up (a test of 1.6.0-beta.4 to 1.7.0-beta.3, T5: an
  * empty answer of the catch-up asked again a little later) was removed in
  * beta.4: no measurable gain, and the two-step decoder reads its pictures

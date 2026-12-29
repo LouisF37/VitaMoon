@@ -83,12 +83,22 @@ const session_entry *sessions_list(int *n) {
   return list;
 }
 
-const session_entry *sessions_last_of(int id) {
+const session_entry *sessions_last_of(const char *pc, int id) {
   load();
   for (int i = count - 1; i >= 0; i--)
-    if (list[i].id == id)
+    if (session_is_of(&list[i], pc, id))
       return &list[i];
   return NULL;
+}
+
+void sessions_rename_pc(const char *from, const char *to) {
+  load();
+  int changed = 0;
+  for (int i = 0; i < count; i++)
+    changed += session_rename_pc(&list[i], from, to);
+  if (changed)
+    save();
+  LOGI("sessions", "PC renamed: %d sessions follow it", changed);
 }
 
 void sessions_stream_begin(void) {

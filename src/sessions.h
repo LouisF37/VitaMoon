@@ -16,8 +16,11 @@
 
 /* The list, the oldest first; read from the memory card the first time. */
 const session_entry *sessions_list(int *count);
-/* The last session of a game, NULL when it was never played from this Vita. */
-const session_entry *sessions_last_of(int id);
+/* The last session of a game of a PC (two PCs may give a game the same number),
+ * NULL when it was never played from this Vita. */
+const session_entry *sessions_last_of(const char *pc, int id);
+/* A PC changed its name: its sessions follow it. */
+void sessions_rename_pc(const char *from, const char *to);
 
 /* A stream starts: what comes next may go on with the last session. */
 void sessions_stream_begin(void);

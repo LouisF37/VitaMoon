@@ -47,11 +47,21 @@ static const char *failure_text(void) {
       return tr("GitHub's identity could not be checked. Look at the date and time of the Vita first: a wrong date is the usual cause.");
     case UPDATE_ODD_ANSWER:
       return tr("Something else answered in the place of GitHub. Some Wi-Fi, in hotels for example, ask you to sign in first.");
-    case UPDATE_CARD_FULL: return tr("The memory card is full. About 20 MB are needed for the time of the update.");
+    case UPDATE_CARD_FULL: {
+      static char text[200];
+      unsigned left = 0, needed = 0;
+      if (!update_room(&left, &needed))
+        return tr("The card could not take the new files. Nothing has changed on the Vita.");
+      snprintf(text, sizeof(text), tr("The card has %u MB free, and the update needs %u for a moment. Nothing has changed on the Vita."),
+               left, needed);
+      return text;
+    }
     case UPDATE_CUT: return tr("The download stopped on the way. Nothing has changed on the Vita.");
     case UPDATE_DAMAGED: return tr("The file received is not the one that was published: it was thrown away. Nothing has changed on the Vita.");
     case UPDATE_NOT_WRITTEN:
       return tr("Some files could not be put in place. Close VitaMoon and open it again: it finishes the update. If it does not open, install the file of ux0:data/vitamoon/update with VitaShell.");
+    case UPDATE_PUT_BACK:
+      return tr("Some files could not be put in place. The version you had was put back, whole. Your games and settings are unchanged.");
     default: return tr("GitHub does not answer. Check that the Vita has access to the Internet.");
   }
 }

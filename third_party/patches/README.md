@@ -20,6 +20,7 @@ patch step.
 | 0006 | upstream, October to December 2026 | Fixes chosen in the 109 commits that followed e2722dc, listed below. |
 | 0007 | this fork | After a lost frame: `LiVitaContinueOnLoss()`, asked at each loss, lets the next frames through, damaged, until the key frame comes; and a key frame that has not come after half a second is asked for again (upstream asks again after 120 lost frames, two seconds at 60 a second). Tested by `tools/tests/test_loss.c`. |
 | 0008 | this fork | The exchanges that start a stream (RTSP): the answer is read until it is whole, as its length tells, and no longer until the PC closes the connection; each exchange logs how long it took to connect, to be answered and to be read. |
+| 0009 | this fork | The locks and waits of its threads, on the Vita: `LiVitaKernelWaits()`, asked when one is made, takes the kernel's own instead of pthread's, whose `pthread_cond_wait()` wakes up every 500 us (in the Vita SDK's pthread-embedded) whether there is something to do or not. |
 
 What 0006 takes from upstream, and why:
 

@@ -931,6 +931,11 @@ int LiVitaDecodeQueueSize(void) __attribute__((weak));
 // true to go on showing the frames that follow, damaged, until a key frame
 // repairs the picture; false to stop the picture until then (upstream).
 bool LiVitaContinueOnLoss(void) __attribute__((weak));
+
+// Vita: optional hook, asked each time a lock is made (so once per stream):
+// true for the kernel's own locks and waits, false for pthread's. Without it,
+// pthread's.
+bool LiVitaKernelWaits(void) __attribute__((weak));
 #endif
 
 // How long to hold the next frame's packets while the current frame is still

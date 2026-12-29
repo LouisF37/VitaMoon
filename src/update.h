@@ -39,6 +39,7 @@ typedef enum {
   UPDATE_CUT,           /* the download stopped */
   UPDATE_DAMAGED,       /* the file is not the one published */
   UPDATE_NOT_WRITTEN,   /* the files could not be put in place */
+  UPDATE_PUT_BACK,      /* ... and this version was put back whole */
 } update_failure;
 
 /* ---- once a day ---- */
@@ -58,6 +59,9 @@ void update_install(void);
 update_state update_get_state(void);
 update_failure update_why(void);
 const update_offer *update_offered(void);
+/* The room on the card and what the update needs, in MB; false when the card
+ * does not say. */
+bool update_room(unsigned *free_mb, unsigned *needed_mb);
 /* 0 to 1, of the download or of the installation. */
 float update_progress(void);
 /* Stops asking or downloading. An installation is never stopped. */
@@ -72,3 +76,8 @@ bool update_restart(void);
 bool update_settle(void);
 /* What update_settle() returned, once: for the menus to say it. */
 bool update_just_done(void);
+/* The new version could not start and this one was put back: once too. */
+bool update_just_back(void);
+/* The first screen of the menus is there: the version before is no longer
+ * needed. Without it, the second start in a row puts that one back. */
+void update_confirm(void);

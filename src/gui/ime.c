@@ -1,3 +1,4 @@
+#include "ime.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -112,7 +113,7 @@ void oslOskGetText(char *text){
 }
 
 
-#define IME_RESULT_SIZE 256   /* smallest buffer handed to the dialog by its callers */
+#define IME_RESULT_SIZE IME_TEXT_SIZE
 #define ABSENT_FRAMES 180     /* a keyboard not there for 3 s will not come */
 
 int ime_dialog_type(SceImeType type, char *text, const char *title, const char *def) {

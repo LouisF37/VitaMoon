@@ -16,6 +16,7 @@
 #include "stars.h"
 #include "twinkle.h"
 #include "orbit.h"
+#include "../assets.h"
 #include "../config.h"
 #include "../app_info.h"
 #include "../i18n.h"
@@ -34,9 +35,6 @@
 #define M_PI 3.14159265358979323846
 #endif
 
-#ifndef ASSET_PREFIX
-#define ASSET_PREFIX "app0:assets/"
-#endif
 
 #define CORNER_SEGMENTS 8
 #define RING_SEGMENTS 28
@@ -52,7 +50,7 @@
  * needed. tools/art/make_fonts.py builds the three files and the table. */
 enum { FONT_TEXT, FONT_TEXT_LIGHT, FONT_TITLE, FONT_FILES };
 static const char *const k_font_files[FONT_FILES] = {
-  ASSET_PREFIX "Inter-Regular.otf", ASSET_PREFIX "Inter-Light.otf", ASSET_PREFIX "Poppins-Regular.ttf",
+  "Inter-Regular.otf", "Inter-Light.otf", "Poppins-Regular.ttf",
 };
 static void *font_data[FONT_FILES];
 static unsigned int font_size[FONT_FILES];
@@ -152,12 +150,12 @@ void theme_select(int index) {
   vita2d_texture *picture = NULL;
   bool got_sky = false;
   if (sky) {
-    snprintf(path, sizeof(path), ASSET_PREFIX "bg_%s_sky.png", k_themes[index].slug);
+    snprintf(path, sizeof(path), "%sbg_%s_sky.png", assets_folder(), k_themes[index].slug);
     picture = vita2d_load_PNG_file(path);
     got_sky = picture != NULL;
   }
   if (!picture) {   /* still sky, or its picture is missing: the stars stay still */
-    snprintf(path, sizeof(path), ASSET_PREFIX "bg_%s.png", k_themes[index].slug);
+    snprintf(path, sizeof(path), "%sbg_%s.png", assets_folder(), k_themes[index].slug);
     picture = vita2d_load_PNG_file(path);
   }
   if (!picture)
@@ -183,8 +181,10 @@ void theme_end_frame(void) {
     vita2d_free_texture(retired[--retired_count]);
 }
 
-static void *read_file(const char *path, unsigned int *size) {
-  FILE *f = fopen(path, "rb");
+void *theme_read_asset(const char *file, unsigned int *size) {
+  char path[96];
+  FILE *f = fopen(assets_path(path, sizeof(path), file), "rb");
+  *size = 0;
   if (!f)
     return NULL;
   fseek(f, 0, SEEK_END);
@@ -209,7 +209,8 @@ void theme_init_display(void) {
     return;
   done = true;
   theme_select(config.theme);
-  logo_mark = vita2d_load_PNG_file(ASSET_PREFIX "logo_mark.png");
+  char path[96];
+  logo_mark = vita2d_load_PNG_file(assets_path(path, sizeof(path), "logo_mark.png"));
   make_star_dot();
 }
 
@@ -233,7 +234,7 @@ void theme_load_fonts(void) {
   done = true;
   /* The font files are read once and kept: every size shares the same data. */
   for (int i = 0; i < FONT_FILES; i++)
-    font_data[i] = read_file(k_font_files[i], &font_size[i]);
+    font_data[i] = theme_read_asset(k_font_files[i], &font_size[i]);
   load_faces();
 }
 

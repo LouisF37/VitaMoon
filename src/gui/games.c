@@ -258,8 +258,9 @@ static void import_sessions(const char *pc) {
 
 /* What the Vita knows of each game: favourite or hidden, when it was last played. */
 static void complete(void) {
+  const device_info_t *pc = games_pc();
   for (int i = 0; i < list.count; i++) {
-    const session_entry *last = sessions_last_of(list.game[i].id);
+    const session_entry *last = sessions_last_of(pc ? pc->name : "", list.game[i].id);
     list.game[i].favourite = set_find(&favourites, list.game[i].id) >= 0;
     list.game[i].hidden = set_find(&hidden, list.game[i].id) >= 0;
     list.game[i].when = last ? last->when : "";

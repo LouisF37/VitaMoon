@@ -205,6 +205,20 @@ static int ini_handle(void *out, const char *section, const char *name,
       config->net_indicator = INT(value);
     } else if (strcmp(name, "test_immediate_flip") == 0) {
       config->test_immediate_flip = BOOL(value);
+    } else if (strcmp(name, "kernel_waits") == 0) {
+      config->kernel_waits = BOOL(value);
+    } else if (strcmp(name, "decoder_signal") == 0) {
+      config->decoder_signal = BOOL(value);
+    } else if (strcmp(name, "direct_display") == 0) {
+      config->direct_display = BOOL(value);
+    } else if (strcmp(name, "sound_level") == 0) {
+      config->sound_level = INT(value);
+    } else if (strcmp(name, "stick_dead_zone") == 0) {
+      config->stick_dead_zone = INT(value);
+    } else if (strcmp(name, "menu_layout") == 0) {
+      config->menu_layout = INT(value);
+    } else if (strcmp(name, "menu_hint_shown") == 0) {
+      config->menu_hint_shown = BOOL(value);
     }
     // No longer read: test_skip_late and test_queue_60 (1.6 betas; the first
     // was dropped, the second is always on in 1.7), test_void_pts and test_848
@@ -269,6 +283,12 @@ void config_sanitize(PCONFIGURATION config) {
     config->tap_time_ms = TAP_TIME_DEFAULT;
   if (config->sky_speed < SKY_STILL || config->sky_speed >= SKY_SPEED_COUNT)
     config->sky_speed = SKY_STILL;
+  if (config->sound_level != 125 && config->sound_level != 150)
+    config->sound_level = 100;
+  if (config->stick_dead_zone < 0 || config->stick_dead_zone > STICK_DEAD_ZONE_MAX)
+    config->stick_dead_zone = 0;
+  if (config->menu_layout < 0 || config->menu_layout >= MENU_LAYOUT_COUNT)
+    config->menu_layout = MENU_CLASSIC;
   if (config->double_tap_sprint_step_time < 50 || config->double_tap_sprint_step_time > 1000)
     config->double_tap_sprint_step_time = 200;
   if (config->language < 0 || config->language > 2)
@@ -353,6 +373,13 @@ void config_save(const char* filename, PCONFIGURATION config) {
   write_config_bool(fd, "rear_touch", config->rear_touch);
   write_config_int(fd, "net_indicator", config->net_indicator);
   write_config_bool(fd, "test_immediate_flip", config->test_immediate_flip);
+  write_config_bool(fd, "kernel_waits", config->kernel_waits);
+  write_config_bool(fd, "decoder_signal", config->decoder_signal);
+  write_config_bool(fd, "direct_display", config->direct_display);
+  write_config_int(fd, "sound_level", config->sound_level);
+  write_config_int(fd, "stick_dead_zone", config->stick_dead_zone);
+  write_config_int(fd, "menu_layout", config->menu_layout);
+  write_config_bool(fd, "menu_hint_shown", config->menu_hint_shown);
   write_config_int(fd, "controller_type", config->controller_type); // top level
   
 
@@ -394,7 +421,7 @@ int config_auto_bitrate(int width, int height, int fps) {
 }
 
 int config_away_auto_bitrate(int width, int height, int fps) {
-  return config_auto_bitrate(width, height, fps) * 3 / 4;
+  return config_auto_bitrate(width, height, fps);
 }
 
 void config_apply_auto_bitrate(PCONFIGURATION config) {
@@ -517,6 +544,13 @@ void config_set_defaults(PCONFIGURATION config) {
   config->rear_touch = true;
   config->net_indicator = NET_INDICATOR_PILL;
   config->test_immediate_flip = false;
+  config->kernel_waits = true;
+  config->decoder_signal = false;
+  config->direct_display = false;
+  config->sound_level = 100;
+  config->stick_dead_zone = 0;
+  config->menu_layout = MENU_CLASSIC;
+  config->menu_hint_shown = false;
 
   config->double_tap_sprint_step_time = 200;
 

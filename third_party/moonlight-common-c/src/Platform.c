@@ -133,6 +133,18 @@ void PltSleepMsInterruptible(PLT_THREAD* thread, int ms) {
 int PltCreateMutex(PLT_MUTEX* mutex) {
 #if defined(LC_WINDOWS)
     InitializeSRWLock(mutex);
+#elif defined(__vita__)
+    mutex->id = 0;
+    if (LiVitaKernelWaits != NULL && LiVitaKernelWaits()) {
+        mutex->id = sceKernelCreateMutex("moonlight", 0, 0, NULL);
+    }
+    if (mutex->id <= 0) {
+        mutex->id = 0;
+        int err = pthread_mutex_init(&mutex->posix, NULL);
+        if (err != 0) {
+            return err;
+        }
+    }
 #elif defined(__WIIU__)
     OSFastMutex_Init(mutex, "");
 #elif defined(__3DS__)
@@ -152,6 +164,13 @@ void PltDeleteMutex(PLT_MUTEX* mutex) {
     activeMutexes--;
 #if defined(LC_WINDOWS)
     // No-op to destroy a SRWLOCK
+#elif defined(__vita__)
+    if (mutex->id > 0) {
+        sceKernelDeleteMutex(mutex->id);
+    }
+    else {
+        pthread_mutex_destroy(&mutex->posix);
+    }
 #elif defined(__WIIU__) || defined(__3DS__)
 
 #else
@@ -162,6 +181,13 @@ void PltDeleteMutex(PLT_MUTEX* mutex) {
 void PltLockMutex(PLT_MUTEX* mutex) {
 #if defined(LC_WINDOWS)
     AcquireSRWLockExclusive(mutex);
+#elif defined(__vita__)
+    if (mutex->id > 0) {
+        sceKernelLockMutex(mutex->id, 1, NULL);
+    }
+    else {
+        pthread_mutex_lock(&mutex->posix);
+    }
 #elif defined(__WIIU__)
     OSFastMutex_Lock(mutex);
 #elif defined(__3DS__)
@@ -174,6 +200,13 @@ void PltLockMutex(PLT_MUTEX* mutex) {
 void PltUnlockMutex(PLT_MUTEX* mutex) {
 #if defined(LC_WINDOWS)
     ReleaseSRWLockExclusive(mutex);
+#elif defined(__vita__)
+    if (mutex->id > 0) {
+        sceKernelUnlockMutex(mutex->id, 1);
+    }
+    else {
+        pthread_mutex_unlock(&mutex->posix);
+    }
 #elif defined(__WIIU__)
     OSFastMutex_Unlock(mutex);
 #elif defined(__3DS__)
@@ -389,6 +422,18 @@ void PltWaitForEvent(PLT_EVENT* event) {
 int PltCreateConditionVariable(PLT_COND* cond, PLT_MUTEX* mutex) {
 #if defined(LC_WINDOWS)
     InitializeConditionVariable(cond);
+#elif defined(__vita__)
+    // Of the same kind as its mutex, which the kernel ties to it here
+    cond->id = 0;
+    if (mutex->id > 0) {
+        cond->id = sceKernelCreateCond("moonlight", 0, mutex->id, NULL);
+        if (cond->id <= 0) {
+            return -1;
+        }
+    }
+    else {
+        pthread_cond_init(&cond->posix, NULL);
+    }
 #elif defined(__WIIU__)
     OSFastCond_Init(cond, "");
 #elif defined(__3DS__)
@@ -405,6 +450,13 @@ void PltDeleteConditionVariable(PLT_COND* cond) {
     activeCondVars--;
 #if defined(LC_WINDOWS)
     // No-op to delete a CONDITION_VARIABLE
+#elif defined(__vita__)
+    if (cond->id > 0) {
+        sceKernelDeleteCond(cond->id);
+    }
+    else {
+        pthread_cond_destroy(&cond->posix);
+    }
 #elif defined(__WIIU__)
     // No-op to delete an OSFastCondition
 #elif defined(__3DS__)
@@ -417,6 +469,13 @@ void PltDeleteConditionVariable(PLT_COND* cond) {
 void PltSignalConditionVariable(PLT_COND* cond) {
 #if defined(LC_WINDOWS)
     WakeConditionVariable(cond);
+#elif defined(__vita__)
+    if (cond->id > 0) {
+        sceKernelSignalCond(cond->id);
+    }
+    else {
+        pthread_cond_signal(&cond->posix);
+    }
 #elif defined(__WIIU__)
     OSFastCond_Signal(cond);
 #elif defined(__3DS__)
@@ -429,6 +488,13 @@ void PltSignalConditionVariable(PLT_COND* cond) {
 void PltWaitForConditionVariable(PLT_COND* cond, PLT_MUTEX* mutex) {
 #if defined(LC_WINDOWS)
     SleepConditionVariableSRW(cond, mutex, INFINITE, 0);
+#elif defined(__vita__)
+    if (cond->id > 0) {
+        sceKernelWaitCond(cond->id, NULL);
+    }
+    else {
+        pthread_cond_wait(&cond->posix, &mutex->posix);
+    }
 #elif defined(__WIIU__)
     OSFastCond_Wait(cond, mutex);
 #elif defined(__3DS__)

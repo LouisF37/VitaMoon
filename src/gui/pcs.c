@@ -383,15 +383,18 @@ static void change_address(device_info_t *pc) {
 }
 
 static void change_name(device_info_t *pc) {
-  char typed[256] = "";
+  char typed[IME_TEXT_SIZE] = "";
   if (ime_dialog_string(typed, tr("Name of this PC"), pc->name) != 0 || !typed[0] || !strcmp(typed, pc->name))
     return;
   games_update_stop();
   bool in_use = games_pc() == pc;
+  char before[256];
+  snprintf(before, sizeof(before), "%s", pc->name);
   if (!rename_device(pc, typed)) {
     kit_error(tr("This name cannot be used"), "%s", tr("It is taken, or it contains one of these signs: / : * ? < > |"));
     return;
   }
+  sessions_rename_pc(before, typed);
   if (in_use)
     games_use_pc(typed);
 }

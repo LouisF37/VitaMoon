@@ -106,6 +106,8 @@ typedef struct {
 void theme_init_display(void);
 /* The fonts, one instance per size, nothing rendered yet. */
 void theme_load_fonts(void);
+/* A file of assets/, whole, in memory: the caller's. NULL when it is not there. */
+void *theme_read_asset(const char *file, unsigned int *size);
 /* Renders the characters every screen may use (prewarm.h), in the sizes of the
  * menus, for about budget_us at most: true once all are. part: how much is
  * done, 0 to 1. */

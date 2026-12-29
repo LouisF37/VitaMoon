@@ -185,6 +185,9 @@ void shell_run(void) {
   update_daily();
   if (update_just_done())
     kit_toast(tr("VitaMoon is now %s"), VERSION_TEXT);
+  if (update_just_back())
+    kit_message(MSG_WARNING, tr("The new version did not start"),
+                tr("The one you had is back, whole. Your games and settings are unchanged."), (const char *const[]){tr("Close")}, 1, 0);
   for (;;) {
     if (at != MENU_QUIT) {
       if (stale) {
@@ -204,6 +207,7 @@ void shell_run(void) {
     draw_hints();
     theme_set_alpha(1.0f);
     kit_end();
+    update_confirm();   /* the first screen is there: nothing to go back to */
     kit_input in;
     kit_read(&in);
     act(&in);

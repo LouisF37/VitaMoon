@@ -106,6 +106,12 @@ static void draw_start(void) {
   kit_hints(&hint, 1, START_X);
 }
 
+/* A PC that wakes up, a Wi-Fi that comes back: nobody touches the Vita
+ * meanwhile, which may be set to go to sleep after a minute. */
+static void stay_awake(void) {
+  sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DEFAULT);
+}
+
 static void start_frame(void) {
   if (!start.drawing)
     return;
@@ -118,6 +124,7 @@ static void start_frame(void) {
   kit_begin();
   draw_start();
   kit_end();
+  stay_awake();
   start.last = sceKernelGetProcessTimeWide();
 }
 
@@ -621,6 +628,7 @@ static reconnect_result reconnect(int id) {
     kit_begin();
     draw_lost();
     kit_end();
+    stay_awake();
     if (kit_cancel(&input)) {
       LOGI("reconn", "cancelled after %d tries", attempt);
       return RECONNECT_CANCELLED;
@@ -835,7 +843,7 @@ static outcome start_game(int id, const char *name) {
 /* A line on the way back to the menus: how the session went. */
 static void say_how_it_went(int id) {
   static const char *const k_ratings[] = {NULL, N_("good connection"), N_("average connection"), N_("poor connection")};
-  const session_entry *last = sessions_last_of(id);
+  const session_entry *last = sessions_last_of(open_game.pc, id);
   if (!played || play_paused() || !last || !k_ratings[session_rate(last)])
     return;
   char length[32];

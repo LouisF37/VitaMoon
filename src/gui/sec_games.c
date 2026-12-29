@@ -133,7 +133,7 @@ static void draw_star(float cx, float cy) {
 
 /* "Today at 19:46 · 42 min · good connection". */
 static void last_played(const game_entry *g, bool with_rating, char *out, size_t n) {
-  const session_entry *s = sessions_last_of(g->id);
+  const session_entry *s = sessions_last_of(games_pc() ? games_pc()->name : "", g->id);
   if (!s) {
     snprintf(out, n, "%s", tr("Never played on this Vita"));
     return;

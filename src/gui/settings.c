@@ -51,7 +51,7 @@ enum {
   S_DISPLAY, S_RESOLUTION, S_FPS, S_BITRATE, S_ON_LOSS, S_FILL,
   S_CONTROLLER, S_TOUCH, S_REAR, S_CORNERS, S_MOTION, S_KEYBOARD,
   S_THEME, S_TEXT, S_TWINKLE, S_SKY, S_SKY_WAY, S_FADES, S_SOUNDS, S_CIRCLE,
-  S_AUDIO, S_PC_SOUND, S_REORDER, S_PACKET, S_AT_ONCE, S_REPAIR, S_SPEED, S_PC_SCREEN, S_SHOULDER, S_MAPPING, S_PS,
+  S_AUDIO, S_PC_SOUND, S_REORDER, S_PACKET, S_AT_ONCE, S_REPAIR, S_REST, S_SPEED, S_PC_SCREEN, S_SHOULDER, S_MAPPING, S_PS,
   S_SPRINT, S_TAP, S_ACCEL, S_EDGES, S_AWAKE, S_LOG, S_VERSIONS
 };
 
@@ -122,6 +122,8 @@ static const setting k_settings[] = {
    N_("Without waiting for the screen: 8 ms sooner on average, but a picture can show cut in two.")},
   {S_REPAIR, TAB_ADVANCED, ROW_SWITCH, N_("Quick repair"),
    N_("After a loss, the PC repairs the picture without sending a full one, if its encoder can (NVIDIA).")},
+  {S_REST, TAB_ADVANCED, ROW_SWITCH, N_("Tasks at rest"),
+   N_("The tasks of the stream sleep until there is something to do: less work for the processor. Turn it off if a game freezes.")},
   {S_SPEED, TAB_ADVANCED, ROW_SWITCH, N_("Full speed"),
    N_("Processor at 444 MHz during the game. It drains the battery faster, and the tests found no difference to be felt.")},
   {S_PC_SCREEN, TAB_ADVANCED, ROW_SWITCH, N_("Adapt the PC's screen"),
@@ -266,6 +268,7 @@ static bool *switch_of(int id) {
     case S_PC_SOUND: return &config.localaudio;
     case S_AT_ONCE: return &config.test_immediate_flip;
     case S_REPAIR: return &config.enable_ref_frame_invalidation;
+    case S_REST: return &config.kernel_waits;
     case S_SPEED: return &config.boost_clocks;
     case S_PC_SCREEN: return &config.sops;
     case S_SHOULDER: return &config.swap_shoulder_buttons;
@@ -505,7 +508,7 @@ static void values_of(int id, values *v) {
 
 /* A bitrate typed in kbps. */
 static bool type_bitrate(int *kbps) {
-  char typed[64] = "";
+  char typed[IME_TEXT_SIZE] = "";
   if (ime_dialog_number(typed, tr("Bitrate in kbps (for example 7000)"), "") != 0)
     return false;
   int value = atoi(typed);
@@ -712,7 +715,7 @@ static void pick_corner(int row, const char *title) {
   if (chosen >= 0 && chosen < ACTION_COUNT) {
     *code = k_actions[chosen].code;
   } else if (chosen == ACTION_COUNT) {
-    char typed[64] = "";
+    char typed[IME_TEXT_SIZE] = "";
     if (ime_dialog_number(typed, tr("Number of the key (Windows virtual-key code)"), "") == 0 && atoi(typed) > 0 &&
         atoi(typed) < 256)
       *code = (unsigned)atoi(typed);

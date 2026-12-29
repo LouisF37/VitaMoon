@@ -72,7 +72,7 @@ static const session_entry *selected(void) {
  * not when the game already has it or less. *has: it does. */
 static int bitrate_to_try(const session_entry *s, bool *has) {
   *has = false;
-  if (sessions_last_of(s->id) != s || !games_find(s->id))
+  if (sessions_last_of(s->pc, s->id) != s || !games_find(s->id))
     return 0;
   int own = games_options(s->id).kbps;
   int to = session_bitrate_to_try(s, own ? own : config_stream_bitrate(&config));

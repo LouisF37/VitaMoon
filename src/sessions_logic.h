@@ -108,6 +108,25 @@ static inline bool session_parse(char *line, session_entry *s) {
   return s->id != 0;
 }
 
+/* The PC's name is cut to its place in the list: compared as it is kept there. */
+static inline bool session_same_pc(const session_entry *s, const char *pc) {
+  char kept[sizeof(s->pc)];
+  session_copy(kept, sizeof(kept), pc);
+  return strcmp(s->pc, kept) == 0;
+}
+
+/* Of this game, on this PC; a session of the first versions names no PC. */
+static inline bool session_is_of(const session_entry *s, const char *pc, int id) {
+  return s->id == id && (!pc || !pc[0] || !s->pc[0] || session_same_pc(s, pc));
+}
+
+static inline int session_rename_pc(session_entry *s, const char *from, const char *to) {
+  if (!from || !from[0] || !session_same_pc(s, from))
+    return 0;
+  session_copy(s->pc, sizeof(s->pc), to);
+  return 1;
+}
+
 /* ---------------- the timeline ---------------- */
 
 static inline char session_worse(char a, char b) {

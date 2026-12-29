@@ -10,6 +10,7 @@
 #include "i18n.h"
 #include "log.h"
 
+#include <psp2/io/devctl.h>
 #include <psp2/io/dirent.h>
 #include <psp2/io/fcntl.h>
 #include <psp2/io/stat.h>
@@ -38,6 +39,9 @@ static const char *scripts;         /* where make_vpk.py is */
 static char refuse_rename[64];      /* a name the system keeps open */
 static uint64_t card_left = 1u << 30;
 static int restarts;
+static bool locked = true;           /* the folder of the app, until app0: is let go of */
+static int locked_writes;
+static char spoil[64];              /* a file that reaches its place damaged */
 
 void log_write(log_level level, const char *tag, const char *fmt, ...) {
   if (!getenv("TEST_LOG"))
@@ -49,17 +53,30 @@ void log_write(log_level level, const char *tag, const char *fmt, ...) {
   printf("\n");
   va_end(va);
 }
+static void writing(const char *path) {
+  if (locked && !strncmp(path, test_app, strlen(test_app)))
+    locked_writes++;
+}
+int sceAppMgrUmount(const char *mount) { locked = strcmp(mount, "app0:") != 0; return 0; }
 int sceIoGetstat(const char *path, SceIoStat *st) { struct stat s; return stat(path, &s) == 0 ? 0 : -1; }
-int sceIoMkdir(const char *path, SceMode mode) { return mkdir(path, 0755) == 0 ? 0 : -1; }
+int sceIoMkdir(const char *path, SceMode mode) { writing(path); return mkdir(path, 0755) == 0 ? 0 : -1; }
 int sceIoRmdir(const char *path) { return rmdir(path) == 0 ? 0 : -1; }
-int sceIoRemove(const char *path) { return unlink(path) == 0 ? 0 : -1; }
+int sceIoRemove(const char *path) { writing(path); return unlink(path) == 0 ? 0 : -1; }
 /* as on the Vita: never over a file that is there */
 int sceIoRename(const char *from, const char *to) {
   if (access(to, F_OK) == 0)
     return -17;
   if (refuse_rename[0] && strstr(from, refuse_rename))
     return -16;
-  return rename(from, to) == 0 ? 0 : -1;
+  writing(to);
+  if (rename(from, to) != 0)
+    return -1;
+  if (spoil[0] && strstr(to, spoil) && !strncmp(to, test_app, strlen(test_app)) && strstr(from, ".new")) {
+    FILE *f = fopen(to, "ab");
+    fputc('!', f);
+    fclose(f);
+  }
+  return 0;
 }
 static DIR *folders[4];
 SceUID sceIoDopen(const char *path) {
@@ -75,7 +92,14 @@ int sceIoDread(SceUID d, SceIoDirent *out) {
   return e != NULL;
 }
 int sceIoDclose(SceUID d) { closedir(folders[d]); folders[d] = NULL; return 0; }
-int sceAppMgrGetDevInfo(const char *dev, uint64_t *all, uint64_t *left) { *left = card_left; return 0; }
+static int card_answer;
+int sceIoDevctl(const char *dev, unsigned int cmd, void *in, int in_size, void *out, int out_size) {
+  SceIoDevInfo *info = out;
+  THAT(!strcmp(dev, "ux0:") && cmd == 0x3001 && out_size == sizeof(*info));
+  info->max_size = 60LL << 30;
+  info->free_size = (SceOff)card_left;
+  return card_answer;
+}
 int sceAppMgrLoadExec(const char *path, char *const argv[], const void *opt) { restarts++; return 0; }
 int sceRtcGetCurrentClockLocalTime(SceDateTime *t) { *t = (SceDateTime){.year = 2026, .month = 12, .day = 26}; return 0; }
 int sceKernelDelayThread(SceUInt us) { return 0; }
@@ -307,6 +331,15 @@ static void test_download(void) {
   card_left = file_size * 3;
   update_download();
   THAT(wait_end() == UPDATE_FAILED && update_why() == UPDATE_CARD_FULL);
+  unsigned left, needed;
+  THAT(update_room(&left, &needed) && left == file_size * 3 / 1000000 && needed == (file_size * 4 + 999999) / 1000000);
+  card_answer = -1;                /* a card that does not say: never in the way */
+  update_download();
+  THAT(wait_end() == UPDATE_READY && !update_room(&left, &needed));
+  card_answer = 0;
+  card_left = 23ULL << 30;         /* the one that 2.0.0-rc.4 called full */
+  update_download();
+  THAT(wait_end() == UPDATE_READY);
   card_left = 1u << 30;
   package("OTHER0001", "wrong", "");   /* a good package, of something else */
   offer("v2.1.0");
@@ -356,6 +389,102 @@ static void test_install(void) {
   THAT(app_is_old() && !in_data("update/state.txt"));
 }
 
+static void set_state(const char *word, const char *from, const char *to) {
+  char path[400];
+  snprintf(path, sizeof(path), "%s/data/update/state.txt", root);
+  FILE *f = fopen(path, "w");
+  fprintf(f, "%s\t%s\t%s\n", word, from, to);
+  fclose(f);
+}
+
+static bool gone_soon(void) {
+  for (int i = 0; i < 400 && in_data("update"); i++)
+    usleep(5000);
+  return !in_data("update");
+}
+
+/* Installed as this version, so that the next starts are its own. */
+static void installed_as_this(const char *word, const char *extra) {
+  ready(word, extra);
+  update_install();
+  if (wait_end() != UPDATE_INSTALLED)
+    printf("    not installed\n");
+  char from[400], to[400];
+  snprintf(from, sizeof(from), "%s/data/update/VitaMoon-2.1.0.vpk", root);
+  snprintf(to, sizeof(to), "%s/data/update/VitaMoon-2.0.0.vpk", root);
+  rename(from, to);
+  set_state("done", "v1.7.0", "2.0.0");
+}
+
+static void test_way_back(void) {
+  /* the first screen shows: the version before is thrown away */
+  installed_as_this("fresh", "");
+  THAT(in_data("update/before/eboot.bin") && in_data("update/before/assets/gone.ttf"));
+  THAT(update_settle() && update_just_done() && in_data("update/before"));
+  update_confirm();
+  THAT(gone_soon() && app_is("fresh"));
+  update_confirm();   /* at each screen: nothing more */
+
+  /* closed during its first start, then fine */
+  installed_as_this("fresh", "");
+  THAT(update_settle() && !update_settle() && !update_just_back());
+  update_confirm();
+  THAT(gone_soon() && app_is("fresh"));
+
+  /* twice without a screen: the old one comes back, whole, and says so */
+  installed_as_this("fresh", "assets/deep/er/new.txt");
+  int before = restarts;
+  THAT(update_settle() && !update_settle() && restarts == before);
+  THAT(!update_settle() && restarts == before + 1 && app_is_old() && !holds("assets/deep/er/new.txt", "fresh"));
+  THAT(holds("sce_sys/package/head.bin", "keep") && !holds("sce_sys/livearea/contents/template.xml", "fresh"));
+  THAT(!update_settle() && update_just_back() && !update_just_back() && !in_data("update"));
+
+  /* the same without its package: what the new one had alone stays, unused */
+  installed_as_this("fresh", "");
+  char path[400];
+  snprintf(path, sizeof(path), "%s/data/update/VitaMoon-2.0.0.vpk", root);
+  unlink(path);
+  THAT(update_settle() && !update_settle() && !update_settle() && holds("eboot.bin", "old program") && holds("assets/gone.ttf", "old"));
+  THAT(!update_settle() && update_just_back());
+
+  /* the battery dies on the way back, after any number of files */
+  for (int stop = 0; stop <= 4; stop++) {
+    installed_as_this("fresh", "assets/deep/er/new.txt");
+    update_settle();
+    update_settle();
+    static const char *const k_back[] = {"assets/gone.ttf", "assets/icon.png", "sce_sys/param.sfo", "eboot.bin"};
+    char command[1200];
+    snprintf(command, sizeof(command), "rm '%s/assets/deep/er/new.txt' '%s/sce_sys/livearea/contents/template.xml'", test_app, test_app);
+    bool ok = system(command) == 0;
+    for (int i = 0; i < stop; i++) {
+      snprintf(command, sizeof(command), "mv '%s/data/update/before/%s' '%s/%s'", root, k_back[i], test_app, k_back[i]);
+      ok = ok && system(command) == 0;
+    }
+    set_state("return", "v1.7.0", "2.0.0");
+    char what[80];
+    snprintf(what, sizeof(what), "way back stopped after %d files: finished at the next start", stop);
+    CHECK(ok && !update_settle() && app_is_old(), what);
+    THAT(!update_settle() && update_just_back());
+  }
+
+  /* nothing to go back to: this version goes on, and is not refused for ever */
+  installed_as_this("fresh", "");
+  snprintf(path, sizeof(path), "rm -rf '%s/data/update/before'", root);
+  THAT(system(path) == 0 && update_settle() && !update_settle() && !update_settle() && holds("eboot.bin", "fresh"));
+  update_confirm();
+  gone_soon();
+  snprintf(path, sizeof(path), "rm -rf '%s/data/update'", root);
+  THAT(system(path) == 0 && !update_settle());
+
+  /* a file damaged on its way to its place: read again, seen, put back */
+  ready("fresh", "");
+  strcpy(spoil, "icon.png");
+  update_install();
+  THAT(wait_end() == UPDATE_FAILED && update_why() == UPDATE_PUT_BACK && app_is_old() && !in_data("update/state.txt"));
+  spoil[0] = 0;
+  THAT(!locked && locked_writes == 0);   /* never before the folder was let go of */
+}
+
 /* The battery dies while the files change places: `kept` first renames done. */
 static void test_interrupted(void) {
   for (int done = 0; done <= 5; done++) {
@@ -388,7 +517,9 @@ static void test_interrupted(void) {
   /* the version that starts is the one installed */
   char state[400];
   snprintf(state, sizeof(state), "mkdir -p '%s/data/update' && printf 'done\\tv1.7.0\\t2.0.0\\n' > '%s/data/update/state.txt'", root, root);
-  THAT(system(state) == 0 && update_settle() && !in_data("update"));
+  THAT(system(state) == 0 && update_settle());
+  update_confirm();
+  THAT(gone_soon());
   THAT(!update_settle());
   /* its package was deleted by hand: not tried for ever */
   snprintf(state, sizeof(state), "mkdir -p '%s/data/update' && printf 'ready\\tv1.7.0\\t2.0.0\\n' > '%s/data/update/state.txt'", root, root);
@@ -493,6 +624,7 @@ int main(void) {
   test_ask();
   test_download();
   test_install();
+  test_way_back();
   test_interrupted();
   test_daily();
   test_damaged();

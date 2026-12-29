@@ -194,7 +194,7 @@ static void draw_find_under(void) {
 
 /* An address typed by hand. The name comes from the PC once it is paired. */
 static bool type_address(void) {
-  char typed[256] = "";
+  char typed[IME_TEXT_SIZE] = "";
   if (ime_dialog_string(typed, tr("Address of the PC (for example 192.168.1.20)"), "") != 0)
     return false;
   memset(&chosen, 0, sizeof(chosen));
