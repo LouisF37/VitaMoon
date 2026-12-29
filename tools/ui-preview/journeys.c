@@ -242,6 +242,14 @@ static const journey k_journeys[] = {
    {{AT_PLAYING, 100000, DO_PAUSE}, {AT_PLAYING, 520000, DO_PC_ENDS, 1}},
    {"games", "start", "launch 1000", "connect", "games", "stop", "alert: Test of Decoder's signal", "games"}, .tries = TRY_SIGNAL},
 
+  /* a paused game is quit, another one is started at once: it must not be told
+   * that the first one is still open */
+  {"j_quit_paused_then_another", PC_IDLE,
+   {{"games", {X}}, {"games", {W, W, W, TRI}}, {"sheet", {UP, X}}, {"confirm", {RT, X, DN, RT, X}}},
+   {{AT_PLAYING, 3000, DO_PAUSE}, {AT_PLAYING, 3000, DO_PC_ENDS, 1}},
+   {"games", "start", "launch 1000", "connect", "games", "sheet", "confirm: Quit Final Fantasy IX?", "stop", "quit 1000",
+    "start", "launch 1001", "connect", "stop", "games"}},
+
   {"j_lost_and_game_closed_meanwhile", PC_IDLE,
    {{"games", {X}}, {"alert", {X}}},
    {{AT_PLAYING, 30000, DO_LOSE_CLOSED, -1}},

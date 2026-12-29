@@ -322,6 +322,10 @@ static struct {
   unsigned opened;             /* gs_opened() then */
 } said;
 
+void games_forget_server(void) {
+  said.at = 0;
+}
+
 bool games_take_server(struct _SERVER_DATA *to, const char *pc, const char *address, uint16_t port) {
   if (up.created || !said.at || said.opened != gs_opened() || strcmp(said.pc, pc) != 0 ||
       strcmp(said.address, address) != 0 || said.port != port)

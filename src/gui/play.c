@@ -624,6 +624,7 @@ static outcome start_stream(int id, bool visible) {
   }
   LOGI("stream", "the PC started the app in %u ms", (unsigned)((sceKernelGetProcessTimeWide() - began) / 1000));
   server.currentGame = id;
+  games_forget_server();
   timed.started = sceKernelGetProcessTimeWide();
 
   stream.clientRefreshRateX100 = refresh_rate_x100();
@@ -947,6 +948,7 @@ static bool close_game(void) {
   if (status == LI_MINIMIZED || status == LI_CONNECTED)
     connection_terminate();
   connection_close_idle();
+  games_forget_server();
   vitapower_busy_begin();
   int ret = gs_quit_app(&server);
   vitapower_busy_end();

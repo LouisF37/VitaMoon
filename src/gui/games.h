@@ -53,6 +53,8 @@ void games_update_hurry(void);
  * the caller's then (its serverInfo.address is to be set). False: to be asked. */
 #define SERVER_FRESH_MS 30000
 struct _SERVER_DATA;
+/* What it said no longer holds: a game was started or quit since. */
+void games_forget_server(void);
 bool games_take_server(struct _SERVER_DATA *to, const char *pc, const char *address, uint16_t port);
 /* Once after each update that got an answer: true, and *running is the game
  * open on the PC (0: none). The list is already the new one. */
