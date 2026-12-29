@@ -26,7 +26,7 @@ to suppress it.
 -- Check for working CXX compiler: /home/runner/work/VitaMoon/VitaMoon/vitasdk/bin/arm-vita-eabi-g++ - skipped
 -- Detecting CXX compile features
 -- Detecting CXX compile features - done
--- Configuring done (0.9s)
+-- Configuring done (0.7s)
 -- Generating done (0.0s)
 -- Build files have been written to: /home/runner/work/VitaMoon/VitaMoon/build
 [  0%] Building C object third_party/CMakeFiles/mdnsniff.dir/mdnsniff/udp_sniffer_vita.c.obj
@@ -34,35 +34,35 @@ to suppress it.
 [  1%] Building C object third_party/CMakeFiles/h264bitstream.dir/h264bitstream/h264_nal.c.obj
 [  1%] Building C object third_party/CMakeFiles/inih.dir/inih/ini.c.obj
 [  2%] Building C object third_party/CMakeFiles/enet.dir/enet/compress.c.obj
-[  3%] Linking C static library libinih.a
 [  4%] Building C object third_party/CMakeFiles/h264bitstream.dir/h264bitstream/h264_sei.c.obj
+[  4%] Linking C static library libinih.a
 [  4%] Built target inih
 [  5%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/clear.c.obj
 [  6%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/compare.c.obj
-[  6%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/copy.c.obj
 [  7%] Linking C static library libmdnsniff.a
+[  7%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/copy.c.obj
 [  7%] Built target mdnsniff
-[  7%] Built target param.sfo
 [  8%] Building C object third_party/CMakeFiles/enet.dir/enet/host.c.obj
-[  9%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/gen_uuid.c.obj
-[ 10%] Building C object third_party/CMakeFiles/h264bitstream.dir/h264bitstream/h264_stream.c.obj
+[  9%] Building C object third_party/CMakeFiles/h264bitstream.dir/h264bitstream/h264_stream.c.obj
+[ 10%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/gen_uuid.c.obj
 [ 11%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/isnull.c.obj
 [ 12%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/pack.c.obj
 [ 13%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/parse.c.obj
 [ 13%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/unpack.c.obj
 [ 14%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/unparse.c.obj
 [ 15%] Building C object third_party/CMakeFiles/enet.dir/enet/list.c.obj
+[ 15%] Building C object third_party/CMakeFiles/enet.dir/enet/packet.c.obj
 [ 16%] Building C object third_party/CMakeFiles/libuuid.dir/libuuid/src/uuid_time.c.obj
-[ 16%] Building C object third_party/CMakeFiles/enet.dir/enet/packet.c.obj
+[ 16%] Built target param.sfo
 [ 17%] Building C object third_party/CMakeFiles/enet.dir/enet/peer.c.obj
-[ 18%] Linking C static library liblibuuid.a
-[ 18%] Built target libuuid
-[ 19%] Building C object third_party/CMakeFiles/enet.dir/enet/protocol.c.obj
+[ 18%] Building C object third_party/CMakeFiles/enet.dir/enet/protocol.c.obj
+[ 19%] Linking C static library liblibuuid.a
+[ 19%] Built target libuuid
 [ 20%] Building C object third_party/CMakeFiles/enet.dir/enet/unix.c.obj
 [ 20%] Linking C static library libenet.a
 [ 20%] Built target enet
 [ 21%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/AudioStream.c.obj
-[ 23%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/ByteBuffer.c.obj
+[ 22%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/ByteBuffer.c.obj
 [ 23%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/Connection.c.obj
 [ 23%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/ConnectionTester.c.obj
 [ 24%] Building C object third_party/CMakeFiles/moonlight-common-c.dir/moonlight-common-c/src/ControlStream.c.obj
@@ -178,14 +178,14 @@ In file included from /home/runner/work/VitaMoon/VitaMoon/third_party/qrcodegen/
 [100%] Built target vitamoon.velf
 [100%] Built target vitamoon.vpk
 total 27M
--rw-r--r-- 1 runner runner  17K Dec 29 11:03 CMakeCache.txt
-drwxr-xr-x 9 runner runner 4.0K Dec 29 11:03 CMakeFiles
--rw-r--r-- 1 runner runner  77K Dec 29 11:03 Makefile
--rw-r--r-- 1 runner runner 2.3K Dec 29 11:03 cmake_install.cmake
--rw-r--r-- 1 runner runner 3.0M Dec 29 11:03 eboot.bin
-drwxr-xr-x 2 runner runner 4.0K Dec 29 11:03 livearea
--rw-r--r-- 1 runner runner  912 Dec 29 11:03 param.sfo
-drwxr-xr-x 3 runner runner 4.0K Dec 29 11:03 third_party
--rwxr-xr-x 1 runner runner 9.0M Dec 29 11:03 vitamoon.elf
--rw-r--r-- 1 runner runner  11M Dec 29 11:03 vitamoon.velf
--rw-r--r-- 1 runner runner 3.8M Dec 29 11:03 vitamoon.vpk
+-rw-r--r-- 1 runner runner  17K Dec 29 12:37 CMakeCache.txt
+drwxr-xr-x 9 runner runner 4.0K Dec 29 12:37 CMakeFiles
+-rw-r--r-- 1 runner runner  77K Dec 29 12:37 Makefile
+-rw-r--r-- 1 runner runner 2.3K Dec 29 12:37 cmake_install.cmake
+-rw-r--r-- 1 runner runner 3.0M Dec 29 12:37 eboot.bin
+drwxr-xr-x 2 runner runner 4.0K Dec 29 12:37 livearea
+-rw-r--r-- 1 runner runner  912 Dec 29 12:37 param.sfo
+drwxr-xr-x 3 runner runner 4.0K Dec 29 12:37 third_party
+-rwxr-xr-x 1 runner runner 9.0M Dec 29 12:37 vitamoon.elf
+-rw-r--r-- 1 runner runner  11M Dec 29 12:37 vitamoon.velf
+-rw-r--r-- 1 runner runner 3.8M Dec 29 12:37 vitamoon.vpk

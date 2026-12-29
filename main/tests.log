@@ -224,11 +224,18 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
   ok    again after 30 s of pictures: asked for, not started again
   ok    after a minute of pictures it may start again
   ok    gaps under 4 s: nothing
+    200 games of 20 minutes: 0 wrong steps, 17 ms without a picture at most
+  ok    pictures that never stop: nothing asked for, nothing started again (2.1.0-beta.1 did)
+  ok    pictures that stop: started again once, 10 s later
+  ok    nor when the count of milliseconds starts again
+  ok    a picture is never taken for none
+  ok    none yet: no silence
+  ok    a picture a moment ahead of the reader: no silence
   ok    said once at 15 % and once at 5 %
   ok    unplugged again: said again
   ok    started under 5 %: one word, not two
   ok    not known: nothing
-[url, percentiles, reconnection and PC names] 57 checks, 0 failed
+[url, percentiles, reconnection and PC names] 63 checks, 0 failed
 
 [config]
   ok    round trip: rear_touch
@@ -1287,8 +1294,93 @@ build/tests/inc/psp2/net/net.h:230:103: note: expected ‘unsigned int *’ but 
   ok    only the certificate, the key and the identifier were written
 [pairing with a PC] 9 checks, 0 failed
 
+[display: a game in Smooth]
+  ok    the first picture is seen
+  ok    the figures of the stream
+    59.8 pictures a second, 32.0 ms on the Vita
+  ok    and they make sense
+    750 frames sent, 748 on the screen, 18 ms without one at most
+  ok    the pictures reach the screen
+  ok    nothing is written in what the screen or the chip reads
+  ok    never a picture older than the one before
+  ok    each picture read as it was written
+  ok    nothing on the screen is given back to the system
+  ok    pictures that come are never taken for stopped
+  ok    the session: its battery, its start
+  ok    the line of the start
+[display: a game in Smooth] 11 checks, 0 failed
+[display: a pause, then pictures that stop]
+  ok    a pause is no silence
+  ok    pictures that come are never taken for stopped
+  ok    pictures that stop: a whole one asked for, then started again
+    420 frames sent, 417 on the screen, 11988 ms without one at most
+  ok    the pictures reach the screen
+  ok    nothing is written in what the screen or the chip reads
+  ok    never a picture older than the one before
+  ok    each picture read as it was written
+  ok    nothing on the screen is given back to the system
+[display: a pause, then pictures that stop] 8 checks, 0 failed
+[display: the direct display]
+    720 frames sent, 712 on the screen, 31 ms without one at most
+  ok    the pictures reach the screen
+  ok    nothing is written in what the screen or the chip reads
+  ok    never a picture older than the one before
+  ok    each picture read as it was written
+  ok    nothing on the screen is given back to the system
+  ok    pictures that come are never taken for stopped
+    501 pictures given to the screen as they are
+  ok    most of them without the chip
+[display: the direct display] 7 checks, 0 failed
+[display: the direct display on a rough network]
+    718 frames sent, 715 on the screen, 31 ms without one at most
+  ok    the pictures reach the screen
+  ok    nothing is written in what the screen or the chip reads
+  ok    never a picture older than the one before
+  ok    each picture read as it was written
+  ok    nothing on the screen is given back to the system
+  ok    pictures that come are never taken for stopped
+[display: the direct display on a rough network] 6 checks, 0 failed
+[display: a screen that refuses it]
+  ok    refused once, said, not asked again
+    240 frames sent, 236 on the screen, 23 ms without one at most
+  ok    the pictures reach the screen
+  ok    nothing is written in what the screen or the chip reads
+  ok    never a picture older than the one before
+  ok    each picture read as it was written
+  ok    nothing on the screen is given back to the system
+  ok    pictures that come are never taken for stopped
+[display: a screen that refuses it] 7 checks, 0 failed
+[display: the decoder's signal]
+  ok    the decoder's signal serves
+    420 frames sent, 416 on the screen, 12 ms without one at most
+  ok    the pictures reach the screen
+  ok    nothing is written in what the screen or the chip reads
+  ok    never a picture older than the one before
+  ok    each picture read as it was written
+  ok    nothing on the screen is given back to the system
+  ok    pictures that come are never taken for stopped
+[display: the decoder's signal] 7 checks, 0 failed
+[display: a decoder without it]
+  ok    a signal that brings nothing: turned off
+    420 frames sent, 416 on the screen, 21 ms without one at most
+  ok    the pictures reach the screen
+  ok    nothing is written in what the screen or the chip reads
+  ok    never a picture older than the one before
+  ok    each picture read as it was written
+  ok    nothing on the screen is given back to the system
+  ok    pictures that come are never taken for stopped
+[display: a decoder without it] 7 checks, 0 failed
+[display: the lowest latency, and back]
+    420 frames sent, 267 on the screen, 9 ms without one at most
+  ok    the pictures reach the screen
+  ok    nothing is written in what the screen or the chip reads
+  ok    never a picture older than the one before
+  ok    each picture read as it was written
+  ok    nothing on the screen is given back to the system
+  ok    pictures that come are never taken for stopped
+[display: the lowest latency, and back] 6 checks, 0 failed
 translations: 684 texts shown, 695 in the table, 0 unused, 0 errors
-private details: 302 files, 0 errors
-history: 33 versions, 0 errors
+private details: 304 files, 0 errors
+history: 34 versions, 0 errors
 [release pages] OK
 all tests passed
