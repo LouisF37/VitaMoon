@@ -1062,6 +1062,78 @@ static void scenario_net_warning(void) {
   }
 }
 
+/* ---- the plain layout ---- */
+
+static void scenario_plain(void) {
+  fake_all();
+  snap("plain_1_games");
+  PRESS(RT, RT, DN);
+  snap("plain_2_games_second_row");
+  PRESS(TRI);
+  snap("plain_3_options");
+  PRESS(O, RTR);
+  snap("plain_4_pcs");
+  PRESS(DN);
+  snap("plain_5_pcs_second");
+  PRESS(RTR);
+  snap("plain_6_sessions");
+  PRESS(DN, DN, DN);
+  snap("plain_7_sessions_bad");
+  PRESS(TRI);
+  snap("plain_8_session_options");
+  PRESS(O, RTR);
+  snap("plain_9_settings");
+  PRESS(RT);
+  snap("plain_10_picture");
+  PRESS(DN, DN, DN, X);
+  snap("plain_11_bitrate");
+  PRESS(O, RT, DN, DN, DN, DN, DN, X);
+  snap("plain_12_corners");
+  PRESS(O, RT, DN, X);
+  snap("plain_13_layout");
+  PRESS(O, RTR);
+  snap("plain_14_help");
+  PRESS(DN, DN, DN, DN, DN);
+  snap("plain_15_about");
+  PRESS(O);
+  snap("plain_16_quit");
+  PRESS(O, RTR);
+  snap("plain_17_games_again");
+  preview_wait(2);
+  shell_run();
+}
+
+/* The layout changed from Settings: each way, at once. */
+static void scenario_plain_switch(void) {
+  fake_all();
+  PRESS(LTR, LTR, RT, RT, RT, DN, X);
+  PRESS(UP, X);
+  snap("plain_20_to_classic");
+  PRESS(X, DN, X);
+  snap("plain_21_back_to_plain");
+  preview_wait(2);
+  shell_run();
+}
+
+static void scenario_plain_states(void) {
+  const char *state = getenv("PREVIEW_STATE");
+  fake_all();
+  if (state && !strcmp(state, "open")) {
+    preview_pc.running = 1006;
+    connection_reset();
+    connection_paired();
+    extern CONNECTION_LISTENER_CALLBACKS connection_callbacks;
+    connection_callbacks.connectionStarted();
+    connection_minimize();
+    play_preview_paused("MINI-PC", 1006, "Hollow Knight");
+  }
+  char name[64];
+  snprintf(name, sizeof(name), "plain_state_%s", state ? state : "usual");
+  snap(name);
+  preview_wait(2);
+  shell_run();
+}
+
 /* What is said over the game: the menu told about once, the battery. */
 static void scenario_gamesay(void) {
   static const char *const k_snaps[] = {"say_1_menu", "say_2_battery", "say_3_battery_low"};
@@ -1163,6 +1235,7 @@ static const struct {
   {"start", scenario_start}, {"messages", scenario_messages}, {"messages_start", scenario_messages_start},
   {"messages_other", scenario_messages_other}, {"messages_pairing", scenario_messages_pairing}, {"messages_keyboard", scenario_messages_keyboard}, {"first_launch", scenario_first_launch},
   {"add_pc", scenario_add_pc_screens}, {"quickmenu", scenario_quickmenu}, {"net_warning", scenario_net_warning},
+  {"plain", scenario_plain}, {"plain_switch", scenario_plain_switch}, {"plain_states", scenario_plain_states},
   {"gamesay", scenario_gamesay}, {"messages_silent", scenario_messages_silent},
   {"sky", scenario_sky}, {"tour", scenario_tour}, {"tour_next", scenario_tour_next},
 };
@@ -1196,6 +1269,9 @@ int main(int argc, char **argv) {
 
   const char *text = getenv("PREVIEW_TEXT");   /* "large": Settings, Look, Text size */
   config.large_text = text && !strcmp(text, "large");
+
+  const char *layout = getenv("PREVIEW_LAYOUT");   /* "plain": Settings, Look, Layout */
+  config.menu_layout = (layout && !strcmp(layout, "plain")) || !strncmp(argv[1], "plain", 5) ? MENU_PLAIN : MENU_CLASSIC;
 
   const char *s = argv[1];
   if (!strcmp(s, "splash")) {   /* it brings the menus up itself */

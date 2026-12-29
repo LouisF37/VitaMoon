@@ -62,7 +62,7 @@ static const topic k_topics[] = {
 #define TOPIC_ABOUT (TOPIC_COUNT - 1)
 
 static int wifi_power_save = -1, bluetooth = -1;   /* 1 on, 0 off, -1 not known */
-static kit_list list = {.count = TOPIC_COUNT, .row_h = K_ROW_H, .step = K_ROW_STEP, .x = K_X, .y = K_TOP, .w = K_LIST_W,
+static kit_list list = {.count = TOPIC_COUNT, .row_h = K_ROW_H, .step = K_ROW_STEP, .page = true, .y = K_TOP,
                         .h = K_LIST_H};
 
 static void enter(void) {

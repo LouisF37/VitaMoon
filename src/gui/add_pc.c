@@ -119,7 +119,7 @@ enum { STEP_FIND, STEP_PAIR, STEP_TEST };
 
 static void draw_steps(int step) {
   const char *const names[3] = {tr("Find"), tr("Pair"), tr("Test")};
-  float x = K_X;
+  float x = K_PAGE_X;
   for (int i = 0; i < 3; i++) {
     theme_circle(x + 13, 79, 13, i < step ? theme_alpha(TH_OK, 46) : i == step ? TH_ACCENT : RGBA8(255, 255, 255, 26));
     if (i < step) {
@@ -142,14 +142,14 @@ static void draw_page(int step, int moon, const char *title, const char *text) {
   if (step >= 0)
     draw_steps(step);
   guilib_draw_moon(moon, 60, 150, 1.0f, 1.0f);
-  theme_text_fit(K_X, 146, TH_TEXT, TS_TITLE, title, K_W);
-  kit_text(K_X, 176, TS_HINT, TH_TEXT2, text, K_W, 2, 22);
+  theme_text_fit(K_PAGE_X, 146, TH_TEXT, TS_TITLE, title, K_PAGE_W);
+  kit_text(K_PAGE_X, 176, TS_HINT, TH_TEXT2, text, K_PAGE_W, 2, 22);
 }
 
 /* ---------------- 1. find ---------------- */
 
 static device_info_t chosen;
-static kit_list found_list = {.row_h = K_ROW_H, .step = K_ROW_STEP, .x = K_X, .y = 220, .w = 480, .h = 4 * K_ROW_STEP - 8};
+static kit_list found_list = {.row_h = K_ROW_H, .step = K_ROW_STEP, .x = K_PAGE_X, .y = 220, .w = 480, .h = 4 * K_ROW_STEP - 8};
 
 static int found_shown[FOUND_MAX], found_count;
 
@@ -183,10 +183,10 @@ static void draw_find(bool on) {
                       : found_count ? NULL
                                     : tr("No PC found. Is Sunshine running on it? Get it at app.lizardbyte.dev/Sunshine");
   if (state)
-    kit_text(K_X, 446, TS_SMALL, TH_TEXT3, state, 450, 2, 20);   /* clear of the moon */
+    kit_text(K_PAGE_X, 446, TS_SMALL, TH_TEXT3, state, 450, 2, 20);   /* clear of the moon */
   const theme_hint_item hints[] = {{theme_confirm_glyph(), tr("Choose")}, {GLYPH_TRIANGLE, tr("Search again")},
                                    {theme_cancel_glyph(), tr("Back")}};
-  kit_hints(hints, 3, K_X);
+  kit_hints(hints, 3, K_PAGE_X);
 }
 
 static void draw_find_under(void) {
@@ -271,7 +271,7 @@ static struct {
 static void draw_pair(void) {
   draw_page(pairing.step, 5, pairing.title, tr("Type this code on the PC, once."));
   for (int i = 0; i < 4; i++) {
-    float x = K_X + i * 80;
+    float x = K_PAGE_X + i * 80;
     char digit[2] = {pairing.code[i], 0};
     kit_panel(x, 200, 68, 84, 12);
     theme_text_center(x + 34, 256, TH_TEXT, TS_HERO, digit);
@@ -280,12 +280,12 @@ static void draw_pair(void) {
   snprintf(go, sizeof(go), tr("Go to %s"), pairing.page);
   const char *const steps[3] = {tr("Open a web browser on the PC"), go, tr("PIN tab: type the code, then Send")};
   for (int i = 0; i < 3; i++) {
-    kit_step(K_X, 326 + i * 40, i + 1);
-    theme_text_fit(K_X + 40, 332 + i * 40, TH_TEXT, TS_BODY, steps[i], K_W - 40);
+    kit_step(K_PAGE_X, 326 + i * 40, i + 1);
+    theme_text_fit(K_PAGE_X + 40, 332 + i * 40, TH_TEXT, TS_BODY, steps[i], K_PAGE_W - 40);
   }
-  kit_text(K_X, 466, TS_SMALL, TH_TEXT3, tr("VitaMoon goes on by itself as soon as the PC answers."), K_W, 1, 20);
+  kit_text(K_PAGE_X, 466, TS_SMALL, TH_TEXT3, tr("VitaMoon goes on by itself as soon as the PC answers."), K_PAGE_W, 1, 20);
   const theme_hint_item hint = {theme_cancel_glyph(), tr("Back")};
-  kit_hints(&hint, 1, K_X);
+  kit_hints(&hint, 1, K_PAGE_X);
 }
 
 /* Asked while gs_pair() waits for the PC. */
@@ -430,9 +430,9 @@ static void draw_test_page(bool on) {
   if (testing.running) {
     draw_page(testing.step, moon_phase((unsigned)(testing.part * 100), 100), tr("Testing the connection"),
               tr("A few seconds: VitaMoon measures the way to the PC and back."));
-    kit_bar(K_X, 230, 400, 4, testing.part);
+    kit_bar(K_PAGE_X, 230, 400, 4, testing.part);
     const theme_hint_item hint = {theme_cancel_glyph(), tr("Cancel")};
-    kit_hints(&hint, 1, K_X);
+    kit_hints(&hint, 1, K_PAGE_X);
     return;
   }
   const char *title, *text;
@@ -462,11 +462,11 @@ static void draw_test_page(bool on) {
     say_tenths(r->trip_x10, number, sizeof(number));
     snprintf(trip, sizeof(trip), "%s ms", number);
     grade(r->trip_x10, r->away ? 700 : 150, r->away ? 1200 : 400, &word, &color);
-    draw_measure(K_X, tr("There and back"), trip, word, color);
+    draw_measure(K_PAGE_X, tr("There and back"), trip, word, color);
     say_tenths(r->spread_x10, number, sizeof(number));
     snprintf(spread, sizeof(spread), "\xC2\xB1 %s ms", number);
     grade(r->spread_x10, 60, 200, &word, &color);
-    draw_measure(K_X + 216, tr("Regularity"), spread, word, color);
+    draw_measure(K_PAGE_X + 216, tr("Regularity"), spread, word, color);
     if (r->signal >= 0) {
       snprintf(signal, sizeof(signal), "%d %%", r->signal);
       grade(-r->signal, -65, -45, &word, &color);
@@ -475,18 +475,18 @@ static void draw_test_page(bool on) {
       word = "";
       color = TH_TEXT3;
     }
-    draw_measure(K_X + 432, tr("Wi-Fi signal"), signal, word, color);
+    draw_measure(K_PAGE_X + 432, tr("Wi-Fi signal"), signal, word, color);
     char line[200], rate[32];
     say_bitrate(config_stream_bitrate(&config), rate, sizeof(rate));
     snprintf(line, sizeof(line), tr("Display %s, %d x %d, %s"), settings_display_name(config.display_mode),
              config.stream.width, config.stream.height, rate);
-    kit_panel(K_X, 332, 632, 56, 14);
-    theme_text_fit(K_X + 16, 366, TH_TEXT, TS_HINT, line, 440);
+    kit_panel(K_PAGE_X, 332, 632, 56, 14);
+    theme_text_fit(K_PAGE_X + 16, 366, TH_TEXT, TS_HINT, line, 440);
     int lw = theme_text_width(TS_HINT, line);
-    kit_tag(K_X + 16 + (lw > 440 ? 440 : lw) + 12, 360, testing.chosen_for_you ? tr("Chosen for you") : tr("Your settings"),
+    kit_tag(K_PAGE_X + 16 + (lw > 440 ? 440 : lw) + 12, 360, testing.chosen_for_you ? tr("Chosen for you") : tr("Your settings"),
             TH_OK);
   }
-  float x = K_X;
+  float x = K_PAGE_X;
   x += kit_button(TEST_GO, x, 412, 40, ICON_PLAY, tr("See my games"), true, on && testing.at == TEST_GO) + 14;
   if (testing.lower_kbps) {
     char rate[32], label[96];
@@ -496,7 +496,7 @@ static void draw_test_page(bool on) {
   }
   const theme_hint_item hints[] = {{theme_confirm_glyph(), tr("Choose")}, {GLYPH_SQUARE, tr("Test again")},
                                    {theme_cancel_glyph(), tr("Back")}};
-  kit_hints(hints, 3, K_X);
+  kit_hints(hints, 3, K_PAGE_X);
 }
 
 static void draw_test_under(void) {

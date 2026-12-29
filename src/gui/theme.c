@@ -887,7 +887,9 @@ int theme_cancel_glyph(void) {
 
 static float status_x = TH_RIGHT;
 
-static void topbar(const char *section, bool brand) {
+typedef enum { BAR_STATUS, BAR_MARK, BAR_NAME } bar_brand;
+
+static void topbar(const char *section, bar_brand brand) {
   static int battery = -1;
   static bool charging = false;
   static int signal = -1;
@@ -915,9 +917,9 @@ static void topbar(const char *section, bool brand) {
                                    TH_MARK_SIZE / vita2d_texture_get_height(logo_mark),
                                    theme_color(0xFFFFFFFF));
   }
-  if (brand)
+  if (brand == BAR_NAME)
     theme_text(name_x, TH_TOPBAR_BASE, TH_TEXT, TS_LEAD, APP_NAME);
-  if (brand && section && *section) {
+  if (brand == BAR_NAME && section && *section) {
     int x = name_x + theme_text_width(TS_LEAD, APP_NAME) + 16;
     int w = theme_text_width(TS_SMALL, section);
     theme_rounded_rect(x, 21, w + 24, 26, 13, TH_FILL_FOCUS);
@@ -956,11 +958,15 @@ float theme_topbar_status_x(void) {
 }
 
 void theme_topbar(const char *section) {
-  topbar(section, true);
+  topbar(section, BAR_NAME);
+}
+
+void theme_topbar_mark(void) {
+  topbar(NULL, BAR_MARK);
 }
 
 void theme_topbar_status(void) {
-  topbar(NULL, false);
+  topbar(NULL, BAR_STATUS);
 }
 
 bool theme_has_mark(void) {

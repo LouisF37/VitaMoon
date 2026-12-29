@@ -54,18 +54,45 @@ static int top_row = -1;         /* -1: the large card shows; else the first row
 static float scroll = 0;
 static bool placed = false;
 
-static int rows(void) {
-  return (games()->shown + COLS - 1) / COLS;
+/* The plain layout: covers only, 12 at once, the game to go on with first. */
+#define P_COLS     6
+#define P_COVER_W  140
+#define P_COVER_H  187
+#define P_COL_STEP 154.4f
+#define P_ROW_STEP 198
+#define P_GRID_Y   108
+
+static const game_entry *hero(void);
+static int hero_place(void);
+
+/* The covers of the grid: in the plain layout, the game of the large card is one
+ * of them, even when it is hidden (it is open on the PC). */
+static int count_shown(void) {
+  return games()->shown + (K_PLAIN && hero() && hero_place() < 0 ? 1 : 0);
 }
 
-static const game_entry *shown(int place) {
+static int rows(void) {
+  const int cols = K_PLAIN ? P_COLS : COLS;
+  return (count_shown() + cols - 1) / cols;
+}
+
+static const game_entry *in_order(int place) {
   const games_list *g = games();
   return place >= 0 && place < g->shown ? &g->game[g->order[place]] : NULL;
 }
 
+static const game_entry *shown(int place) {
+  if (!K_PLAIN)
+    return in_order(place);
+  if (place <= 0)
+    return place == 0 ? hero() : NULL;
+  int first = hero_place();
+  return in_order(first >= 0 && place > first ? place : place - 1);
+}
+
 /* The place of a game in the grid, -1 when it is not there. */
 static int place_of(int id) {
-  for (int i = 0; i < games()->shown; i++) {
+  for (int i = 0; i < count_shown(); i++) {
     const game_entry *g = shown(i);
     if (g && g->id == id)
       return i;
@@ -80,7 +107,16 @@ static const game_entry *hero(void) {
   if (open)
     return open;
   const game_entry *last = games_latest(games());
-  return last ? last : shown(0);
+  return last ? last : in_order(0);
+}
+
+/* Its place in the order of the games, -1 when it is hidden. */
+static int hero_place(void) {
+  const game_entry *h = hero();
+  for (int i = 0; h && i < games()->shown; i++)
+    if (in_order(i) == h)
+      return i;
+  return -1;
 }
 
 static const game_entry *selected(void) {
@@ -98,15 +134,17 @@ static void enter(void) {
 
 static void tick(void) {
   games_covers_tick();
-  if (at >= games()->shown)
-    at = games()->shown - 1;
+  if (at >= count_shown())
+    at = count_shown() - 1;
+  if (K_PLAIN && at < 0)
+    at = 0;
 }
 
 /* ---------------- drawing ---------------- */
 
 /* A cover, or its coloured tile with the initials and the name when the PC
- * has none. */
-static void draw_cover(const game_entry *g, float x, float y, float w, float h) {
+ * has none (named: false where something else is written at the bottom). */
+static void draw_cover(const game_entry *g, float x, float y, float w, float h, bool named) {
   float r = cover_radius(w);
   vita2d_texture *tex = games_cover(g->id);
   if (tex) {
@@ -118,7 +156,7 @@ static void draw_cover(const game_entry *g, float x, float y, float w, float h) 
     theme_rounded_rect(x, y, w, h, r, cover_tint(g->id));
     theme_rounded_vgradient(x, y, w, h, r, theme_alpha(TH_INK, 0), theme_alpha(TH_INK, 130));
     theme_text_center(x + w / 2, y + h * 0.42f, RGBA8(255, 255, 255, 190), w > 100 ? TS_HERO : TS_LEAD, initials);
-    if (w > 100) {
+    if (w > 100 && named) {
       char lines[2][256];
       int n = theme_wrap(TS_SMALL, g->name, (int)w - 20, lines, 2);
       for (int i = 0; i < n; i++)
@@ -167,7 +205,7 @@ static void draw_hero(const game_entry *g, float y, bool on) {
                           RGBA8(255, 255, 255, 130));
     theme_hgradient(ax - 1, y + 1, aw * 0.8f, ah + 2, theme_alpha(th_pal.panel, 255), theme_alpha(th_pal.panel, 0));
   }
-  draw_cover(g, K_X + 16, y + 12, 90, 120);
+  draw_cover(g, K_X + 16, y + 12, 90, 120, false);
   if (g->favourite)
     kit_icon(ICON_STAR, K_X + 16 + 78, y + 24, ICON_STAR_SIZE, TH_ACCENT);
   const float x = K_X + 124;
@@ -230,7 +268,7 @@ static void draw_games(bool on) {
     float x = K_X + (i % COLS) * COL_STEP, y = GRID_Y + (i / COLS) * ROW_STEP - scroll;
     if (y > K_BOTTOM || y + COVER_H < (scroll > 1 ? GRID_TOP - 4 : VIEW_Y))
       continue;
-    draw_cover(g, x, y, COVER_W, COVER_H);
+    draw_cover(g, x, y, COVER_W, COVER_H, true);
     if (g->favourite)
       draw_star(x + COVER_W - 18, y + 18);
     if (g->id == play_open_id()) {
@@ -246,6 +284,76 @@ static void draw_games(bool on) {
   vita2d_disable_clipping();
   /* the name of the selected game is read over the row that goes away */
   draw_line();
+}
+
+/* ---- the plain layout ---- */
+
+/* The game selected, in full, and the PC on the right. */
+static void draw_plain_line(const char *pc, unsigned int dot, const char *news) {
+  const float base = 86;
+  float right = K_RIGHT - kit_chip(pc, dot, K_RIGHT, base - 7, 300) - 14;
+  if (news) {
+    int w = theme_text_width(TS_SMALL, news) + 18;
+    kit_tag(right - w, base - 7, news, TH_ACCENT);
+    right -= w + 14;
+  }
+  const game_entry *g = shown(at);
+  if (!g)
+    return;
+  char name[128], detail[200];
+  bool open = g->id == play_open_id();
+  theme_ellipsize(TS_LEAD, g->name, (int)(right - K_X) - 40, name, sizeof(name));
+  theme_text(K_X, base, TH_TEXT, TS_LEAD, name);
+  if (open && play_paused())
+    snprintf(detail, sizeof(detail), play_paused_s() < 60 ? tr("Just paused") : tr("Paused for %u min"), play_paused_s() / 60);
+  else if (open)
+    snprintf(detail, sizeof(detail), "%s", tr("Open on the PC"));
+  else
+    last_played(g, false, detail, sizeof(detail));
+  float x = K_X + theme_text_width(TS_LEAD, name) + 14;
+  if (right - x > 80)
+    theme_text_fit(x, base, open ? TH_OK : TH_TEXT3, TS_SMALL, detail, (int)(right - x));
+}
+
+/* "Continue" at the bottom of the first cover. */
+static void draw_go_on(const game_entry *g, float x, float y) {
+  const float w = P_COVER_W - 16, h = 30, top = y + P_COVER_H - h - 8;
+  char word[64];
+  const int icon = 12;
+  theme_ellipsize(TS_SMALL, play_word(g), (int)w - icon - 20, word, sizeof(word));
+  float in = (w - icon - 6 - theme_text_width(TS_SMALL, word)) / 2;
+  theme_rounded_rect(x + 8, top, w, h, h / 2, TH_ACCENT);
+  kit_icon(ICON_PLAY, x + 8 + in + icon / 2.0f, top + h / 2, ICON_SMALL - 4, TH_INK);
+  theme_text(x + 8 + in + icon + 6, top + h / 2 + theme_text_middle(TS_SMALL), TH_INK, TS_SMALL, word);
+}
+
+static void draw_plain(bool on) {
+  float want = (top_row > 0 ? top_row : 0) * P_ROW_STEP;
+  scroll = placed ? kit_glide(scroll, want, 0.3f) : want;
+  placed = true;
+  vita2d_set_clip_rectangle(0, P_GRID_Y - 8, 960, P_GRID_Y + P_ROW_STEP + P_COVER_H + 8);
+  vita2d_enable_clipping();
+  for (int i = 0; i < count_shown(); i++) {
+    const game_entry *g = shown(i);
+    float x = (int)(K_X + (i % P_COLS) * P_COL_STEP + 0.5f), y = P_GRID_Y + (i / P_COLS) * P_ROW_STEP - scroll;
+    if (!g || y > P_GRID_Y + P_ROW_STEP + P_COVER_H || y + P_COVER_H < P_GRID_Y - 8)
+      continue;
+    bool go_on = i == 0 && (g->when[0] || g->id == play_open_id());
+    draw_cover(g, x, y, P_COVER_W, P_COVER_H, !go_on);
+    if (g->favourite)
+      draw_star(x + P_COVER_W - 18, y + 18);
+    if (go_on)
+      draw_go_on(g, x, y);
+    kit_zone(i, x, y, P_COVER_W, P_COVER_H);
+    if (on && i == at)
+      kit_select(x, y, P_COVER_W, P_COVER_H, cover_radius(P_COVER_W));
+  }
+  vita2d_disable_clipping();
+  if (rows() > 2) {
+    const float all = P_ROW_STEP + P_COVER_H, bar = all * 2 / rows();
+    theme_rounded_rect(948, P_GRID_Y + (all - bar) * scroll / ((rows() - 2) * P_ROW_STEP), 3, bar, 1.5f,
+                       RGBA8(255, 255, 255, 70));
+  }
 }
 
 static void draw_welcome(bool on, const char *title, const char *text, const char *button) {
@@ -266,12 +374,17 @@ static void draw(bool on) {
   const char *news = update_known();
   snprintf(pill, sizeof(pill), "%s \xC2\xB7 %s", pc->name,
            state == HOST_STATE_ONLINE ? (config.away ? tr("Away") : tr("At home")) : pcs_state_text(state));
-  float from = 0;
-  if (news) {
-    char text[96];
+  char text[96] = "";
+  if (news)
     snprintf(text, sizeof(text), tr("VitaMoon %s is out"), news);
-    from = K_X + kit_tag(K_X, 33, text, TH_ACCENT) + 14;
+  if (K_PLAIN && games()->count && hero()) {
+    draw_plain_line(pill, pcs_state_color(state), news ? text : NULL);
+    draw_plain(on);
+    return;
   }
+  float from = 0;
+  if (news && !K_PLAIN)
+    from = K_X + kit_tag(K_X, 33, text, TH_ACCENT) + 14;
   kit_pill(pill, pcs_state_color(state), from);
   if (games()->count == 0) {
     char title[192];
@@ -448,8 +561,25 @@ static void options(const game_entry *g) {
 
 /* ---------------- what the user does ---------------- */
 
+/* The plain layout: from one end of a row to the next, never out of the grid. */
+static void move_plain(unsigned pressed) {
+  int count = count_shown();
+  if ((pressed & SCE_CTRL_LEFT) && at > 0)
+    at--;
+  if ((pressed & SCE_CTRL_RIGHT) && at + 1 < count)
+    at++;
+  if ((pressed & SCE_CTRL_DOWN) && at / P_COLS < rows() - 1)
+    at = at + P_COLS < count ? at + P_COLS : count - 1;
+  if ((pressed & SCE_CTRL_UP) && at >= P_COLS)
+    at -= P_COLS;
+}
+
 /* True when the selection leaves for the menu. */
 static bool move(unsigned pressed) {
+  if (K_PLAIN) {
+    move_plain(pressed);
+    return false;
+  }
   int count = games()->shown;
   if (pressed & SCE_CTRL_LEFT) {
     if (at < 0 || at % COLS == 0)
@@ -478,6 +608,13 @@ static bool move(unsigned pressed) {
 /* Two rows show once the large card is scrolled away; the list moves as
  * little as it can. */
 static void follow(void) {
+  if (K_PLAIN) {
+    int row = at / P_COLS;
+    if (top_row < 0)
+      top_row = 0;
+    top_row = row < top_row ? row : row > top_row + 1 ? row - 1 : top_row;
+    return;
+  }
   if (at < 0) {
     top_row = -1;
     return;

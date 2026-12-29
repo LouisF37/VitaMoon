@@ -29,7 +29,7 @@ static short shown[SESSIONS_KEPT];   /* places in sessions_list(), the latest fi
 static int only_game = 0;            /* the sessions of one game, 0: all of them */
 static char only_name[96];
 static char pill[160];
-static kit_list list = {.row_h = 61, .step = 71, .x = K_X, .y = K_TOP, .w = K_LIST_W, .h = K_LIST_H};   /* six whole rows */
+static kit_list list = {.row_h = 61, .step = 71, .page = true, .y = K_TOP, .h = K_LIST_H};   /* six whole rows */
 
 static void enter(void) {
   int count;
@@ -107,7 +107,7 @@ static const char *advice(const session_entry *s, char *buf, size_t n) {
       return buf;
     case SESSION_SAY_FINE_CUTS: return tr("Nothing to worry about: only short cuts.");
     case SESSION_SAY_HELD:
-      snprintf(buf, n, tr("The connection held. The bitrate limited the picture %d %% of the time: a higher one would be sharper."), s->held);
+      snprintf(buf, n, tr("The bitrate held the picture back %d %% of the time: a higher one would be sharper."), s->held);
       return buf;
     case SESSION_SAY_FAR:
       snprintf(buf, n, tr("The Wi-Fi signal was weak (%d %%). Play closer to the box."), s->signal);

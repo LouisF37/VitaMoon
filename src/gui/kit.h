@@ -16,9 +16,17 @@
 #pragma once
 
 #include "theme.h"
+#include "../config.h"
 
 #include <stdbool.h>
 #include <stddef.h>
+
+/* ---- the two layouts (Settings > Look > Menus) ---- */
+/* Classic: the menu on the left, frames around the rows, the detail in a card.
+ * Plain: tabs at the top that L and R turn from everywhere, one frame only, the
+ * one of the selection. The sections are written once: the grid, the rows and
+ * the card below know the difference. */
+#define K_PLAIN       (config.menu_layout == MENU_PLAIN)
 
 /* ---- the grid (960 x 544) ---- */
 #define K_MENU_X      24
@@ -26,8 +34,10 @@
 #define K_MENU_Y      64
 #define K_MENU_STEP   56
 #define K_MENU_H      48
-#define K_RULE_X      216
-#define K_X           232     /* left edge of the content */
+#define K_RULE_X      (K_PLAIN ? 0 : 216)
+#define K_X           (K_PLAIN ? 24 : 232)     /* left edge of the content */
+#define K_PAGE_X      232     /* ... of the full screens (adding a PC, the report), the same in both */
+#define K_PAGE_W      (K_RIGHT - K_PAGE_X)
 #define K_RIGHT       936
 #define K_W           (K_RIGHT - K_X)
 #define K_TOP         64      /* lists and cards start here, level with the menu... */
@@ -36,14 +46,14 @@
 #define K_TITLE_BASE  84      /* baseline of such a title */
 #define K_ROW_H       48
 #define K_ROW_STEP    56
-#define K_LIST_W      344
+#define K_LIST_W      (K_PLAIN ? 440 : 344)
 #define K_LIST_H      (K_BOTTOM - K_TOP)
 /* Under tabs, seven rows: whole ones, down to K_BOTTOM. */
 #define K_TIGHT_H     46
 #define K_TIGHT_STEP  54
 #define K_TIGHT_LIST  (6 * K_TIGHT_STEP + K_TIGHT_H)
-#define K_CARD_X      604
-#define K_CARD_W      332
+#define K_CARD_X      (K_PLAIN ? 492 : 604)
+#define K_CARD_W      (K_PLAIN ? 464 : 332)
 #define K_CARD_PAD    20
 #define K_SHEET_X     568
 #define K_SHEET_Y     64
@@ -121,6 +131,8 @@ void kit_pill(const char *text, unsigned int dot, float from);
  * would come after its last line. It is drawn first; it grows at once and
  * shrinks smoothly, so that no text is ever out of it. */
 void kit_card(float y, float bottom);
+/* The same text on its own, ending at `right`; returns its width. */
+int  kit_chip(const char *text, unsigned int dot, float right, float cy, int max_w);
 /* Small green (or `color`) label in its own shape; returns its width. */
 int  kit_tag(float x, float cy, const char *text, unsigned int color);
 /* A button; main: filled with the theme's colour. Returns its width. */
@@ -160,6 +172,7 @@ typedef struct {
   float x, y, w, h;            /* where it is shown */
   float scroll;                /* animated */
   bool placed;
+  bool page;                   /* the list of a section: its x and w are the layout's */
 } kit_list;
 
 /* Up and down: true when the selection moved. */

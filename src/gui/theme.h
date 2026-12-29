@@ -193,5 +193,7 @@ void theme_topbar(const char *section);
 float theme_topbar_status_x(void);
 /* The same without the mark and the name (the start-up screen moves them there). */
 void theme_topbar_status(void);
+/* The mark without the name: the tabs of the plain layout come after it. */
+void theme_topbar_mark(void);
 /* Whether the top bar has its mark (assets/logo_mark.png loaded). */
 bool theme_has_mark(void);

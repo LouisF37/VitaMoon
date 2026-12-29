@@ -227,7 +227,7 @@ bool pcs_ready(int index) {
 static int shown[MAX_HOSTS];           /* the paired ones, as indexes in known_devices */
 static int shown_count = 0;
 static conn_result tests[MAX_HOSTS];   /* the last connection test of each */
-static kit_list list = {.row_h = K_ROW_H, .step = K_ROW_STEP, .x = K_X, .y = K_TOP, .w = K_LIST_W, .h = K_LIST_H};
+static kit_list list = {.row_h = K_ROW_H, .step = K_ROW_STEP, .page = true, .y = K_TOP, .h = K_LIST_H};
 
 static void enter(void) {
   shown_count = 0;
@@ -333,7 +333,8 @@ static void draw_card(void) {
 }
 
 static void draw(bool on) {
-  kit_pill(config.away ? tr("Away") : tr("At home"), 0, 0);
+  if (!K_PLAIN)   /* the detail says it */
+    kit_pill(config.away ? tr("Away") : tr("At home"), 0, 0);
   kit_list_begin(&list);
   for (int i = 0; i < list.count; i++) {
     if (!kit_list_seen(&list, i))

@@ -27,6 +27,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static const section *const k_sections[SECTION_COUNT] = {&section_games, &section_pcs, &section_sessions, &section_settings,
                                                           &section_help};
@@ -62,6 +63,39 @@ static void draw_menu(bool on) {
   theme_rect(K_RULE_X, K_MENU_Y, 1, K_BOTTOM - K_MENU_Y, KC_LINE);
 }
 
+/* ---- the plain layout: the sections as tabs ---- */
+
+static float tab_x[SECTION_COUNT], tab_w[SECTION_COUNT];
+
+static float draw_key(float x, const char *name) {
+  const float w = 26, cy = 32;
+  theme_rounded_outline(x, cy - 11, w, 22, 6, TH_TEXT3);
+  theme_text_center(x + w / 2, cy + theme_text_middle(TS_MICRO), TH_TEXT2, TS_MICRO, name);
+  return x + w;
+}
+
+static void draw_top_tabs(void) {
+  const float cy = 32;
+  float x = draw_key(TH_NAME_X + 8, "L") + 6;
+  for (int i = 0; i < SECTION_COUNT; i++) {
+    tab_x[i] = x;
+    tab_w[i] = theme_text_width(TS_BODY, tr(k_names[i])) + 28;
+    theme_text(x + 14, cy + theme_text_middle(TS_BODY), i == at ? TH_TEXT : TH_TEXT3, TS_BODY, tr(k_names[i]));
+    kit_zone(K_ZONE_MENU + i, x, 4, tab_w[i], 54);
+    x += tab_w[i];
+  }
+  draw_key(x + 6, "R");
+  float bar = kit_follow(0x7AC0, tab_x[at]), bar_w = kit_follow(0x7AC1, tab_w[at]);
+  theme_rounded_rect(bar + 14, 49, bar_w - 28, 3, 1.5f, TH_ACCENT);
+}
+
+/* The moon is dimmed behind the texts; the covers hide it by themselves. */
+static void draw_veil(void) {
+  float part = kit_follow(0x7AC2, at == SECTION_GAMES ? 0.0f : 1.0f);
+  if (part > 0.01f)
+    theme_rect(0, 0, 960, 544, theme_alpha(TH_INK, (unsigned int)(part * 150.0f)));
+}
+
 static void draw_quit(void) {
   const char *text = play_paused() ? tr("VitaMoon closes. The game stays open on the PC: you will find it where you left it.")
                                    : tr("VitaMoon closes.");
@@ -77,9 +111,16 @@ static void draw_entry(int entry, bool on) {
 
 /* All of it, the selection shown or not (a sheet or a message is over it). */
 static void draw_all(bool on) {
-  theme_topbar(NULL);
-  theme_set_alpha(intro);
-  draw_menu(on && !inside);
+  if (K_PLAIN) {
+    draw_veil();
+    theme_topbar_mark();
+    theme_set_alpha(intro);
+    draw_top_tabs();
+  } else {
+    theme_topbar(NULL);
+    theme_set_alpha(intro);
+    draw_menu(on && !inside);
+  }
   float in = seen;
   if (before >= 0 && seen < 1.0f) {
     /* the one that goes away leaves first: two texts are hardly read over each other */
@@ -108,6 +149,12 @@ static void draw_hints(void) {
     n = k_sections[at]->hints(hints);
   else
     hints[n++] = (theme_hint_item){theme_confirm_glyph(), at == MENU_QUIT ? tr("Quit") : tr("Open")};
+  if (K_PLAIN) {   /* there is no menu to go back to: the way out */
+    const char *menu = tr("Menu");
+    for (int i = 0; i < n; i++)
+      if (hints[i].glyph == theme_cancel_glyph() && strcmp(hints[i].label, menu) == 0)
+        hints[i].label = tr("Quit");
+  }
   kit_hints(hints, n, K_X);
   if (!inside)
     theme_text(K_MENU_X, K_HINT_BASE, TH_TEXT3, TS_MICRO, VERSION_TEXT);
@@ -153,7 +200,31 @@ static void act_menu(const kit_input *in) {
   }
 }
 
+static void act_plain(const kit_input *in) {
+  int to = in->tap >= K_ZONE_MENU && in->tap < K_ZONE_MENU + SECTION_COUNT ? in->tap - K_ZONE_MENU
+           : (in->pressed & SCE_CTRL_RTRIGGER) ? (at + 1) % SECTION_COUNT
+           : (in->pressed & SCE_CTRL_LTRIGGER) ? (at + SECTION_COUNT - 1) % SECTION_COUNT : -1;
+  if (to >= 0) {
+    if (to != at)
+      ui_sound(SOUND_MOVE);
+    show(to);
+    return;
+  }
+  if (k_sections[at]->act(in, false) && kit_cancel(in) &&   /* the left arrow leads nowhere here */
+      kit_ask(tr("Quit VitaMoon?"),
+              play_paused() ? tr("VitaMoon closes. The game stays open on the PC: you will find it where you left it.")
+                            : tr("VitaMoon closes."), tr("Quit"), false))
+    quit();
+}
+
 static void act(const kit_input *in) {
+  if (K_PLAIN) {
+    inside = true;
+    if (at == MENU_QUIT)
+      show(SECTION_GAMES);
+    act_plain(in);
+    return;
+  }
   if (in->tap >= K_ZONE_MENU && in->tap <= K_ZONE_MENU + MENU_QUIT) {
     int entry = in->tap - K_ZONE_MENU;
     if (entry == MENU_QUIT && at == MENU_QUIT)

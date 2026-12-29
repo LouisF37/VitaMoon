@@ -296,19 +296,28 @@ void kit_title(const char *title) {
   theme_text(K_X, K_TITLE_BASE, TH_TEXT, TS_LEAD, title);
 }
 
-void kit_pill(const char *text, unsigned int dot, float from) {
-  float right = theme_topbar_status_x() - 14;
-  if (from <= 0)
-    from = K_X;
+int kit_chip(const char *text, unsigned int dot, float right, float cy, int max_w) {
   char cut[96];
   int extra = 24 + (dot ? 16 : 0);
-  theme_ellipsize(TS_SMALL, text, (int)(right - from) - extra, cut, sizeof(cut));
+  theme_ellipsize(TS_SMALL, text, max_w - extra, cut, sizeof(cut));
   int w = theme_text_width(TS_SMALL, cut) + extra;
-  float x = right - w, cy = 33;
+  float x = right - w;
   theme_rounded_rect(x, cy - 13, w, 26, 13, RGBA8(255, 255, 255, 22));
   if (dot)
     theme_circle(x + 16, cy, 4.5f, dot);
   theme_text(x + 12 + (dot ? 16 : 0), cy + theme_text_middle(TS_SMALL), TH_TEXT2, TS_SMALL, cut);
+  return w;
+}
+
+void kit_pill(const char *text, unsigned int dot, float from) {
+  if (K_PLAIN) {   /* the top bar has the tabs: at the end of the hints */
+    kit_chip(text, dot, K_RIGHT, K_HINT_BASE - 6, 330);
+    return;
+  }
+  float right = theme_topbar_status_x() - 14;
+  if (from <= 0)
+    from = K_X;
+  kit_chip(text, dot, right, 33, (int)(right - from));
 }
 
 void kit_card(float y, float bottom) {
@@ -317,7 +326,8 @@ void kit_card(float y, float bottom) {
   if (bottom > K_BOTTOM + 8)
     fprintf(stderr, "CARD TOO TALL (%d px over)\n", (int)(bottom - K_BOTTOM));
 #endif
-  kit_panel(K_CARD_X, y, K_CARD_W, soft > h ? soft : h, 14);
+  if (!K_PLAIN)
+    kit_panel(K_CARD_X, y, K_CARD_W, soft > h ? soft : h, 14);
 }
 
 int kit_tag(float x, float cy, const char *text, unsigned int color) {
@@ -435,11 +445,29 @@ void kit_hints(const theme_hint_item *items, int count, float x) {
 
 /* ---------------- rows and lists ---------------- */
 
-void kit_row(int zone_id, float x, float y, float w, float h, const kit_row_look *k) {
-  theme_rounded_rect(x, y, w, h, 10, KC_PANEL);
-  if (k->on)
+/* Plain layout: no frame, a thin line between two rows, none next to the one
+ * selected. The rows of a list are drawn from top to bottom. */
+static void plain_row(float x, float y, float w, float h, bool on) {
+  static float last_x, last_end;
+  static bool last_on;
+  if (on)
     theme_rounded_rect(x, y, w, h, 10, KC_ROW_ON);
-  theme_rounded_outline(x, y, w, h, 10, KC_EDGE);
+  else if (!last_on && last_x == x && y >= last_end && y - last_end < 24)
+    theme_rect(x + 16, (int)((last_end + y) / 2), w - 32, 1, KC_LINE);
+  last_x = x;
+  last_end = y + h;
+  last_on = on;
+}
+
+void kit_row(int zone_id, float x, float y, float w, float h, const kit_row_look *k) {
+  if (K_PLAIN) {
+    plain_row(x, y, w, h, k->on);
+  } else {
+    theme_rounded_rect(x, y, w, h, 10, KC_PANEL);
+    if (k->on)
+      theme_rounded_rect(x, y, w, h, 10, KC_ROW_ON);
+    theme_rounded_outline(x, y, w, h, 10, KC_EDGE);
+  }
 
   float cy = y + h / 2, left = x + 16, right = x + w - 16;
   if (k->dot) {
@@ -522,6 +550,10 @@ static float list_scroll(const kit_list *l) {
 }
 
 void kit_list_begin(kit_list *l) {
+  if (l->page) {
+    l->x = K_X;
+    l->w = K_LIST_W;
+  }
   if (l->at >= l->count) l->at = l->count - 1;
   if (l->at < 0) l->at = 0;
   float target = list_scroll(l);

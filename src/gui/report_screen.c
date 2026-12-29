@@ -65,30 +65,30 @@ static void draw_steps(report_state state) {
   for (int i = 0; i < 3; i++) {
     float cy = 176 + i * 46;
     if (i < done)
-      kit_icon(ICON_CHECK, K_X + 13, cy, ICON_SMALL, TH_OK);
+      kit_icon(ICON_CHECK, K_PAGE_X + 13, cy, ICON_SMALL, TH_OK);
     else
-      kit_step(K_X, cy, i + 1);
-    theme_text_fit(K_X + 40, cy + 6, TH_TEXT, TS_BODY, steps[i], QR_X - K_X - 64);
+      kit_step(K_PAGE_X, cy, i + 1);
+    theme_text_fit(K_PAGE_X + 40, cy + 6, TH_TEXT, TS_BODY, steps[i], QR_X - K_PAGE_X - 64);
   }
   const char *note = state == REPORT_SENT ? tr("Sent. You can take it again, or close this page.")
                                           : tr("Some Wi-Fi, in hotels for example, keep the devices apart. The page then does not open: "
                                                "connect the Vita to the phone's hotspot.");
-  kit_text(K_X, 330, TS_SMALL, state == REPORT_SENT ? TH_OK : TH_TEXT3, note, QR_X - K_X - 30, 4, 20);
+  kit_text(K_PAGE_X, 330, TS_SMALL, state == REPORT_SENT ? TH_OK : TH_TEXT3, note, QR_X - K_PAGE_X - 30, 4, 20);
   theme_text_center(QR_X + QR_BOX / 2.0f, QR_Y + QR_BOX + 26, TH_TEXT3, TS_SMALL, report_address() + strlen("http://"));
 }
 
 static void draw_page(report_state state) {
   theme_topbar(NULL);
-  theme_text_fit(K_X, 84, TH_TEXT, TS_LEAD, title, K_W);
-  theme_text_fit(K_X, 108, TH_TEXT3, TS_HINT, when, K_W);
+  theme_text_fit(K_PAGE_X, 84, TH_TEXT, TS_LEAD, title, K_PAGE_W);
+  theme_text_fit(K_PAGE_X, 108, TH_TEXT3, TS_HINT, when, K_PAGE_W);
   if (state == REPORT_PREPARING) {
-    theme_text(K_X, 176, TH_TEXT2, TS_BODY, tr("Preparing the report..."));
+    theme_text(K_PAGE_X, 176, TH_TEXT2, TS_BODY, tr("Preparing the report..."));
   } else {
     draw_steps(state);
     draw_code();
   }
   const theme_hint_item hint = {theme_cancel_glyph(), tr("Close")};
-  kit_hints(&hint, 1, K_X);
+  kit_hints(&hint, 1, K_PAGE_X);
 }
 
 void report_screen(const session_entry *s, const char *next) {

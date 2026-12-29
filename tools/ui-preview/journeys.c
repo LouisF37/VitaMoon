@@ -86,6 +86,7 @@ typedef struct {
   bool away;                   /* the Away connection (config.away) */
   const char *external;        /* the PC's Internet address ("" when none) */
   tried_option tries;          /* a test asked for before; it must be turned on at the end when it lasted */
+  bool plain;                  /* the plain layout */
   bool wifi_off;               /* the Vita has no Wi-Fi */
   bool can_wake;               /* its network address is known */
   const char *vita_ip;         /* the Vita is on another network */
@@ -396,6 +397,23 @@ static const journey k_journeys[] = {
    {{AT_MENUS, 25000, DO_WAKE}},
    {"games", "start", "open 192.168.1.24:47989", "alert: MINI-PC does not answer", "games"},
    .can_wake = true, .vita_ip = "10.20.30.40"},
+
+  /* The plain layout: the same things, reached by L and R. */
+  {"j_plain_play", PC_IDLE,
+   {{"games", {X}}, {"games", {W, RT, X}}},
+   {{AT_PLAYING, 3000, DO_PC_ENDS, 1}, {AT_PLAYING, 3000, DO_PC_ENDS, 1}},
+   {"games", "start", "launch 1000", "connect", "stop", "games", "start", "launch 1001", "connect", "stop", "games"},
+   .plain = true},
+
+  {"j_plain_sessions", PC_IDLE,
+   {{"games", {RTR, RTR}}, {"sessions", {DN, X}}, {"sessions", {LTR, LTR}}, {"games", {LT, UP, W}}},
+   {{AT_PLAYING, 3000, DO_PC_ENDS, 1}},
+   {"games", "pc", "sessions", "start", "launch 1001", "connect", "stop", "sessions", "pc", "games"}, .plain = true},
+
+  {"j_plain_quit_paused", PC_IDLE,
+   {{"games", {X}}, {"games", {W, O}}, {"confirm", {X}}},
+   {{AT_PLAYING, 3000, DO_PAUSE}},
+   {"games", "start", "launch 1000", "connect", "games", "confirm: Quit VitaMoon?", "stop"}, .plain = true},
 
   /* What is known of the silence is said: no Wi-Fi, then Sunshine stopped. */
   {"j_no_wifi", PC_IDLE,
@@ -741,6 +759,7 @@ bool journey_run(const char *name) {
       preview_fake_games();
     }
     preview_wifi_off = cur->wifi_off;
+    config.menu_layout = cur->plain ? MENU_PLAIN : MENU_CLASSIC;
     option_test_ask(cur->tries);
     bad_key(cur->bad_key);
     if (cur->saved_display) {

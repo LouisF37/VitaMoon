@@ -53,7 +53,7 @@ enum {
   S_CONNECTION, S_LANGUAGE, S_LOUD, S_STATS, S_WARNING, S_RECONNECT,
   S_DISPLAY, S_RESOLUTION, S_FPS, S_BITRATE, S_ON_LOSS, S_FILL,
   S_CONTROLLER, S_BUTTONS, S_DEAD_ZONE, S_TOUCH, S_REAR, S_CORNERS, S_MOTION, S_KEYBOARD,
-  S_THEME, S_TEXT, S_TWINKLE, S_SKY, S_SKY_WAY, S_FADES, S_SOUNDS, S_CIRCLE,
+  S_THEME, S_MENUS, S_TEXT, S_TWINKLE, S_SKY, S_SKY_WAY, S_FADES, S_SOUNDS, S_CIRCLE,
   S_AUDIO, S_PC_SOUND, S_REORDER, S_PACKET, S_AT_ONCE, S_REPAIR, S_REST, S_SIGNAL, S_DIRECT, S_TRY, S_SPEED, S_PC_SCREEN, S_PS,
   S_SPRINT, S_TAP, S_ACCEL, S_EDGES, S_AWAKE, S_LOG, S_VERSIONS
 };
@@ -108,6 +108,8 @@ static const setting k_settings[] = {
    N_("The Text layout suits everything you write. The others are for the games that read the keys themselves.")},
 
   {S_THEME, TAB_LOOK, ROW_LIST, N_("Theme"), N_("The colours and the sky of the menus. The game is not changed.")},
+  {S_MENUS, TAB_LOOK, ROW_LIST, N_("Layout"),
+   N_("How the menus are arranged. It changes at once. Your settings and your games stay as they are.")},
   {S_TEXT, TAB_LOOK, ROW_LIST, N_("Text size"),
    N_("The size of all the texts, in the menus and over the game.")},
   {S_TWINKLE, TAB_LOOK, ROW_SWITCH, N_("Twinkling stars"), N_("The stars of the menus shine in turn.")},
@@ -445,6 +447,10 @@ static void values_of(int id, values *v) {
         add(v, k_themes[i].theme, tr(theme_name(k_themes[i].theme)), tr(k_themes[i].desc), false, config.theme);
       break;
     }
+    case S_MENUS:
+      add(v, MENU_CLASSIC, tr("Classic"), tr("The menu on the left"), false, config.menu_layout);
+      add(v, MENU_PLAIN, tr("Plain"), tr("Tabs at the top, with L and R"), false, config.menu_layout);
+      break;
     case S_TEXT:
       add(v, 0, tr("Normal"), tr("More on the screen at once"), false, config.large_text);
       add(v, 1, tr("Large"), tr("All the texts, menus and game"), false, config.large_text);
@@ -585,6 +591,7 @@ static void set_value(int id, int value) {
       config.theme = value;
       theme_select(value);
       break;
+    case S_MENUS: config.menu_layout = value; break;
     case S_TEXT:
       config.large_text = value != 0;
       theme_text_size_changed();
@@ -670,10 +677,10 @@ static int recommended_switch(int id) {
 typedef enum { PAGE_TABS, PAGE_CORNERS, PAGE_EDGES } page_kind;
 static page_kind shown_page = PAGE_TABS;
 
-static kit_list list = {.row_h = K_TIGHT_H, .step = K_TIGHT_STEP, .x = K_X, .y = K_TOP_UNDER, .w = K_LIST_W, .h = K_TIGHT_LIST};
-static kit_list page_list = {.row_h = K_TIGHT_H, .step = K_TIGHT_STEP, .x = K_X, .y = K_TOP_UNDER, .w = K_LIST_W, .h = K_TIGHT_LIST};
+static kit_list list = {.row_h = K_TIGHT_H, .step = K_TIGHT_STEP, .page = true, .y = K_TOP_UNDER, .h = K_TIGHT_LIST};
+static kit_list page_list = {.row_h = K_TIGHT_H, .step = K_TIGHT_STEP, .page = true, .y = K_TOP_UNDER, .h = K_TIGHT_LIST};
 
-#define DRAW_W (K_CARD_W - 2 * K_CARD_PAD)
+#define DRAW_W 292
 #define DRAW_H (DRAW_W * HEIGHT / WIDTH)
 #define SCALE  (DRAW_W / (float)WIDTH)
 
@@ -930,9 +937,17 @@ static float draw_tab_key(float x, const char *key) {
   return x + w;
 }
 
+/* The plain layout: L and R turn the pages, the arrows turn these. */
+static float draw_tab_arrow(float x, int way) {
+  const float w = 24, cy = 78;
+  theme_rounded_outline(x, cy - 10, w, 20, 6, TH_TEXT2);
+  theme_chevron(x + w / 2, cy, 4.0f, way, TH_TEXT2);
+  return x + w;
+}
+
 static void draw_tabs(void) {
   const float cy = 78;
-  float x = draw_tab_key(K_X, "L") + 6;
+  float x = K_PLAIN ? draw_tab_arrow(K_X, -1) + 6 : draw_tab_key(K_X, "L") + 6;
   for (int i = 0; i < TAB_COUNT; i++) {
     tab_x[i] = x;
     tab_w[i] = theme_text_width(TS_HINT, tr(k_tabs[i])) + 26;
@@ -945,7 +960,10 @@ static void draw_tabs(void) {
                       tr(k_tabs[i]));
     kit_zone(ZONE_TAB + i, tab_x[i], 54, tab_w[i], 48);
   }
-  draw_tab_key(x + 6, "R");
+  if (K_PLAIN)
+    draw_tab_arrow(x + 6, 1);
+  else
+    draw_tab_key(x + 6, "R");
 }
 
 static void draw_card(void) {
@@ -1054,11 +1072,12 @@ static bool act(const kit_input *in, bool first) {
       shown_page = PAGE_TABS;
     return false;
   }
-  if ((in->pressed & (SCE_CTRL_LTRIGGER | SCE_CTRL_RTRIGGER)) || (in->tap >= ZONE_TAB && in->tap < ZONE_TAB + TAB_COUNT))
+  const unsigned next = K_PLAIN ? SCE_CTRL_RIGHT : SCE_CTRL_RTRIGGER, back = K_PLAIN ? SCE_CTRL_LEFT : SCE_CTRL_LTRIGGER;
+  if ((in->pressed & (next | back)) || (in->tap >= ZONE_TAB && in->tap < ZONE_TAB + TAB_COUNT))
     ui_sound(SOUND_MOVE);
-  if (in->pressed & SCE_CTRL_RTRIGGER)
+  if (in->pressed & next)
     open_tab((tab + 1) % TAB_COUNT);
-  else if (in->pressed & SCE_CTRL_LTRIGGER)
+  else if (in->pressed & back)
     open_tab((tab + TAB_COUNT - 1) % TAB_COUNT);
   else if (in->tap >= ZONE_TAB && in->tap < ZONE_TAB + TAB_COUNT)
     open_tab(in->tap - ZONE_TAB);
@@ -1077,6 +1096,8 @@ static int hints(theme_hint_item *out) {
   }
   /* one word for the switches and the lists: nothing moves from row to row */
   out[n++] = (theme_hint_item){theme_confirm_glyph(), tr("Change")};
+  if (K_PLAIN)
+    out[n++] = (theme_hint_item){GLYPH_DPAD_LR, tr("Tab")};
   out[n++] = (theme_hint_item){theme_cancel_glyph(), tr("Menu")};
   return n;
 }

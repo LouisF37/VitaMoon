@@ -12,11 +12,15 @@ for lang in en fr es; do
   export PREVIEW_TEXT=$size
   [ $size = normal ] && shots="$out/$lang" || shots="$out/large/$lang"
   mkdir -p "$shots"
-  for scenario in splash games games_open games_hidden update pcs sessions sessions_none settings settings_all help start messages messages_start messages_other messages_pairing messages_keyboard first_launch add_pc quickmenu net_warning gamesay messages_silent; do
+  for scenario in splash games games_open games_hidden update pcs sessions sessions_none settings settings_all help start messages messages_start messages_other messages_pairing messages_keyboard first_launch add_pc quickmenu net_warning gamesay messages_silent plain; do
     "$out/preview" "$scenario" "$lang" "$shots" 2>> "$out/report.$lang.tmp" || echo "$size/$lang/$scenario: exit $?" >> "$out/report.txt"
   done
   for state in off none none_off version away away_only at_home no_pc; do
     PREVIEW_STATE=$state "$out/preview" games_states "$lang" "$shots" 2>> "$out/report.$lang.tmp" || echo "$size/$lang/games_states $state: exit $?" >> "$out/report.txt"
+  done
+  for state in off none no_pc version away_only; do   # the same in the plain layout, over the others' pictures: only the report counts
+    mkdir -p "$out/plain"
+    PREVIEW_LAYOUT=plain PREVIEW_STATE=$state "$out/preview" games_states "$lang" "$out/plain" 2>> "$out/report.$lang.tmp" || echo "$size/$lang/plain $state: exit $?" >> "$out/report.txt"
   done
   for end in latest offline damaged; do
     PREVIEW_UPDATE=$end "$out/preview" update "$lang" "$shots" 2>> "$out/report.$lang.tmp" || echo "$size/$lang/update $end: exit $?" >> "$out/report.txt"
