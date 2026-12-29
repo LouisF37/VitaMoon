@@ -28,7 +28,7 @@ with the smooth display, instead of 97 in version 1.0.0
 | | |
 |---|---|
 | **To play** | [2.0.0-rc.4](../../releases/tag/v2.0.0-rc.4), the version candidate of 2.0, played on a Vita since 27 December: a new interface, and 2 gaps in the sound in two hours. The last final version is [1.5.0](../../releases/tag/v1.5.0) |
-| **To try what is coming** | [2.1.0-beta.1](../../releases/tag/v2.1.0-beta.1): it updates itself for good, starts games sooner, and has menus in two layouts. Checked on a PC, not on a Vita yet: keep the file of the version you play with, you can go back to it |
+| **To try what is coming** | [2.1.0-beta.2](../../releases/tag/v2.1.0-beta.2): it updates itself for good, starts games sooner, and has menus in two layouts. Checked on a PC, not on a Vita yet: keep the file of the version you play with, you can go back to it |
 | **To follow the project** | [the journey](docs/HISTORY.md), every version since the first, what it brought and what its tests showed · [en français](docs/HISTORIQUE.md) |
 | **To use it** | [the guide](docs/GUIDE.md) · [en français](docs/GUIDE-FR.md) |
 | **To find a document** | [docs/](docs/README.md): guides, history, tests, design, building |

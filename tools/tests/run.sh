@@ -35,6 +35,14 @@ $cc -I"$here" -I"$root/libgamestream" -I"$root/src/video" -I"$root/src" -I"$root
 $cc -w -fcommon -D__vita__ -I"$here" -I"$out/inc" -I"$root/src" -I"$root/third_party/inih" \
     -I"$root/third_party/moonlight-common-c/src" "$here/test_config.c" "$root/src/config.c" "$root/src/safe_file.c" \
     "$root/third_party/inih/ini.c" -o "$out/test_config"
+# The display of the game and its statistics as they are, in real time: 20 s. Their own words on the
+# console are left out; the functions are aligned since vita.c reads the first bytes of the system's.
+$cc -w -fcommon -falign-functions=16 -fno-sanitize=shift -D__vita__ -D_GNU_SOURCE -DVERSION_MAJOR=1 -DVERSION_MINOR=0 -DVERSION_PATCH=0 \
+    -DVERSION_TEXT=\"v1.0.0\" -DBUILD_ID=\"test\" -DAPP_TITLE_ID=\"VMOON0001\" \
+    -I"$here" -I"$out/inc" -I"$root/src" -I"$root/src/video" -I"$root/libgamestream" -I"$root/third_party/inih" \
+    -I"$root/third_party/libvita2d" -I"$root/third_party/moonlight-common-c/src" \
+    "$here/test_video.c" "$root"/src/video/{vita,stream_stats,latency_test,frame_trace,thread_stats,press_meter}.c \
+    "$root/src/sessions.c" "$root/src/safe_file.c" "$root/src/config.c" "$root/third_party/inih/ini.c" -lm -lpthread -o "$out/test_video"
 
 $cc -I"$here" -I"$out/inc" -I"$root/src/gui" "$here/test_quickmenu.c" -o "$out/test_quickmenu"
 $cc -I"$here" -I"$root/src" "$here/test_log.c" "$root/src/log_core.c" -o "$out/test_log"
@@ -101,7 +109,7 @@ $cc -w -fcommon -D__vita__ -I"$here" -I"$out/inc" -I"$root/libgamestream" -I"$ro
     -lssl -lcrypto -lexpat -o "$out/test_pair"
 
 status=0
-for t in test_audio test_latency test_press test_trace test_netind test_adaptive test_misc test_config test_sps test_quickmenu test_log test_ui test_mdns test_splash test_library test_games test_sessions test_conn_test test_wifi_rate test_scan_out test_text_batch test_option_test test_sound_out test_buttons test_safe_file test_input test_connection test_http test_report test_update test_version test_sounds test_touch_zones test_cover test_route test_loss test_rtsp test_waits test_identity test_pair; do
+for t in test_audio test_latency test_press test_trace test_netind test_adaptive test_misc test_config test_sps test_quickmenu test_log test_ui test_mdns test_splash test_library test_games test_sessions test_conn_test test_wifi_rate test_scan_out test_text_batch test_option_test test_sound_out test_buttons test_safe_file test_input test_connection test_http test_report test_update test_version test_sounds test_touch_zones test_cover test_route test_loss test_rtsp test_waits test_identity test_pair test_video; do
   no_proxy="127.0.0.1" TESTS_DIR="$here" "$out/$t" || status=1
 done
 python3 "$root/tools/i18n/check.py" || status=1

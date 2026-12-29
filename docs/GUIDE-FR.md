@@ -1,7 +1,7 @@
 # Le guide de VitaMoon
 
 VitaMoon affiche sur la PS Vita les jeux d'un PC équipé de [Sunshine](https://app.lizardbyte.dev/Sunshine),
-à la maison ou par Internet. Ce guide décrit la version **2.1.0-beta.1** (29 décembre 2026). La version
+à la maison ou par Internet. Ce guide décrit la version **2.1.0-beta.2** (29 décembre 2026). La version
 installée s'affiche dans *Aide > À propos*, et en bas à gauche quand le menu est sélectionné.
 
 In English: [GUIDE.md](GUIDE.md) · Le parcours, version par version : [HISTORIQUE.md](HISTORIQUE.md) ·

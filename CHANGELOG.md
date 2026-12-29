@@ -9,7 +9,7 @@ moon ([docs/RELEASING.md](docs/RELEASING.md)). Notes are kept as they were writt
 those of their time.
 
 <!-- versions -->
-- **2.1** "Pleine Lune": [2.1.0-beta.1](#210-beta1-pleine-lune-2026-12-29)
+- **2.1** "Pleine Lune": [2.1.0-beta.2](#210-beta2-pleine-lune-2026-12-29), [2.1.0-beta.1](#210-beta1-pleine-lune-2026-12-29)
 - **2.0** "Pleine Lune": [2.0.0-rc.4](#200-rc4-pleine-lune-2026-12-27), [2.0.0-rc.3](#200-rc3-pleine-lune-2026-12-26), [2.0.0-rc.2](#200-rc2-pleine-lune-2026-12-25), [2.0.0-rc.1](#200-rc1-pleine-lune-2026-12-25), [2.0.0-beta.2](#200-beta2-pleine-lune-2026-12-25), [2.0.0-beta.1](#200-beta1-pleine-lune-2026-12-25)
 - **1.7** "Premier Quartier": [1.7.0-rc.1](#170-rc1-premier-quartier-2026-12-22), [1.7.0-beta.4](#170-beta4-premier-quartier-2026-12-13), [1.7.0-beta.3](#170-beta3-premier-quartier-2026-12-13), [1.7.0-beta.2](#170-beta2-premier-quartier-2026-12-12), [1.7.0-beta.1](#170-beta1-premier-quartier-2026-12-11)
 - **1.6** "Premier Croissant": [1.6.0-beta.4](#160-beta4-premier-croissant-2026-12-06), [1.6.0-beta.3](#160-beta3-premier-croissant-2026-11-28), [1.6.0-beta.2](#160-beta2-premier-croissant-2026-11-22), [1.6.0-beta.1](#160-beta1-premier-croissant-2026-11-22)
@@ -18,7 +18,26 @@ those of their time.
 - **1.0** "Nouvelle Lune": [1.0.0](#100-nouvelle-lune-2026-11-17), [1.0.0-beta.11](#100-beta11-nouvelle-lune-2026-11-16), [1.0.0-beta.10](#100-beta10-nouvelle-lune-2026-11-16), [1.0.0-beta.9](#100-beta9-nouvelle-lune-2026-11-16), [1.0.0-beta.8](#100-beta8-nouvelle-lune-2026-11-16), [1.0.0-beta.7](#100-beta7-nouvelle-lune-2026-11-16), [1.0.0-beta.6](#100-beta6-nouvelle-lune-2026-11-16), [1.0.0-beta.5](#100-beta5-nouvelle-lune-2026-11-16), [1.0.0-beta.4](#100-beta4-nouvelle-lune-2026-11-16), [1.0.0-beta.3](#100-beta3-nouvelle-lune-2026-11-16), [1.0.0-beta.2](#100-beta2-nouvelle-lune-2026-11-16), [1.0.0-beta.1](#100-beta1-nouvelle-lune-2026-11-15)
 <!-- /versions -->
 
+## 2.1.0-beta.2 "Pleine Lune" (2026-12-29)
+
+2.1.0-beta.1 without the fault found in it on the day it was published, before it was played. **Install this one, with
+VitaShell, over rc.4 or over beta.1**; what is new since rc.4 is in the notes of
+[2.1.0-beta.1](#210-beta1-pleine-lune-2026-12-29). Checked on a PC only.
+
+- **The stream started again for nothing.** The new watch for a picture that stops reads, ten times a second, how long ago
+  the last picture was shown. The time of that picture was kept one millisecond too late half of the time; read within that
+  millisecond, it was in the future, and the difference came out as 49 days without a picture. In 200 games of 20 minutes
+  played on a PC, the stream started again 1.4 times a game without any reason, the first time after about 15 seconds, and
+  the PC was asked for some fifty whole pictures nobody needed. Now: none.
+- **Why no test saw it**: the watch and the display were tested apart, and the tests of the menus answered in the place of
+  the display. Two tests now join them: 200 games on the real sums, and the display of the game itself with its statistics,
+  in real time, over a model of the screen, the graphics chip and the decoder. The second one also runs the direct display
+  and the decoder's signal, which nothing had run before.
+
 ## 2.1.0-beta.1 "Pleine Lune" (2026-12-29)
+
+**Do not install this one**: it can start the stream again for nothing, a few times an hour. Take
+[2.1.0-beta.2](#210-beta2-pleine-lune-2026-12-29), which has everything written here without that fault.
 
 Everything that was left on the list before a final version, in one beta: an update that installs itself for real, a
 picture that comes back when it stops, a quicker start, menus in two layouts, and three things on trial, off by default.

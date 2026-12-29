@@ -47,6 +47,7 @@
 #include "sessions.h"
 #include "udp_sniffer_vita.h"
 #include "video/stream_stats.h"
+#include "video/picture_clock.h"
 #include "gui/gamesay.h"
 #include "http.h"
 #include "input/vita.h"
@@ -82,7 +83,9 @@ void vitavideo_hide_poor_net_indicator(void) {}
 unsigned long long preview_frozen_at;
 bool vitavideo_has_picture(void) { return preview_stream_open(); }
 uint32_t vitavideo_since_picture_ms(void) {
-  return preview_stream_open() && preview_frozen_at ? (uint32_t)((sceKernelGetProcessTimeWide() - preview_frozen_at) / 1000) : 0;
+  /* the sums of the app itself, on a picture just shown when nothing is frozen */
+  uint32_t last = picture_mark(preview_frozen_at ? preview_frozen_at : sceKernelGetProcessTimeWide());
+  return preview_stream_open() ? picture_silent_ms(last, sceKernelGetProcessTimeWide()) : 0;
 }
 /* The options on trial: with the signal the Vita is 2 ms quicker. */
 static bool fake_signal;

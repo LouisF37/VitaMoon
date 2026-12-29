@@ -31,6 +31,7 @@
 #include "thread_stats.h"
 #include "frame_trace.h"
 #include "net_indicator_logic.h"
+#include "picture_clock.h"
 #include "../gui/gamesay.h"
 #include "../connection_overlay.h"
 #include "../keyboardsystem.h"
@@ -2039,7 +2040,7 @@ void draw_fps() {
 
 static void note_picture(uint64_t now) {
   last_picture_us = now;
-  last_picture_ms = (uint32_t)(now / 1000) | 1;
+  last_picture_ms = picture_mark(now);
 }
 
 /* General > Connection warning, over the picture (net_indicator_logic.h).
@@ -2103,8 +2104,8 @@ static void redraw_for_warning(void) {
 }
 
 uint32_t vitavideo_since_picture_ms(void) {
-  uint32_t last = last_picture_ms;
-  return last && active_video_thread ? (uint32_t)(LiGetMicroseconds() / 1000) - last : 0;
+  uint32_t last = last_picture_ms;   /* before the time: it can only be older */
+  return active_video_thread ? picture_silent_ms(last, LiGetMicroseconds()) : 0;
 }
 
 bool vitavideo_has_picture(void) {

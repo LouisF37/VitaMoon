@@ -17,6 +17,7 @@ Chaque version répond à ce que la précédente a montré : c'est le fil à sui
 <!-- table -->
 | Version | Date | En un mot |
 |---|---|---|
+| [2.1.0-beta.2](#210-beta2--celle-à-installer) | 29 décembre 2026 | Celle à installer |
 | [2.1.0-beta.1](#210-beta1--tout-ce-qui-restait-sur-la-liste) | 29 décembre 2026 | Tout ce qui restait sur la liste |
 | [2.0.0-rc.4](#200-rc4--le-son-et-des-écrans-enfin-à-leur-place) | 27 décembre 2026 | Le son, et des écrans enfin à leur place |
 | [2.0.0-rc.3](#200-rc3--le-code-relu) | 26 décembre 2026 | Le code relu |
@@ -73,11 +74,19 @@ Le réseau, le PC et le jeu s'y ajoutent.
 <!-- versions -->
 ### 2.1 "Pleine Lune" : finie, et à sa main
 
+#### 2.1.0-beta.2 : Celle à installer
+
+29 décembre 2026 · [télécharger](https://github.com/LouisF37/VitaMoon/releases/tag/v2.1.0-beta.2) · [notes complètes](../CHANGELOG.md#210-beta2-pleine-lune-2026-12-29) · [changements du code](https://github.com/LouisF37/VitaMoon/compare/v2.1.0-beta.1...v2.1.0-beta.2)
+
+Tout ce qu'avait la 2.1.0-beta.1, sans son défaut : la partie n'est plus relancée pour rien. La mise à jour depuis l'appli s'installe pour de bon. Une image arrêtée revient toute seule. Les jeux démarrent plus vite. Vos propres touches, un son plus fort si vous voulez, des alertes de batterie, les menus en deux dispositions, et trois choses à essayer dans Avancé, coupées par défaut.
+
 #### 2.1.0-beta.1 : Tout ce qui restait sur la liste
 
 29 décembre 2026 · [télécharger](https://github.com/LouisF37/VitaMoon/releases/tag/v2.1.0-beta.1) · [notes complètes](../CHANGELOG.md#210-beta1-pleine-lune-2026-12-29) · [changements du code](https://github.com/LouisF37/VitaMoon/compare/v2.0.0-rc.4...v2.1.0-beta.1)
 
 La mise à jour depuis l'appli s'installe pour de bon, et rend l'ancienne version si la nouvelle ne démarre pas. Une image arrêtée revient toute seule. Les jeux démarrent plus vite. Vos propres touches, pour tous les jeux ou pour un seul. Un son plus fort si vous voulez. Des alertes de batterie en jeu. Les menus en deux dispositions, Classique ou Épurée. Et trois choses à essayer dans Avancé, coupées par défaut, avec un essai qui dit si elles aident.
+
+**Ce qu'elle a montré :** À ne pas installer. Relue le jour même, avant qu'on y joue : la surveillance d'une image arrêtée pouvait prendre des images qui arrivent pour des images arrêtées, à une milliseconde près, et relancer la partie pour rien. Corrigé dans la 2.1.0-beta.2, qui a tout le reste.
 
 ### 2.0 "Pleine Lune" : une appli d'un seul tenant
 

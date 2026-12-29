@@ -18,6 +18,7 @@ code. Each version answers what the one before it showed: that is the thread to 
 <!-- table -->
 | Version | Date | In a word |
 |---|---|---|
+| [2.1.0-beta.2](#210-beta2-the-one-to-install) | 29 December 2026 | The one to install |
 | [2.1.0-beta.1](#210-beta1-all-that-was-left-on-the-list) | 29 December 2026 | All that was left on the list |
 | [2.0.0-rc.4](#200-rc4-the-sound-and-the-screens-as-they-should-be) | 27 December 2026 | The sound, and the screens as they should be |
 | [2.0.0-rc.3](#200-rc3-the-code-read-again) | 26 December 2026 | The code read again |
@@ -74,11 +75,19 @@ network, the PC and the game come on top.
 <!-- versions -->
 ### 2.1 "Pleine Lune": finished, and at your hand
 
+#### 2.1.0-beta.2: The one to install
+
+29 December 2026 · [download](https://github.com/LouisF37/VitaMoon/releases/tag/v2.1.0-beta.2) · [full notes](../CHANGELOG.md#210-beta2-pleine-lune-2026-12-29) · [code changes](https://github.com/LouisF37/VitaMoon/compare/v2.1.0-beta.1...v2.1.0-beta.2)
+
+All of 2.1.0-beta.1, without its fault: the stream no longer starts again for nothing. The update from the app installs itself. A picture that stops comes back by itself. Games start sooner. Buttons of your own, a louder sound if you want it, battery warnings, the menus in two layouts, and three things to try in Advanced, off by default.
+
 #### 2.1.0-beta.1: All that was left on the list
 
 29 December 2026 · [download](https://github.com/LouisF37/VitaMoon/releases/tag/v2.1.0-beta.1) · [full notes](../CHANGELOG.md#210-beta1-pleine-lune-2026-12-29) · [code changes](https://github.com/LouisF37/VitaMoon/compare/v2.0.0-rc.4...v2.1.0-beta.1)
 
 The update from the app installs itself, and gives the old version back if the new one does not start. A picture that stops comes back by itself. Games start sooner. Buttons of your own, for all the games or for one. A louder sound if you want it. Battery warnings during the game. The menus in two layouts, Classic or Plain. And three things to try in Advanced, off by default, with a test that says whether they help.
+
+**What it showed:** Not to be installed. Read again the same day, before it was played: the watch for a picture that stops could take pictures that come for stopped ones, one millisecond out, and start the stream again for nothing. Corrected in 2.1.0-beta.2, which has all the rest.
 
 ### 2.0 "Pleine Lune": one app from end to end
 

@@ -1,18 +1,81 @@
 /*
  * Small helpers: URL encoding of the pairing name (libgamestream/url.c), the
  * percentiles of the session summary (src/video/histogram.h) and the
- * decisions of the automatic reconnection (src/reconnect.h).
+ * decisions of the automatic reconnection (src/reconnect.h), on the clock of
+ * the pictures as the app keeps it (src/video/picture_clock.h).
  */
 #include "test.h"
 #include "wake_logic.h"
 #include "url.h"
 #include "histogram.h"
 #include "reconnect.h"
+#include "picture_clock.h"
 #include "power/battery_logic.h"
 #include "device_name.h"
 #include "stats_prune.h"
 
+#include <stdlib.h>
 #include <string.h>
+
+/* A game played on one clock, in microseconds: the display marks its pictures,
+ * the watch looks ten times a second, each with its own delays, as in vita.c
+ * and play.c. The pictures stop at frozen_us, 0: never. */
+typedef struct { int asks, relaunches; uint64_t asked_us, relaunched_us; uint32_t longest_ms; } watched;
+
+static watched watch_a_game(unsigned seed, uint64_t start_us, uint64_t length_us, uint64_t frozen_us) {
+  watched r = {0};
+  stall_watch w = {0};
+  srand(seed);
+  uint64_t end = start_us + length_us, picture = start_us + (uint64_t)(rand() % 16683);
+  uint32_t mark = 0;
+  for (uint64_t look = start_us; look < end; look += 100000 + (uint64_t)(rand() % 300)) {
+    while (picture <= look && (!frozen_us || picture < frozen_us)) {
+      mark = picture_mark(picture);
+      picture += 16683;
+    }
+    uint32_t silent = picture_silent_ms(mark, look);
+    if (silent > r.longest_ms)
+      r.longest_ms = silent;
+    switch (stall_look(&w, silent, 100)) {
+      case STALL_ASK:
+        r.asks++;
+        r.asked_us = look;
+        break;
+      case STALL_RELAUNCH:
+        r.relaunches++;
+        r.relaunched_us = look;
+        break;
+      default: break;
+    }
+  }
+  return r;
+}
+
+static void test_picture_clock(void) {
+  const uint64_t minute = 60000000ull;
+  int wrong = 0, late = 0;
+  uint32_t longest = 0;
+  for (unsigned g = 0; g < 200; g++) {
+    watched r = watch_a_game(g + 1, 5000000, 20 * minute, 0);
+    wrong += r.asks + r.relaunches;
+    if (r.longest_ms > longest)
+      longest = r.longest_ms;
+  }
+  printf("    200 games of 20 minutes: %d wrong steps, %u ms without a picture at most\n", wrong, longest);
+  CHECK(wrong == 0 && longest <= 18, "pictures that never stop: nothing asked for, nothing started again (2.1.0-beta.1 did)");
+  for (unsigned g = 0; g < 200; g++) {
+    uint64_t frozen = 5000000 + 3 * minute + g * 7919;
+    watched r = watch_a_game(g + 1, 5000000, 4 * minute, frozen);
+    late += r.asks != 2 || r.relaunches != 1 || r.relaunched_us < frozen + 9900000 || r.relaunched_us > frozen + 10300000;
+  }
+  CHECK(late == 0, "pictures that stop: started again once, 10 s later");
+  const uint64_t turn = 4294967296ull * 1000;   /* the 32 bits start again from 0 after 49 days */
+  watched r = watch_a_game(1, turn - minute, 2 * minute, 0);
+  CHECK(r.asks + r.relaunches == 0, "nor when the count of milliseconds starts again");
+  CHECK(picture_mark(0) != 0 && picture_mark(turn) != 0, "a picture is never taken for none");
+  CHECK(picture_silent_ms(0, 5000000) == 0, "none yet: no silence");
+  CHECK(picture_silent_ms(picture_mark(5001000), 5000000) == 0, "a picture a moment ahead of the reader: no silence");
+}
 
 int main(void) {
   TEST_BEGIN("url, percentiles, reconnection and PC names");
@@ -183,6 +246,8 @@ int main(void) {
   for (int i = 0; i < 1000; i++)
     bad += stall_look(&q, (unsigned)(i % 39) * 100, 100) != STALL_NOTHING;
   CHECK(bad == 0, "gaps under 4 s: nothing");
+
+  test_picture_clock();
 
   /* the battery */
   battery_watch b = {0};

@@ -561,6 +561,24 @@
    "es": "La actualización desde la aplicación se instala de verdad, y devuelve la versión anterior si la nueva no arranca. Una imagen parada vuelve sola. Los juegos empiezan antes. Sus propios botones, para todos los juegos o para uno. Un sonido más alto si lo desea. Avisos de batería durante el juego. Los menús en dos disposiciones, Clásica o Depurada. Y tres cosas para probar en Avanzado, apagadas de entrada, con una prueba que dice si ayudan."
   },
   "learned": {
+   "en": "Not to be installed. Read again the same day, before it was played: the watch for a picture that stops could take pictures that come for stopped ones, one millisecond out, and start the stream again for nothing. Corrected in 2.1.0-beta.2, which has all the rest.",
+   "fr": "À ne pas installer. Relue le jour même, avant qu'on y joue : la surveillance d'une image arrêtée pouvait prendre des images qui arrivent pour des images arrêtées, à une milliseconde près, et relancer la partie pour rien. Corrigé dans la 2.1.0-beta.2, qui a tout le reste."
+  },
+  "name": "Pleine Lune"
+ },
+ {
+  "version": "2.1.0-beta.2",
+  "date": "2026-12-29",
+  "title": {
+   "en": "The one to install",
+   "fr": "Celle à installer"
+  },
+  "brought": {
+   "en": "All of 2.1.0-beta.1, without its fault: the stream no longer starts again for nothing. The update from the app installs itself. A picture that stops comes back by itself. Games start sooner. Buttons of your own, a louder sound if you want it, battery warnings, the menus in two layouts, and three things to try in Advanced, off by default.",
+   "fr": "Tout ce qu'avait la 2.1.0-beta.1, sans son défaut : la partie n'est plus relancée pour rien. La mise à jour depuis l'appli s'installe pour de bon. Une image arrêtée revient toute seule. Les jeux démarrent plus vite. Vos propres touches, un son plus fort si vous voulez, des alertes de batterie, les menus en deux dispositions, et trois choses à essayer dans Avancé, coupées par défaut.",
+   "es": "Todo lo de la 2.1.0-beta.1, sin su fallo: la partida ya no se reinicia por nada. La actualización desde la aplicación se instala de verdad. Una imagen parada vuelve sola. Los juegos empiezan antes. Sus propios botones, un sonido más alto si lo desea, avisos de batería, los menús en dos disposiciones, y tres cosas para probar en Avanzado, apagadas de entrada."
+  },
+  "learned": {
    "en": "",
    "fr": ""
   },
