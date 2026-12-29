@@ -30,6 +30,7 @@
 #include "../input/vita.h"
 #include "../log.h"
 #include "../net_address.h"
+#include "../option_test.h"
 #include "../platform.h"
 #include "../power/battery_logic.h"
 #include "../power/vita.h"
@@ -461,6 +462,7 @@ static void own_settings_begin(int id) {
   if (o.display)
     config.display_mode = o.display;
   own.display = config.display_mode;
+  vitainput_buttons(o.buttons[0] ? o.buttons : config.buttons);
 }
 
 /* A display chosen in the in-game menu is kept where the game had it from:
@@ -839,8 +841,13 @@ static bool watch_the_game(void) {
     if (watch.hint_in_ms && (watch.hint_in_ms -= WATCH_MS) == 0)
       tell_the_menu();
   }
-  if (watch.turn++ % (10000 / WATCH_MS) == 0)
+  if (watch.turn % (10000 / WATCH_MS) == 0)
     watch_battery();
+  if (watch.turn++ % (1000 / WATCH_MS) == 0) {
+    option_test_tick();
+    if (vitavideo_has_picture() && vitavideo_since_picture_ms() < 1000)
+      trial_seen(1000);
+  }
   if (quickmenu_is_open())   /* the connection can be started again from there */
     return false;
   unsigned silent = vitavideo_since_picture_ms();
@@ -862,6 +869,8 @@ static bool watch_the_game(void) {
 static void while_playing(int id) {
   int quick_losses = 0;
   memset(&watch, 0, sizeof(watch));
+  trial_begin();
+  option_test_begin();
   watch.hint_in_ms = config.menu_hint_shown ? 0 : 2000;
   const int display = config.display_mode;
   bool quit = false;
@@ -909,6 +918,7 @@ static void while_playing(int id) {
     break;
   }
 
+  trial_held();   /* it ended, or paused, as it should */
   if (config.display_mode != display)   /* by the in-game menu, at once */
     started_with.display_mode = config.display_mode;
   own_settings_end();
@@ -1072,6 +1082,7 @@ void play_game(int id, const char *name) {
   } else {
     quickmenu_set_context(games_pc() ? games_pc()->name : "", name);
     wifi_rate_follow();
+    option_test_drop();
     outcome o;
     do {
       own_settings_begin(id);
@@ -1088,6 +1099,8 @@ void play_game(int id, const char *name) {
   guilib_free_moon();
   gui_touch_reset();
   shell_stale();
+  if (!play_paused())
+    option_test_end();
   say_how_it_went(id);
 }
 

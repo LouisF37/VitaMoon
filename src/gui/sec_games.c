@@ -13,6 +13,7 @@
 #include "shell.h"
 #include "add_pc.h"
 #include "boxart.h"
+#include "buttons_sheet.h"
 #include "cover_look.h"
 #include "cover_shape.h"
 #include "games.h"
@@ -292,7 +293,7 @@ static void draw(bool on) {
 
 /* ---------------- the options of a game ---------------- */
 
-enum { OPT_PLAY = 1, OPT_FAVOURITE, OPT_DISPLAY, OPT_BITRATE, OPT_SESSIONS, OPT_HIDE, OPT_QUIT };
+enum { OPT_PLAY = 1, OPT_FAVOURITE, OPT_DISPLAY, OPT_BITRATE, OPT_BUTTONS, OPT_SESSIONS, OPT_HIDE, OPT_QUIT };
 
 /* The settings of this game only; "As everywhere" is the first choice. */
 static void pick_display(game_options *o) {
@@ -336,6 +337,29 @@ static void pick_bitrate(game_options *o) {
   }
 }
 
+static const char *buttons_name(const game_options *o) {
+  return !o->buttons[0] ? tr("As everywhere") : strcmp(o->buttons, buttons_swapped_text()) == 0 ? tr("L and R swapped") : tr("Its own");
+}
+
+static void pick_buttons(game_options *o) {
+  char usual[96];
+  snprintf(usual, sizeof(usual), tr("Now: %s"), buttons_all_name());
+  bool swapped = o->buttons[0] && strcmp(o->buttons, buttons_swapped_text()) == 0;
+  const kit_choice choices[] = {{tr("As everywhere"), usual, false},
+                                {tr("L and R swapped"), tr("L and R send L2 and R2, the rear pad L1 and R1"), false},
+                                {tr("Its own"), tr("One button after the other"), false}};
+  int chosen = kit_pick(tr("Buttons"), tr("For this game only"), choices, 3, swapped ? 1 : o->buttons[0] ? 2 : 0);
+  if (chosen < 0)
+    return;
+  if (chosen == 0)
+    o->buttons[0] = 0;
+  else if (chosen == 1)
+    snprintf(o->buttons, sizeof(o->buttons), "%s", buttons_swapped_text());
+  else
+    buttons_sheet(tr("Buttons"), tr("For this game only"), o->buttons, sizeof(o->buttons));
+  games_set_options(o);
+}
+
 static bool ask_quit(const char *name) {
   char title[192];
   snprintf(title, sizeof(title), tr("Quit %s?"), name);
@@ -375,7 +399,7 @@ static void options(const game_entry *g) {
       snprintf(sub, sizeof(sub), tr("Open on %s"), play_paused() ? play_paused_pc() : games_pc()->name);
     else
       last_played(g, false, sub, sizeof(sub));
-    sheet_row rows[10];
+    sheet_row rows[11];
     int n = 0;
     memset(rows, 0, sizeof(rows));
     rows[n++] = (sheet_row){.id = OPT_PLAY, .label = play_word(g)};
@@ -389,6 +413,8 @@ static void options(const game_entry *g) {
     else
       snprintf(rows[n].value, sizeof(rows[0].value), "%s", tr("As everywhere"));
     n++;
+    rows[n] = (sheet_row){.id = OPT_BUTTONS, .kind = SHEET_VALUE, .label = tr("Buttons")};
+    snprintf(rows[n++].value, sizeof(rows[0].value), "%s", buttons_name(&o));
     rows[n++] = (sheet_row){.kind = SHEET_GAP};
     if (open)
       rows[n++] = (sheet_row){.id = OPT_QUIT, .kind = SHEET_DANGER, .label = tr("Quit the game")};
@@ -407,6 +433,7 @@ static void options(const game_entry *g) {
         break;
       case OPT_DISPLAY: pick_display(&o); break;
       case OPT_BITRATE: pick_bitrate(&o); break;
+      case OPT_BUTTONS: pick_buttons(&o); break;
       case OPT_SESSIONS: sessions_show_game(id); return;
       case OPT_HIDE: hide(id, name); return;
       case OPT_QUIT:

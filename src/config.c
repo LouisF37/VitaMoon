@@ -213,6 +213,8 @@ static int ini_handle(void *out, const char *section, const char *name,
       config->direct_display = BOOL(value);
     } else if (strcmp(name, "sound_level") == 0) {
       config->sound_level = INT(value);
+    } else if (strcmp(name, "buttons") == 0) {
+      snprintf(config->buttons, sizeof(config->buttons), "%s", value);
     } else if (strcmp(name, "stick_dead_zone") == 0) {
       config->stick_dead_zone = INT(value);
     } else if (strcmp(name, "menu_layout") == 0) {
@@ -377,6 +379,8 @@ void config_save(const char* filename, PCONFIGURATION config) {
   write_config_bool(fd, "decoder_signal", config->decoder_signal);
   write_config_bool(fd, "direct_display", config->direct_display);
   write_config_int(fd, "sound_level", config->sound_level);
+  if (config->buttons[0])
+    write_config_string(fd, "buttons", config->buttons);
   write_config_int(fd, "stick_dead_zone", config->stick_dead_zone);
   write_config_int(fd, "menu_layout", config->menu_layout);
   write_config_bool(fd, "menu_hint_shown", config->menu_hint_shown);
@@ -549,6 +553,7 @@ void config_set_defaults(PCONFIGURATION config) {
   config->direct_display = false;
   config->sound_level = 100;
   config->stick_dead_zone = 0;
+  config->buttons[0] = 0;
   config->menu_layout = MENU_CLASSIC;
   config->menu_hint_shown = false;
 

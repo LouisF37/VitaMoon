@@ -143,6 +143,7 @@ typedef struct _CONFIGURATION {
   bool decoder_signal;      // trial: the decoder says when a picture is ready, instead of being asked again and again
   bool direct_display;      // trial: the decoder's picture goes on screen as it is, without the graphics chip
   int sound_level;          // 100, 125 or 150 %: louder than what the PC sends (audio/loud.h)
+  char buttons[20];         // what each button sends (input/buttons.h); empty: the usual layout
   int stick_dead_zone;      // % of the way of the sticks that counts for nothing (0..STICK_DEAD_ZONE_MAX)
   int menu_layout;          // MENU_CLASSIC (menu on the left) or MENU_PLAIN (sections along the top)
   bool menu_hint_shown;     // the way to the in-game menu was told once, over the first game

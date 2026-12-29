@@ -19,6 +19,7 @@
 
 #include "../log.h"
 #include "reserve.h"
+#include "sound_out.h"
 #include "../audio.h"
 #include "../config.h"
 #include "../debug.h"
@@ -110,6 +111,8 @@ static short ll_ring[LL_RING_FRAMES * 2];
 static uint32_t ll_head;
 static uint32_t ll_tail;
 static short ll_packet[LL_MAX_PACKET * 2];
+static float decoded[LL_MAX_PACKET * 2];
+static sound_loud loud;                 /* the AudioDec thread only */
 /* The SDK does not say whether sceAudioOutOutput copies the block before it
  * returns, so a block is not rewritten until three more have been handed over
  * (same precaution as VitaRPS5). */
@@ -399,6 +402,7 @@ static int vita_renderer_init(int audioConfiguration, POPUS_MULTISTREAM_CONFIGUR
   __atomic_store_n(&longest_wait_us, 0, __ATOMIC_RELAXED);
   lost_packets = 0;
   gap_count = 0;
+  memset(&loud, 0, sizeof(loud));
   classic_block = 0;
   // Classic mode fills 20 ms blocks with whole packets: the packet length must
   // divide 960 frames (5, 10 and 20 ms packets do).
@@ -434,16 +438,27 @@ static int vita_renderer_init(int audioConfiguration, POPUS_MULTISTREAM_CONFIGUR
     }
   }
 
-  LOGI("audio", "%d Hz, %d channels, %d-sample packets (%.1f ms), %s", opusConfig->sampleRate,
-       opusConfig->channelCount, samples_per_frame, samples_per_frame * 1000.0 / opusConfig->sampleRate,
+  LOGI("audio", "%d Hz, %d channels, %d-sample packets (%.1f ms), level %d %%, %s", opusConfig->sampleRate,
+       opusConfig->channelCount, samples_per_frame, samples_per_frame * 1000.0 / opusConfig->sampleRate, config.sound_level,
        ll_mode ? "low-latency output (5.33 ms blocks, adaptive buffer)" : "classic output (20 ms blocks)");
   return VITA_AUDIO_INIT_OK;
 }
 
-/* data == NULL: the packet was lost; Opus synthesises a replacement. */
+/* One packet, as the Vita plays it. data == NULL: it was lost, Opus makes up a
+ * replacement. Returns its frames, or an error below 0. */
+static int decode_packet(const char *data, int length, short *out, int room) {
+  int n = opus_multistream_decode_float(decoder, (const unsigned char *)data, data ? length : 0, decoded,
+                                        data ? room : samples_per_frame, 0);
+  if (n <= 0)
+    return n;
+  if (config.sound_level > 100)
+    sound_louder(&loud, decoded, n, config.sound_level / 100.0f);
+  sound_to_short(decoded, out, 2 * n);
+  return n;
+}
+
 static void ll_queue_packet(char* data, int length) {
-  int n = data ? opus_multistream_decode(decoder, (const unsigned char *)data, length, ll_packet, LL_MAX_PACKET, 0)
-               : opus_multistream_decode(decoder, NULL, 0, ll_packet, samples_per_frame, 0);
+  int n = decode_packet(data, length, ll_packet, LL_MAX_PACKET);
   stream_stats_on_audio_packet(data != NULL && n > 0);
   if (n <= 0) {
     LOGW("audio", "Opus decode error %d", n);
@@ -491,16 +506,14 @@ static void vita_renderer_decode_and_play_sample(char* data, int length) {
   if (LiGetPendingAudioDuration() > CLASSIC_CATCHUP_MS) {
     // Behind after a stall: decode to keep the decoder's state, do not play.
     static short scratch[LL_MAX_PACKET * 2];
-    int n = opus_multistream_decode(decoder, (const unsigned char *)data, data ? length : 0,
-                                    scratch, samples_per_frame, 0);
+    int n = decode_packet(data, length, scratch, samples_per_frame);
     stream_stats_on_audio_packet(data != NULL && n > 0);
     if (n > 0)
       stream_stats_on_audio_skip(frames_to_us((uint32_t)n));
     return;
   }
   short *block = buffer[classic_block];
-  int decodeLen = opus_multistream_decode(decoder, (const unsigned char *)data, data ? length : 0,
-                                          block + 2 * decode_offset, samples_per_frame, 0);
+  int decodeLen = decode_packet(data, length, block + 2 * decode_offset, samples_per_frame);
   stream_stats_on_audio_packet(data != NULL && decodeLen == samples_per_frame);
   if (decodeLen > 0) {
     if (decodeLen != samples_per_frame)

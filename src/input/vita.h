@@ -113,6 +113,9 @@ typedef struct TouchData {
 
 bool vitainput_init();
 void vitainput_config(CONFIGURATION config);
+/* What the buttons send (buttons.h); "" or NULL: the usual layout, with its swap
+ * of L and R and its file. */
+void vitainput_buttons(const char *text);
 
 void vitainput_start(void);
 void vitainput_stop(void);

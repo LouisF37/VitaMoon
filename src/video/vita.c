@@ -326,6 +326,12 @@ static uint32_t ts_at_once, ts_polled, ts_polls, ts_none, ts_full, ts_invalid;
 static uint32_t ts_waited, ts_capped;    /* reads that went on while the next frame waited; with the decoder full */
 static uint64_t ts_poll_us_total, ts_read_us_total;
 
+/* The decoder's signal (two_step_feed). */
+static bool signal_on = false;
+static volatile bool signal_wanted = false, signal_refused = false;
+static uint32_t sig_waits, sig_there, sig_ran_out;
+static uint64_t sig_us_total;
+
 /* The press-to-picture test. Receive thread only. */
 static uint16_t host_ring[PTS_RING];     /* the PC's time for each recent frame, 0.1 ms */
 static int sps_refs_logged = -2;         /* reference frames of the stream's SPS, once logged */
@@ -775,6 +781,10 @@ static void vita_cleanup() {
          ts_polls ? (unsigned)(ts_read_us_total / ts_polls / 1000) : 0u,
          ts_polls ? (unsigned)(ts_read_us_total / ts_polls / 100 % 10) : 0u, (unsigned)TWO_STEP_POLL_US, ts_waited,
          ts_capped, TWO_STEP_MAX_AHEAD);
+    if (sig_waits)
+      LOGI("video", "decoder's signal: %u waits of %u.%u ms on average, %u with their picture, %u ran out", sig_waits,
+           (unsigned)(sig_us_total / sig_waits / 1000), (unsigned)(sig_us_total / sig_waits / 100 % 10), sig_there,
+           sig_ran_out);
   }
   stream_stats_session_end();
 
@@ -887,6 +897,10 @@ static int vita_setup(int videoFormat, int width, int height, int redrawRate, vo
   memset(fed_ring, 0, sizeof(fed_ring));
   order_checked = order_mismatch = 0;
   ts_at_once = ts_polled = ts_polls = ts_none = ts_full = ts_invalid = 0;
+  signal_wanted = config.decoder_signal;
+  signal_refused = !two_step;
+  sig_waits = sig_there = sig_ran_out = 0;
+  sig_us_total = 0;
   ts_waited = ts_capped = 0;
   ts_poll_us_total = ts_read_us_total = 0;
 
@@ -1394,6 +1408,52 @@ static int handed_frame(const struct SceAvcdecPicture *picture, int fed_frame) {
 
 /* ---- Two-step decoder: the decode calls ---- */
 
+/* Advanced > Decoder's signal (2.1). What is taken above for a state is a time
+ * to wait, in microseconds (docs/design/hardware.md): with 0 the call returns
+ * at once and the picture is asked for every 0.5 ms; with a real time it sleeps
+ * until the decoder says that the picture is there. Never when frames pile up:
+ * the decoder then takes the next one while it works. The signal can be that of
+ * the picture before, and the time can run out: the reads go on after it, as
+ * without the signal. A refusal, or a signal that brings nothing, turns it off
+ * for the rest of the stream. */
+#define SIGNAL_WAIT_US   12500
+#define SIGNAL_TRY       240          /* waits after which it is judged */
+#define WAIT_RAN_OUT     0x80028005u  /* the kernel's "timed out" */
+
+static void signal_off(const char *why, int ret) {
+  signal_on = false;
+  signal_refused = true;
+  LOGW("video", "decoder's signal turned off for this stream: %s (0x%08x; %u waits, %u with their picture)", why,
+       (unsigned)ret, sig_waits, sig_there);
+}
+
+static int two_step_feed(SceAvcdecAu *au, bool *waited) {
+  signal_on = signal_wanted && !signal_refused;
+  *waited = signal_on && LiGetPendingVideoFrames() < TWO_STEP_QUEUE_STOP;
+  two_step_state = *waited ? SIGNAL_WAIT_US : 0;
+  uint64_t t = LiGetMicroseconds();
+  int ret = sceAvcdecDecodeAuInternal(decoder, au, &two_step_state);
+  two_step_state = 0;
+  if (!*waited)
+    return ret;
+  sig_waits++;
+  sig_us_total += LiGetMicroseconds() - t;
+  if ((unsigned)ret == WAIT_RAN_OUT) {
+    sig_ran_out++;
+    return 0;   /* the frame is in, its picture not out yet */
+  }
+  if (ret < 0 && (unsigned)ret != TWO_STEP_ES_FULL && (unsigned)ret != TWO_STEP_ES_INVALID)
+    signal_off("refused", ret);
+  return ret;
+}
+
+static void signal_judge(bool there) {
+  if (there)
+    sig_there++;
+  if (sig_waits == SIGNAL_TRY && sig_there < SIGNAL_TRY / 2)
+    signal_off("the picture is seldom there after it", 0);
+}
+
 /* One read: a ready picture into the texture of pictures->pPicture[0]; no
  * work picture (numOfElm 0, as every other project leaves it). */
 static int two_step_get(SceAvcdecArrayPicture *pictures) {
@@ -1410,7 +1470,8 @@ static int two_step_get(SceAvcdecArrayPicture *pictures) {
 /* The frame in, then the picture that is ready, if any. "No room yet": a
  * picture is taken out first, then the frame is offered again (VitaIPTV). */
 static int two_step_decode(SceAvcdecAu *au, SceAvcdecArrayPicture *pictures) {
-  int ret = sceAvcdecDecodeAuInternal(decoder, au, &two_step_state);
+  bool waited;
+  int ret = two_step_feed(au, &waited);
   if ((unsigned)ret == TWO_STEP_ES_FULL) {
     ts_full++;
     int got = two_step_get(pictures);
@@ -1430,7 +1491,10 @@ static int two_step_decode(SceAvcdecAu *au, SceAvcdecArrayPicture *pictures) {
   } else if (ret < 0) {
     return ret;
   }
-  return two_step_get(pictures);
+  ret = two_step_get(pictures);
+  if (waited && signal_on)
+    signal_judge(ret >= 0 && pictures->numOfOutput > 0);
+  return ret;
 }
 
 /* Whether to stop reading the decoder for this call (see the comment at
@@ -1871,6 +1935,21 @@ void vitavideo_hide_poor_net_indicator() {
 void vitavideo_request_display_mode(int mode) {
   if (mode == DISPLAY_MODE_SMOOTH || mode == DISPLAY_MODE_LOW_LATENCY)
     pending_display_mode = mode;
+}
+
+void vitavideo_use_signal(bool on) {
+  signal_wanted = on;
+}
+
+void vitavideo_use_direct(bool on) {
+}
+
+bool vitavideo_direct_refused(void) {
+  return true;
+}
+
+bool vitavideo_signal_refused(void) {
+  return signal_refused;
 }
 
 int vitavideo_initialized() {

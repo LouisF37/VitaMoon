@@ -169,7 +169,7 @@ void games_set_options(const game_options *o) {
   int at = 0;
   while (at < option_count && options[at].id != o->id)
     at++;
-  if (!o->display && !o->kbps) {
+  if (!game_options_any(o)) {
     if (at == option_count)
       return;
     options[at] = options[--option_count];
@@ -188,7 +188,8 @@ void games_set_options(const game_options *o) {
     return;
   }
   for (int i = 0; i < option_count; i++)
-    fprintf(f, "%d\t%d\t%d\n", options[i].id, options[i].display, options[i].kbps);
+    fprintf(f, options[i].buttons[0] ? "%d\t%d\t%d\t%s\n" : "%d\t%d\t%d\n", options[i].id, options[i].display,
+            options[i].kbps, options[i].buttons);
   if (!safe_file_done(f, path, true))
     LOGW("games", "the settings of the game are not saved: %s not fully written", path);
 }

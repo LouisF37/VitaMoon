@@ -43,6 +43,8 @@
 #include "mapping.h"
 #include "swap_shoulder_buttons.h"
 #include "tap.h"
+#include "buttons.h"
+#include "dead_zone.h"
 #include "../keyboardsystem.h"
 
 
@@ -79,7 +81,7 @@ struct mapping map = {0};
 SceFQuaternion deviceQuat_old = {0.0f, 0.0f, 0.0f, 0.0f};
 
 typedef struct input_data {
-    short button;
+    int button;   /* wider than a short: triangle is 0x8000, whose sign reached the upper bits (touch pad, paddles) */
     short lx;
     short ly;
     short rx;
@@ -643,6 +645,50 @@ void process_triggers() {
   }
 }
 
+/* The buttons chosen by the user (Settings > Controls > Buttons, or those of
+ * the game): then nothing goes through the two functions above. */
+static uint8_t chosen_sends[BTN_COUNT];
+static volatile bool buttons_chosen = false;
+
+void vitainput_buttons(const char *text) {
+  uint8_t sends[BTN_COUNT];
+  buttons_chosen = false;
+  if (!text || !text[0] || !buttons_read(text, sends))
+    return;
+  memcpy(chosen_sends, sends, sizeof(chosen_sends));
+  buttons_chosen = true;
+}
+
+static void process_chosen_buttons(void) {
+  static const uint32_t k_pad[BTN_COUNT] = {
+    [BTN_CROSS] = SCE_CTRL_CROSS, [BTN_CIRCLE] = SCE_CTRL_CIRCLE, [BTN_SQUARE] = SCE_CTRL_SQUARE,
+    [BTN_TRIANGLE] = SCE_CTRL_TRIANGLE, [BTN_UP] = SCE_CTRL_UP, [BTN_DOWN] = SCE_CTRL_DOWN, [BTN_LEFT] = SCE_CTRL_LEFT,
+    [BTN_RIGHT] = SCE_CTRL_RIGHT, [BTN_L] = SCE_CTRL_L1, [BTN_R] = SCE_CTRL_R1, [BTN_SELECT] = SCE_CTRL_SELECT,
+    [BTN_START] = SCE_CTRL_START};
+  uint32_t held = 0;
+  for (int i = 0; i < BTN_REAR_TL; i++)
+    if (pad.buttons & k_pad[i])
+      held |= 1u << i;
+  /* the rear pad, or on a PlayStation TV the four buttons its controller has */
+  if (controller_port == 1) {
+    if ((uint8_t)pad.lt > 30) held |= 1u << BTN_REAR_TL;
+    if ((uint8_t)pad.rt > 30) held |= 1u << BTN_REAR_TR;
+    if (pad.buttons & SCE_CTRL_L3) held |= 1u << BTN_REAR_BL;
+    if (pad.buttons & SCE_CTRL_R3) held |= 1u << BTN_REAR_BR;
+  } else {
+    static const int k_rear[4] = {TOUCHSEC_NORTHWEST, TOUCHSEC_NORTHEAST, TOUCHSEC_SOUTHWEST, TOUCHSEC_SOUTHEAST};
+    for (int i = 0; i < 4; i++)
+      if (touch.button & k_rear[i])
+        held |= 1u << (BTN_REAR_TL + i);
+  }
+  int flags;
+  bool l2, r2;
+  buttons_send(chosen_sends, held, &flags, &l2, &r2);
+  curr.button |= flags;
+  if (l2) curr.lt = 0xff;
+  if (r2) curr.rt = 0xff;
+}
+
 extern bool keyboardsystem_is_open(void);
 
 void process_touch() {
@@ -794,7 +840,7 @@ static void send_controls(void) {
     stream_stats_on_input_sent(t_sent > input_read_us ? (uint32_t)(t_sent - input_read_us) : 0);
     // In-game delay meter: a button newly pressed (not during the delay test,
     // which presses A by itself).
-    if ((uint16_t)(curr.button & ~old.button) != 0 && !latency_test_running())
+    if ((curr.button & ~old.button) != 0 && !latency_test_running())
       press_meter_on_press(input_read_us, t_sent);
     memcpy(&old, &curr, sizeof(input_data));
     memcpy(&pad_old, &pad, sizeof(SceCtrlData));
@@ -827,17 +873,22 @@ inline void vitainput_process(void) {
 
   sceRtcGetCurrentTick(&current);
   // analog triggers: only when the rear touch is not driving them
-  if (!swap_shoulder_buttons && !is_pressed(map.btn_tl2))
+  const bool chosen = buttons_chosen;
+  if (!chosen && !swap_shoulder_buttons && !is_pressed(map.btn_tl2))
     curr.lt = read_analog(map.btn_tl); // l2
-  if (!swap_shoulder_buttons && !is_pressed(map.btn_tr2))
+  if (!chosen && !swap_shoulder_buttons && !is_pressed(map.btn_tr2))
     curr.rt = read_analog(map.btn_tr); // r2
   if (config.enable_front_touchzones) {
     process_touchzones();
   }
 
-  process_buttons();
+  if (!chosen)
+    process_buttons();
   handle_psbutton();
-  process_triggers();
+  if (chosen)
+    process_chosen_buttons();
+  else
+    process_triggers();
 
   process_physical_shortcuts(&pad, &pad_old);
   static bool keyboard_was_open = false;
@@ -852,6 +903,8 @@ inline void vitainput_process(void) {
   curr.ly = read_analog(map.abs_y);
   curr.rx = read_analog(map.abs_rx);
   curr.ry = read_analog(map.abs_ry);
+  stick_dead_zone(&curr.lx, &curr.ly, config.stick_dead_zone);
+  stick_dead_zone(&curr.rx, &curr.ry, config.stick_dead_zone);
 
   process_touch();
 

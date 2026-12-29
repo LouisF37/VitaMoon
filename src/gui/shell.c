@@ -20,6 +20,7 @@
 #include "../config.h"
 #include "../i18n.h"
 #include "../log.h"
+#include "../option_test.h"
 #include "../update.h"
 
 #include <psp2/ctrl.h>
@@ -183,6 +184,9 @@ void shell_run(void) {
   intro = splash_take_intro() && config.transitions ? 0.0f : 1.0f;
   gui_touch_reset();
   update_daily();
+  if (trial_failed())
+    kit_message(MSG_WARNING, tr("The last game ended badly"),
+                tr("An option on trial was in use: they have been turned off."), (const char *const[]){tr("Close")}, 1, 0);
   if (update_just_done())
     kit_toast(tr("VitaMoon is now %s"), VERSION_TEXT);
   if (update_just_back())

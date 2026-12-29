@@ -1,6 +1,7 @@
 #include "gamesay.h"
 #include "theme.h"
 #include "../i18n.h"
+#include "../option_test.h"
 
 #include <psp2/kernel/processmgr.h>
 #include <pthread.h>
@@ -24,8 +25,12 @@ void gamesay_prepare(void) {
   theme_prepare_text(TS_SMALL, sample);
   theme_prepare_text(TS_SMALL, tr("Battery: %d %% left"));
   theme_prepare_text(TS_SMALL, tr("Battery: %d %% left. Save your game."));
+  char names[200];
+  snprintf(names, sizeof(names), "%s %s %s %s %s", option_test_name(TRY_SIGNAL), option_test_name(TRY_DIRECT),
+           option_test_name(TRY_LOW_LATENCY), tr("on"), tr("off"));
+  theme_prepare_text(TS_SMALL, names);
   theme_prepare_text(TS_SMALL, tr("Test of %s: part %d of 3, %s"));
-  theme_prepare_text(TS_SMALL, tr("Test of %s: finished. The result is in Sessions."));
+  theme_prepare_text(TS_SMALL, tr("Test of %s: over. The result comes when you leave the game."));
 }
 
 void gamesay(const char *text, unsigned ms) {

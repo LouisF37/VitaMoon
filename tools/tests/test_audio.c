@@ -92,14 +92,14 @@ OpusMSDecoder *opus_multistream_decoder_create(opus_int32 fs, int ch, int st, in
   return (OpusMSDecoder *)&config;
 }
 void opus_multistream_decoder_destroy(OpusMSDecoder *d) {}
-int opus_multistream_decode(OpusMSDecoder *d, const unsigned char *data, opus_int32 len, opus_int16 *pcm, int size, int fec) {
+int opus_multistream_decode_float(OpusMSDecoder *d, const unsigned char *data, opus_int32 len, float *pcm, int size, int fec) {
   uint32_t number;
   memcpy(&number, data, sizeof(number));
   static short tone[1200];                      /* 11 turns of 440 Hz */
   for (int i = 0; i < 1200 && !tone[1199]; i++)
     tone[i] = (short)(LOUD * sin(2 * M_PI * 11 * i / 1200.0));
   for (int i = 0; i < 480; i++)
-    pcm[2 * i] = pcm[2 * i + 1] = tone[(number % 5 * 480 + i) % 1200];
+    pcm[2 * i] = pcm[2 * i + 1] = tone[(number % 5 * 480 + i) % 1200] / 32768.0f;
   return 480;
 }
 

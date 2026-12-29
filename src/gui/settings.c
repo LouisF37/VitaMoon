@@ -12,6 +12,7 @@
  * chosen, and is saved then.
  */
 #include "settings.h"
+#include "buttons_sheet.h"
 #include "games.h"
 #include "guilib.h"
 #include "ime.h"
@@ -27,6 +28,7 @@
 #include "../input/touchabsolute.h"
 #include "../input/vita.h"
 #include "../log.h"
+#include "../option_test.h"
 #include "../wifi_rate.h"
 #include "../video/vita.h"
 
@@ -48,11 +50,11 @@ static const char *const k_tabs[TAB_COUNT] = {N_("General"), N_("Picture"), N_("
 typedef enum { ROW_SWITCH, ROW_LIST, ROW_PAGE } row_kind;
 
 enum {
-  S_CONNECTION, S_LANGUAGE, S_STATS, S_WARNING, S_RECONNECT,
+  S_CONNECTION, S_LANGUAGE, S_LOUD, S_STATS, S_WARNING, S_RECONNECT,
   S_DISPLAY, S_RESOLUTION, S_FPS, S_BITRATE, S_ON_LOSS, S_FILL,
-  S_CONTROLLER, S_TOUCH, S_REAR, S_CORNERS, S_MOTION, S_KEYBOARD,
+  S_CONTROLLER, S_BUTTONS, S_DEAD_ZONE, S_TOUCH, S_REAR, S_CORNERS, S_MOTION, S_KEYBOARD,
   S_THEME, S_TEXT, S_TWINKLE, S_SKY, S_SKY_WAY, S_FADES, S_SOUNDS, S_CIRCLE,
-  S_AUDIO, S_PC_SOUND, S_REORDER, S_PACKET, S_AT_ONCE, S_REPAIR, S_REST, S_SPEED, S_PC_SCREEN, S_SHOULDER, S_MAPPING, S_PS,
+  S_AUDIO, S_PC_SOUND, S_REORDER, S_PACKET, S_AT_ONCE, S_REPAIR, S_REST, S_SIGNAL, S_DIRECT, S_TRY, S_SPEED, S_PC_SCREEN, S_PS,
   S_SPRINT, S_TAP, S_ACCEL, S_EDGES, S_AWAKE, S_LOG, S_VERSIONS
 };
 
@@ -73,6 +75,8 @@ static const setting k_settings[] = {
    N_("What shows over the game when the Wi-Fi weakens.")},
   {S_RECONNECT, TAB_GENERAL, ROW_SWITCH, N_("Automatic reconnection"),
    N_("When the connection drops, VitaMoon waits for it for a minute and goes back into the game by itself.")},
+  {S_LOUD, TAB_GENERAL, ROW_LIST, N_("Louder sound"),
+   N_("For a game too quiet on the speakers of the Vita. The loudest moments are held back, so that they do not crackle.")},
 
   {S_DISPLAY, TAB_PICTURE, ROW_LIST, N_("Display"),
    N_("How the pictures reach the screen. Smooth keeps one in reserve, which hides the hesitations of the Wi-Fi.")},
@@ -89,6 +93,10 @@ static const setting k_settings[] = {
 
   {S_CONTROLLER, TAB_CONTROLS, ROW_LIST, N_("Controller"),
    N_("What the PC believes is plugged in: the games show its symbols. It changes at the next game.")},
+  {S_BUTTONS, TAB_CONTROLS, ROW_PAGE, N_("Buttons"),
+   N_("What each button of the Vita sends to the games. A game can have its own: triangle on its cover.")},
+  {S_DEAD_ZONE, TAB_CONTROLS, ROW_LIST, N_("Dead zone of the sticks"),
+   N_("What a stick does near its centre counts for nothing: for a stick that moves the game by itself.")},
   {S_TOUCH, TAB_CONTROLS, ROW_LIST, N_("Touch screen"), N_("What a finger on the screen does during the game.")},
   {S_REAR, TAB_CONTROLS, ROW_LIST, N_("Rear touch pad"),
    N_("The four buttons the Vita does not have. Its edges can be ignored: Advanced, Edges of the rear pad.")},
@@ -125,14 +133,16 @@ static const setting k_settings[] = {
    N_("After a loss, the PC repairs the picture without sending a full one, if its encoder can (NVIDIA).")},
   {S_REST, TAB_ADVANCED, ROW_SWITCH, N_("Tasks at rest"),
    N_("The tasks of the stream sleep until there is something to do: less work for the processor. Turn it off if a game freezes.")},
+  {S_SIGNAL, TAB_ADVANCED, ROW_SWITCH, N_("Decoder's signal"),
+   N_("On trial. The decoder says when a picture is ready instead of being asked every half millisecond: about 0.6 ms sooner. If the Vita refuses it, the game goes on without.")},
+  {S_DIRECT, TAB_ADVANCED, ROW_SWITCH, N_("Direct display"),
+   N_("On trial, for the Smooth display in 960 x 544. The pictures go to the screen without the graphics chip: about 5 ms sooner. Turn it off if a picture shows cut in two.")},
+  {S_TRY, TAB_ADVANCED, ROW_LIST, N_("Test an option"),
+   N_("At the next game: 3 minutes without it, 3 with it, 3 without. VitaMoon measures the delay and the smoothness, and says which is better when you leave the game.")},
   {S_SPEED, TAB_ADVANCED, ROW_SWITCH, N_("Full speed"),
    N_("Processor at 444 MHz during the game. It drains the battery faster, and the tests found no difference to be felt.")},
   {S_PC_SCREEN, TAB_ADVANCED, ROW_SWITCH, N_("Adapt the PC's screen"),
    N_("Lets Sunshine set the PC's screen to the size of the stream (its Display device options).")},
-  {S_SHOULDER, TAB_ADVANCED, ROW_SWITCH, N_("Swap L1 R1 and L2 R2"),
-   N_("L and R become the triggers, the rear pad sends L1 and R1. Turns the button file off.")},
-  {S_MAPPING, TAB_ADVANCED, ROW_SWITCH, N_("Button file"),
-   N_("Uses mappings/vita.conf, in the folder of VitaMoon. Turns the swap of L and R off.")},
   {S_PS, TAB_ADVANCED, ROW_SWITCH, N_("PS button to the PC"),
    N_("One press goes to the PC, for Steam's menu for example. Two quick ones: the home screen of the Vita.")},
   {S_SPRINT, TAB_ADVANCED, ROW_LIST, N_("Double tap to sprint"),
@@ -270,9 +280,10 @@ static bool *switch_of(int id) {
     case S_AT_ONCE: return &config.test_immediate_flip;
     case S_REPAIR: return &config.enable_ref_frame_invalidation;
     case S_REST: return &config.kernel_waits;
+    case S_SIGNAL: return &config.decoder_signal;
+    case S_DIRECT: return &config.direct_display;
     case S_SPEED: return &config.boost_clocks;
     case S_PC_SCREEN: return &config.sops;
-    case S_SHOULDER: return &config.swap_shoulder_buttons;
     case S_PS: return &config.enable_psbutton_capture;
     case S_AWAKE: return &config.disable_powersave;
     case S_LOG: return &config.save_debug_log;
@@ -281,15 +292,8 @@ static bool *switch_of(int id) {
 }
 
 static bool is_on(int id) {
-  if (id == S_MAPPING)
-    return config.mapping != NULL;
   const bool *b = switch_of(id);
   return b && *b;
-}
-
-static void drop_mapping(void) {
-  free(config.mapping);
-  config.mapping = NULL;
 }
 
 static void flip(int id) {
@@ -298,18 +302,6 @@ static void flip(int id) {
     *b = !*b;
   switch (id) {
     case S_CIRCLE: update_layout(); break;
-    case S_SHOULDER:
-      if (config.swap_shoulder_buttons)
-        drop_mapping();   /* one or the other */
-      break;
-    case S_MAPPING:
-      if (config.mapping) {
-        drop_mapping();
-      } else {
-        config.mapping = strdup("mappings/vita.conf");
-        config.swap_shoulder_buttons = false;
-      }
-      break;
     case S_LOG:
       log_set_detailed(config.save_debug_log);
       LOGI("app", "detailed log %s", config.save_debug_log ? "on" : "off");
@@ -346,6 +338,24 @@ static void values_of(int id, values *v) {
     case S_CONNECTION:
       add(v, 0, tr("At home"), tr("On the same network as the PC"), false, config.away);
       add(v, 1, tr("Away"), tr("By Internet, lower bitrate"), false, config.away);
+      break;
+    case S_LOUD: {
+      static const int k_levels[] = {100, 125, 150};
+      for (int i = 0; i < 3; i++) {
+        snprintf(v->text[i], sizeof(v->text[0]), "%d %%", k_levels[i]);
+        add(v, k_levels[i], i ? v->text[i] : tr("Off"), i ? NULL : tr("As the PC sends it"), false, config.sound_level);
+      }
+      break;
+    }
+    case S_TRY:
+      for (int i = 0; i < TRY_COUNT; i++)
+        add(v, i, option_test_name(i), NULL, false, option_test_asked());
+      break;
+    case S_DEAD_ZONE:
+      for (int i = 0; i <= STICK_DEAD_ZONE_MAX / 5; i++) {
+        snprintf(v->text[i], sizeof(v->text[0]), "%d %%", i * 5);
+        add(v, i * 5, i ? v->text[i] : tr("Off"), NULL, i == 0, config.stick_dead_zone);
+      }
       break;
     case S_LANGUAGE:
       for (int i = 0; i < LANG_COUNT; i++)
@@ -528,6 +538,13 @@ static void set_value(int id, int value) {
       config.language = value;
       i18n_set_language(value);
       break;
+    case S_LOUD: config.sound_level = value; break;
+    case S_DEAD_ZONE: config.stick_dead_zone = value; break;
+    case S_TRY:
+      option_test_ask((tried_option)value);
+      if (value)
+        kit_toast("%s", tr("The test starts with the next game."));
+      break;
     case S_STATS: config.stats_level = value; break;
     case S_WARNING: config.net_indicator = value; break;
     case S_DISPLAY: config.display_mode = value; break;
@@ -614,6 +631,10 @@ static const char *blocked(int id) {
 static void value_text(int id, char *out, size_t n) {
   if (id == S_CORNERS) {
     snprintf(out, n, "%s", config.enable_front_touchzones ? tr("On") : tr("Off"));
+    return;
+  }
+  if (id == S_BUTTONS) {
+    snprintf(out, n, "%s", buttons_all_name());
     return;
   }
   if (id == S_EDGES) {
@@ -1002,6 +1023,8 @@ static void choose(void) {
   }
   if (s->kind == ROW_SWITCH) {
     flip(s->id);
+  } else if (s->id == S_BUTTONS) {
+    buttons_sheet_all();
   } else if (s->kind == ROW_PAGE) {
     page_open(s->id == S_CORNERS ? PAGE_CORNERS : PAGE_EDGES);
     return;

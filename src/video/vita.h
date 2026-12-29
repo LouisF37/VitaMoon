@@ -38,5 +38,11 @@ void vitavideo_request_display_mode(int mode);
  * first one and during a pause. */
 uint32_t vitavideo_since_picture_ms(void);
 bool vitavideo_has_picture(void);
+/* The options on trial, during a stream (option_test.c): it starts with the
+ * settings. Refused: the stream goes on without it. */
+void vitavideo_use_signal(bool on);
+bool vitavideo_signal_refused(void);
+void vitavideo_use_direct(bool on);
+bool vitavideo_direct_refused(void);
 int vitavideo_initialized();
 

@@ -25,6 +25,7 @@
 #include "gui/shell.h"
 #include "check_host.h"
 #include "config.h"
+#include "option_test.h"
 
 extern unsigned long long preview_frozen_at;
 
@@ -84,6 +85,7 @@ typedef struct {
   const char *expect[MAX_ITEMS];   /* log lines in order; "text*" matches a start */
   bool away;                   /* the Away connection (config.away) */
   const char *external;        /* the PC's Internet address ("" when none) */
+  tried_option tries;          /* a test asked for before; it must be turned on at the end when it lasted */
   bool wifi_off;               /* the Vita has no Wi-Fi */
   bool can_wake;               /* its network address is known */
   const char *vita_ip;         /* the Vita is on another network */
@@ -221,6 +223,23 @@ static const journey k_journeys[] = {
    {{"games", {W, W, W, X}}},
    {{AT_PLAYING, 5000, DO_PC_ENDS, 1}},
    {"games", "open 192.168.1.24:47989", "start", "launch 1000", "connect", "stop", "games"}, .asked_before = true},
+
+  /* the test of an option: its result comes with the menus, and turns it on */
+  {"j_option_test", PC_IDLE,
+   {{"games", {X}}, {"alert", {X}}},
+   {{AT_PLAYING, 600000, DO_PC_ENDS, 1}},
+   {"games", "start", "launch 1000", "connect", "stop", "alert: Test of Decoder's signal", "games"}, .tries = TRY_SIGNAL},
+
+  {"j_option_test_cut_short", PC_IDLE,
+   {{"games", {X}}, {"alert", {X}}},
+   {{AT_PLAYING, 300000, DO_PC_ENDS, 1}},
+   {"games", "start", "launch 1000", "connect", "stop", "alert: Test of Decoder's signal", "games"}, .tries = TRY_SIGNAL},
+
+  /* the test goes on after a pause */
+  {"j_option_test_paused", PC_IDLE,
+   {{"games", {X}}, {"games", {X}}, {"alert", {X}}},
+   {{AT_PLAYING, 100000, DO_PAUSE}, {AT_PLAYING, 520000, DO_PC_ENDS, 1}},
+   {"games", "start", "launch 1000", "connect", "games", "stop", "alert: Test of Decoder's signal", "games"}, .tries = TRY_SIGNAL},
 
   {"j_lost_and_game_closed_meanwhile", PC_IDLE,
    {{"games", {X}}, {"alert", {X}}},
@@ -648,6 +667,8 @@ static void check(void) {
       preview_record("unexpected display %d in the settings file", saved.display_mode);
     remove(config_path);
   }
+  if (cur->tries && config.decoder_signal != !strstr(cur->name, "cut_short"))
+    preview_record("unexpected: signal %d", config.decoder_signal);
   if (cur->still_paired && (known_devices.count != 1 || !known_devices.devices[0].paired))
     preview_record("unexpected: the PC is no longer in the list");
   if (preview_stream_open() && connection_get_status() != LI_MINIMIZED)
@@ -720,6 +741,7 @@ bool journey_run(const char *name) {
       preview_fake_games();
     }
     preview_wifi_off = cur->wifi_off;
+    option_test_ask(cur->tries);
     bad_key(cur->bad_key);
     if (cur->saved_display) {
       static char path[] = PREVIEW_KEY_DIR "/vitamoon.conf";

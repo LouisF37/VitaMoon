@@ -1267,6 +1267,24 @@ static void emit_second(uint64_t t_us, uint64_t win_us, int vblanks) {
   update_overlay(&figures);
 }
 
+/* What the test of an option compares (option_test.c), copied once a second for
+ * the menus' thread: these counters are 64 bits wide, a write takes two steps. */
+static pthread_mutex_t totals_lock = PTHREAD_MUTEX_INITIALIZER;
+static stream_totals totals;
+
+bool stream_stats_totals(stream_totals *out) {
+  pthread_mutex_lock(&totals_lock);
+  *out = totals;
+  pthread_mutex_unlock(&totals_lock);
+  return s_running && out->ms > 0;
+}
+
+static void copy_totals(void) {
+  pthread_mutex_lock(&totals_lock);
+  totals = (stream_totals){sess_ms, sess_new_vis, sess_r2p_sum, sess_r2p_n};
+  pthread_mutex_unlock(&totals_lock);
+}
+
 /* Wakes up every second (in 100 ms steps so the session can stop quickly) and
  * counts the screen refreshes (vblanks) elapsed since the previous window.
  * A pthread, since it calls into moonlight-common-c, whose locks are pthread
@@ -1297,6 +1315,7 @@ static void *stats_thread_main(void *argp) {
     /* The count wraps at 16 bits (every 65536 refreshes, about 18 min 13 s:
      * seen as -65476 in sessions of 1.0.0-beta.11). */
     emit_second(now - t_start, now - t_prev, (vc - vc_prev) & 0xFFFF);
+    copy_totals();
     latency_test_poll();   /* a press-to-picture test that just ended: its result file */
     frame_trace_poll();    /* the finished lines of a frame trace */
     t_prev = now;
@@ -1319,6 +1338,7 @@ void stream_stats_session_start(int width, int height, int fps, uint32_t refresh
   sess_host_sum = sess_host_n = 0;
   sess_ms = sess_shown = sess_lost = sess_r2p_sum = sess_r2p_n = 0;
   sess_vblanks = sess_new_vis = sess_superseded = 0;
+  copy_totals();
   sess_late_arr = 0;
   s_summary_at = 0;
   sess_presses = sess_samples = sess_clean = 0;

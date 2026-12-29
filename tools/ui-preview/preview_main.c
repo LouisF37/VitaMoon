@@ -84,6 +84,33 @@ bool vitavideo_has_picture(void) { return preview_stream_open(); }
 uint32_t vitavideo_since_picture_ms(void) {
   return preview_stream_open() && preview_frozen_at ? (uint32_t)((sceKernelGetProcessTimeWide() - preview_frozen_at) / 1000) : 0;
 }
+/* The options on trial: with the signal the Vita is 2 ms quicker. */
+static bool fake_signal;
+static unsigned long long totals_from;
+static stream_totals fake_totals;
+void vitainput_buttons(const char *text) { if (text && text[0]) preview_record("buttons %s", text); }
+void vitavideo_use_signal(bool on) { fake_signal = on; }
+void vitavideo_use_direct(bool on) {}
+bool vitavideo_signal_refused(void) { return false; }
+bool vitavideo_direct_refused(void) { return true; }
+bool stream_stats_totals(stream_totals *out) {
+  unsigned long long now = sceKernelGetProcessTimeWide() / 1000;
+  if (!preview_stream_open()) {
+    totals_from = 0;
+    return false;
+  }
+  if (!totals_from) {
+    totals_from = now;
+    memset(&fake_totals, 0, sizeof(fake_totals));
+  }
+  unsigned long long ms = now - totals_from - fake_totals.ms;
+  fake_totals.ms += ms;
+  fake_totals.pictures += ms * 587 / 10000;
+  fake_totals.delay_n += ms * 6 / 100;
+  fake_totals.delay_us += ms * 6 / 100 * (fake_signal ? 27100 : 29100);
+  *out = fake_totals;
+  return true;
+}
 void LiRequestIdrFrame(void) { preview_record("whole picture"); }
 void vitavideo_request_display_mode(int mode) { preview_record("display %d", mode); }
 void stream_stats_on_conn_status(bool poor) {}
@@ -728,7 +755,11 @@ static void scenario_settings(void) {
   snap("settings_8_after_a_loss");
   PRESS(RTR);
   snap("settings_9_controls");
+  PRESS(DN, X);
+  snap("settings_9_buttons");
   PRESS(DN, DN, DN, X);
+  snap("settings_9_button");
+  PRESS(O, O, DN, DN, DN, DN, X);
   snap("settings_10_corners_off");
   PRESS(X, DN);
   snap("settings_11_corners_on");
@@ -740,9 +771,9 @@ static void scenario_settings(void) {
   snap("settings_14_theme");
   PRESS(O, RTR);
   snap("settings_15_advanced");
-  for (int i = 0; i < 14; i++) preview_press(DN);
+  for (int i = 0; i < 16; i++) preview_press(DN);
   snap("settings_16_advanced_end");
-  PRESS(X, X, DN, DN, X);
+  PRESS(X);
   snap("settings_17_edges");
   preview_wait(2);
   shell_run();

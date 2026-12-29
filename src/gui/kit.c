@@ -581,7 +581,7 @@ static void sheet_hints(void) {
 }
 
 #define SHEET_HEAD_H  28
-#define SHEET_ROWS    16
+#define SHEET_ROWS    20
 
 static bool sheet_takes(sheet_kind k) {
   return k != SHEET_HEADING && k != SHEET_GAP;

@@ -169,6 +169,15 @@ int main(void) {
   menu_open = false;
   the_pad.buttons = 0;
   pass(2);
+  the_pad.buttons = SCE_CTRL_TRIANGLE;
+  pass(1);
+  CHECK(buttons_held == Y_FLAG, "triangle alone: neither the touch pad nor the paddles");
+  vitainput_buttons("ecdbfghijkpqlmno");   /* cross and triangle the other way round */
+  pass(1);
+  CHECK(buttons_held == A_FLAG, "the buttons chosen by the user");
+  vitainput_buttons("");
+  the_pad.buttons = 0;
+  pass(1);
 
   finger(0, 40, 500, 1);
   pass(2);

@@ -146,15 +146,22 @@ typedef struct {
   int id;
   int display;    /* DISPLAY_MODE_*, 0: as everywhere */
   int kbps;       /* 0: as everywhere */
+  char buttons[20];   /* what each button sends (input/buttons.h, since 2.1); "": as everywhere */
 } game_options;
+
+/* Something of its own: else it is not kept. */
+static inline bool game_options_any(const game_options *o) {
+  return o->display || o->kbps || o->buttons[0];
+}
 
 static inline bool game_options_parse(const char *line, game_options *o) {
   memset(o, 0, sizeof(*o));
-  if (sscanf(line, "%d\t%d\t%d", &o->id, &o->display, &o->kbps) != 3 || o->id == 0)
+  /* the versions before read the first three alone */
+  if (sscanf(line, "%d\t%d\t%d\t%19[a-z]", &o->id, &o->display, &o->kbps, o->buttons) < 3 || o->id == 0)
     return false;
   if (o->display < 0 || o->display > 2)   /* 3 was Paced, until 2.0.0-rc.3 */
     o->display = 0;
   if (o->kbps != 0 && (o->kbps < 500 || o->kbps > 50000))
     o->kbps = 0;
-  return o->display || o->kbps;
+  return game_options_any(o);
 }

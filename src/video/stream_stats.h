@@ -15,6 +15,7 @@
  */
 #pragma once
 
+#include "../option_test_logic.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -99,6 +100,8 @@ typedef struct {
   bool away;
 } start_times;
 void stream_stats_set_start(const start_times *t);
+/* Since the start of the stream, once a second; false when none runs. */
+bool stream_stats_totals(stream_totals *out);
 bool stream_stats_read_last(int app_id, stream_last_session *out);
 
 /* Draws the figures of the last second, in the top right corner: one line, or
