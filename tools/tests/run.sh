@@ -89,7 +89,7 @@ mcc="$root/third_party/moonlight-common-c/src"
 $cc -w -DHAS_SOCKLEN_T -DLC_POSIX -I"$here" -I"$mcc" -I"$root/third_party/enet/include" "$here/test_rtsp.c" \
     "$mcc/RtspParser.c" "$mcc/Platform.c" "$mcc/PlatformSockets.c" "$mcc/PlatformCrypto.c" \
     "$root"/third_party/enet/*.c -lcrypto -lpthread -o "$out/test_rtsp"
-$cc -w -D__vita__ -DHAS_SOCKLEN_T -include "$out/inc/psp2/kernel/threadmgr.h" -I"$here" -I"$out/inc" -I"$mcc" \
+$cc -w -D_GNU_SOURCE -D__vita__ -DHAS_SOCKLEN_T -include "$out/inc/psp2/kernel/threadmgr.h" -I"$here" -I"$out/inc" -I"$mcc" \
     -I"$root/third_party/enet/include" "$here/test_waits.c" "$mcc/Platform.c" "$mcc/LinkedBlockingQueue.c" \
     -lpthread -o "$out/test_waits"
 $cc -D__vita__ -I"$here" -I"$out/inc" -I"$root/libgamestream" "$here/test_identity.c" "$root/libgamestream/identity.c" \
