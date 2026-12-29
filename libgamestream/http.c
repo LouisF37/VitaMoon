@@ -23,6 +23,7 @@
 #include <stdbool.h>
 #include <string.h>
 #include <curl/curl.h>
+#include <errno.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <psp2/kernel/processmgr.h>
@@ -150,6 +151,32 @@ static bool (*cancel_of_this_thread(void))(void) {
   return cancel;
 }
 
+static volatile http_failure last_failure = HTTP_SILENT;
+
+http_failure http_last_failure(void) {
+  return last_failure;
+}
+
+/* The numbers of the Vita's network, which curl reads from the socket as they
+ * are; those of the C library are others. */
+#define VITA_ENETDOWN 50
+#define VITA_ENETUNREACH 51
+#define VITA_ECONNREFUSED 61
+
+/* Only what is certain: a PC asleep, or one behind a box that drops the
+ * packets, is silent whatever the system calls it. */
+static http_failure failure_of(CURLcode res, long os_error) {
+  if (res == CURLE_OPERATION_TIMEDOUT)
+    return HTTP_SILENT;
+  if (res != CURLE_COULDNT_CONNECT)
+    return HTTP_BROKEN;
+  if (os_error == ECONNREFUSED || os_error == VITA_ECONNREFUSED)
+    return HTTP_REFUSED;
+  if (os_error == ENETUNREACH || os_error == ENETDOWN || os_error == VITA_ENETUNREACH || os_error == VITA_ENETDOWN)
+    return HTTP_NO_WAY;
+  return HTTP_SILENT;
+}
+
 int http_request_timeout(char* url, PHTTP_DATA data, long timeout_s) {
   bool (*cancel)(void) = cancel_of_this_thread();
   if (cancel)
@@ -231,7 +258,10 @@ static int http_request_unlocked(char* url, PHTTP_DATA data, long timeout_s) {
     return GS_CANCELLED;
   } else if(res != CURLE_OK) {
     gs_error = curl_easy_strerror(res);
-    LOGW("http", "%s failed after %u ms: %s", what, ms, gs_error);
+    long os_error = 0;
+    curl_easy_getinfo(curl, CURLINFO_OS_ERRNO, &os_error);
+    last_failure = failure_of(res, os_error);
+    LOGW("http", "%s failed after %u ms: %s (system %ld)", what, ms, gs_error, os_error);
     return GS_FAILED;
   } else if (data->memory == NULL) {
     return GS_OUT_OF_MEMORY;

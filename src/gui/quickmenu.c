@@ -8,6 +8,7 @@
 #include "quickmenu_logic.h"
 #include "theme.h"
 #include "guilib.h"
+#include "gamesay.h"
 #include "netwarn.h"
 #include "say.h"
 #include "settings.h"
@@ -62,6 +63,7 @@ void quickmenu_set_context(const char *host, const char *game) {
   char sample[200];
   snprintf(sample, sizeof(sample), "%s 0123456789 \xC2\xB7 %s %s %%:", host_name, tr("%u min"), tr("Good connection"));
   theme_prepare_text(TS_SMALL, sample);
+  gamesay_prepare();
   netwarn_prepare_text();   // the connection warning, drawn over the game (video/vita.c)
   latency_test_prepare_text();
 }

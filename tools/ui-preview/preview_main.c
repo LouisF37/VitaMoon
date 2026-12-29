@@ -47,6 +47,8 @@
 #include "sessions.h"
 #include "udp_sniffer_vita.h"
 #include "video/stream_stats.h"
+#include "gui/gamesay.h"
+#include "http.h"
 #include "input/vita.h"
 #include <sys/stat.h>
 
@@ -75,6 +77,14 @@ void vitapower_start(void) {}
 void vitapower_stop(void) {}
 void vitavideo_show_poor_net_indicator(void) {}
 void vitavideo_hide_poor_net_indicator(void) {}
+/* The pictures of the stream: they come from the start of the stream on, until a
+ * journey stops them (DO_FREEZE). */
+unsigned long long preview_frozen_at;
+bool vitavideo_has_picture(void) { return preview_stream_open(); }
+uint32_t vitavideo_since_picture_ms(void) {
+  return preview_stream_open() && preview_frozen_at ? (uint32_t)((sceKernelGetProcessTimeWide() - preview_frozen_at) / 1000) : 0;
+}
+void LiRequestIdrFrame(void) { preview_record("whole picture"); }
 void vitavideo_request_display_mode(int mode) { preview_record("display %d", mode); }
 void stream_stats_on_conn_status(bool poor) {}
 void save_device_info(const device_info_t *info) {}
@@ -170,6 +180,7 @@ const char *report_address(void) { return "http://192.168.1.50:8080/k7f3qx"; }
 size_t report_size(void) { return 912000; }
 void report_stop(void) {}
 /* A stream counts as a session of 42 minutes, without a cut. */
+void stream_stats_set_start(const start_times *t) { preview_record("first picture"); }
 void stream_stats_set_app(int app_id, const char *name, const char *pc, int kbps) {
   session_entry e;
   memset(&e, 0, sizeof(e));
@@ -317,6 +328,13 @@ update_state update_get_state(void) {
 update_failure update_why(void) {
   return fake_update_is("damaged") ? UPDATE_DAMAGED : fake_update_is("stuck") ? UPDATE_NOT_WRITTEN : UPDATE_NO_ANSWER;
 }
+void update_confirm(void) {}
+bool update_just_back(void) { return fake_update_is("back"); }
+bool update_room(unsigned *free_mb, unsigned *needed_mb) {
+  *free_mb = fake_update_is("full") ? 11 : 23456;
+  *needed_mb = 16;
+  return *free_mb >= *needed_mb;
+}
 const update_offer *update_offered(void) {
   static update_offer o = {.version = "2.1.0", .date = "2027-01-10", .size = 3812711};
   snprintf(o.notes, sizeof(o.notes), "%s", config.language == LANG_FR ?
@@ -371,18 +389,19 @@ typedef struct {
   bool away;
   const char *marks;
   int sound;   /* gaps in the sound, -1: not known */
+  int battery, held, start_ms;   /* -1, -1, 0: not known */
 } fake_session;
 
 static void fake_sessions(void) {
   static const fake_session k_sessions[] = {
-    {"2026-10-02 18:00", 1003, "DuckStation", 540, 571, 980, 0, 12, -1, 0, -1, false, "", -1},
-    {"2026-11-10 18:05", 1006, "Hollow Knight", 2460, 430, 402, 6100, 4, 0, 0, 71, false, "", 3},
-    {"2026-11-12 21:15", 1007, "Celeste", 1500, 566, 455, 4900, 81, 9, 5200, 38, false, "cc...c........c..s...c.....c", 22},
+    {"2026-10-02 18:00", 1003, "DuckStation", 540, 571, 980, 0, 12, -1, 0, -1, false, "", -1, -1, -1, 0},
+    {"2026-11-10 18:05", 1006, "Hollow Knight", 2460, 430, 402, 6100, 4, 0, 0, 71, false, "", 3, -1, -1, 0},
+    {"2026-11-12 21:15", 1007, "Celeste", 1500, 566, 455, 4900, 81, 9, 5200, 38, false, "cc...c........c..s...c.....c", 22, 6, 4, 5100},
     {"2026-11-13 23:13", 1000, "Final Fantasy IX", 720, 412, 581, 4100, 212, 14, 21400, 66, false,
-     "..c..C.c.C...cC..c.C.CC..c...C..c", 41},
-    {"2026-11-14 21:10", 1002, "Chrono Cross", 4320, 581, 433, 5200, 31, 8, 6900, 70, true, "....c...c.....c...c", 9},
-    {"2026-11-14 22:40", 1001, "Final Fantasy VIII", 3900, 584, 409, 5900, 3, 0, 0, 64, false, "........ss.........s........ss.........s", 180},
-    {"2026-11-15 19:46", 1000, "Final Fantasy IX", 2520, 586, 412, 5900, 3, 1, 420, 64, false, ".........................c", 2},
+     "..c..C.c.C...cC..c.C.CC..c...C..c", 41, 3, 2, 6400},
+    {"2026-11-14 21:10", 1002, "Chrono Cross", 4320, 581, 433, 5200, 31, 8, 6900, 70, true, "....c...c.....c...c", 9, 17, 71, 5300},
+    {"2026-11-14 22:40", 1001, "Final Fantasy VIII", 3900, 584, 409, 5900, 3, 0, 0, 64, false, "........ss.........s........ss.........s", 180, 15, 20, 4900},
+    {"2026-11-15 19:46", 1000, "Final Fantasy IX", 2520, 586, 412, 5900, 3, 1, 420, 64, false, ".........................c", 2, 9, 12, 4600},
   };
   for (int i = 0; i < (int)(sizeof(k_sessions) / sizeof(k_sessions[0])); i++) {
     const fake_session *k = &k_sessions[i];
@@ -398,6 +417,9 @@ static void fake_sessions(void) {
     e.kbps = (unsigned)k->kbps;
     e.lost = (unsigned)k->lost;
     e.sound = k->sound;
+    e.battery = k->battery;
+    e.held = k->held;
+    e.start_ms = k->start_ms;
     e.cuts = k->cuts;
     e.frozen_ms = (unsigned)k->frozen_ms;
     e.signal = k->signal;
@@ -1009,6 +1031,43 @@ static void scenario_net_warning(void) {
   }
 }
 
+/* What is said over the game: the menu told about once, the battery. */
+static void scenario_gamesay(void) {
+  static const char *const k_snaps[] = {"say_1_menu", "say_2_battery", "say_3_battery_low"};
+  char text[3][160];
+  snprintf(text[0], sizeof(text[0]), tr("Menu of the game: %s"), "L + R + SELECT");
+  snprintf(text[1], sizeof(text[1]), tr("Battery: %d %% left"), 15);
+  snprintf(text[2], sizeof(text[2]), tr("Battery: %d %% left. Save your game."), 5);
+  vita2d_texture *game = game_picture();
+  gamesay_prepare();
+  for (int i = 0; i < 3; i++) {
+    preview_wait(30);
+    preview_snap(k_snaps[i]);
+  }
+  for (int f = 0; f < 100; f++) {
+    if (f % 30 == 1 && f < 90)
+      gamesay(text[f / 30], 3000);
+    ui_start();
+    if (game)
+      vita2d_draw_texture_scale(game, 0, 0, 960.0f / 840.0f, 544.0f / 500.0f);
+    gamesay_draw();
+    ui_end();
+  }
+}
+
+/* Why a PC does not answer, as far as it is known. */
+static void scenario_messages_silent(void) {
+  fake_all();
+  preview_pc.answers = false;
+  preview_pc.failure = HTTP_REFUSED;
+  PRESS(X);
+  preview_wait(40);
+  snap("message_6_sunshine");
+  PRESS(O);
+  preview_wait(20);
+  shell_run();
+}
+
 /* The moving sky, 12 s on Games (PREVIEW_FRAMES=<folder> for a video,
  * PREVIEW_TIME_SCALE to see the path of the stars faster, PREVIEW_SKY_SPEED=1..4
  * and PREVIEW_SKY_ANTICLOCKWISE=1 for the other speeds and the other way). */
@@ -1073,6 +1132,7 @@ static const struct {
   {"start", scenario_start}, {"messages", scenario_messages}, {"messages_start", scenario_messages_start},
   {"messages_other", scenario_messages_other}, {"messages_pairing", scenario_messages_pairing}, {"messages_keyboard", scenario_messages_keyboard}, {"first_launch", scenario_first_launch},
   {"add_pc", scenario_add_pc_screens}, {"quickmenu", scenario_quickmenu}, {"net_warning", scenario_net_warning},
+  {"gamesay", scenario_gamesay}, {"messages_silent", scenario_messages_silent},
   {"sky", scenario_sky}, {"tour", scenario_tour}, {"tour_next", scenario_tour_next},
 };
 

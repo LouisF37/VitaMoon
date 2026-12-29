@@ -855,6 +855,23 @@ int gs_quit_app(PSERVER_DATA server) {
   return ret;
 }
 
+static unsigned opened = 0;
+
+unsigned gs_opened(void) {
+  return opened;
+}
+
+void gs_move_server(PSERVER_DATA to, PSERVER_DATA from) {
+  free((char *)to->serverInfo.serverInfoAppVersion);
+  free((char *)to->serverInfo.serverInfoGfeVersion);
+  free((char *)to->serverInfo.rtspSessionUrl);
+  free(to->gpuType);
+  free(to->gsVersion);
+  xml_free_modelist(to->modes);
+  *to = *from;
+  memset(from, 0, sizeof(*from));
+}
+
 int gs_init(PSERVER_DATA server, char *address, unsigned short httpPort, const char *keyDirectory, int log_level, bool unsupported) {
   mkdirtree(keyDirectory);
   if (load_unique_id(keyDirectory) != GS_OK)
@@ -865,6 +882,7 @@ int gs_init(PSERVER_DATA server, char *address, unsigned short httpPort, const c
     return ret;
 
   http_init(identity.cert_pem, identity.key_pem, log_level);
+  opened++;
 
   // The strings of the PC opened before (read by libgamestream, so its own)
   free((char *)server->serverInfo.serverInfoAppVersion);

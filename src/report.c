@@ -116,6 +116,8 @@ static void read_files(void) {
   }
   sceIoDclose(d);
   qsort(r.file, (size_t)r.count, sizeof(r.file[0]), by_name);
+  if (r.count && r.count < FILES_MAX)   /* how long the last starts took, to compare with */
+    snprintf(r.file[r.count++].name, sizeof(r.file[0].name), "%s", "starts.csv");
 
   size_t total = 0;
   int kept = 0;

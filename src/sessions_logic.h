@@ -41,6 +41,9 @@ typedef struct {
   int cuts;                       /* of SESSION_CUT_MS or more; -1: not known */
   unsigned frozen_ms;             /* all the cuts together */
   int signal;                     /* Wi-Fi signal, %; -1: not known */
+  int battery;                    /* % of the battery used (since 2.1); -1: not known, or on its charger */
+  int held;                       /* % of the time at the limit of the bitrate (since 2.1); -1: not known */
+  int start_ms;                   /* from the press to the first picture (since 2.1); 0: not known */
   bool away;
   char marks[SESSION_MARKS + 1];  /* '.': nothing, 's': the sound only, 'c': a cut, 'C': over a second; "" when not known */
   char pc[64];
@@ -59,10 +62,14 @@ static inline void session_copy(char *out, size_t n, const char *text) {
 
 static inline int session_format(const session_entry *s, char *out, size_t n) {
   /* "60@8000", "7+180": the versions before read the 60 and the 7, and leave the rest */
-  char asked[32], lost[32];
+  char asked[32], lost[32], played[64];
+  if (s->battery >= 0 || s->held >= 0 || s->start_ms > 0)   /* "2520;8;60;5200": the same */
+    snprintf(played, sizeof(played), "%u;%d;%d;%d", s->seconds, s->battery, s->held, s->start_ms);
+  else
+    snprintf(played, sizeof(played), "%u", s->seconds);
   snprintf(lost, sizeof(lost), s->sound >= 0 ? "%u+%d" : "%u", s->lost, s->sound);
   snprintf(asked, sizeof(asked), s->asked_kbps > 0 ? "%d@%d" : "%d", s->asked_fps, s->asked_kbps);
-  int w = snprintf(out, n, "%s\t%d\t%u\t%d\t%s\t%d\t%u\t%s\t%d\t%u\t%d\t%d\t%s\t%s\t%s\n", s->when, s->id, s->seconds,
+  int w = snprintf(out, n, "%s\t%d\t%s\t%d\t%s\t%d\t%u\t%s\t%d\t%u\t%d\t%d\t%s\t%s\t%s\n", s->when, s->id, played,
                    s->fps_x10, asked, s->delay_x10, s->kbps, lost, s->cuts, s->frozen_ms, s->signal,
                    s->away ? 1 : 0, s->marks[0] ? s->marks : "-", s->pc[0] ? s->pc : "-", s->name);
   return w > 0 && (size_t)w < n ? w : -1;
@@ -88,6 +95,11 @@ static inline bool session_parse(char *line, session_entry *s) {
   session_copy(s->when, sizeof(s->when), field[0]);
   s->id = atoi(field[1]);
   s->seconds = (unsigned)strtoul(field[2], NULL, 10);
+  s->battery = s->held = -1;
+  if (sscanf(field[2], "%*u;%d;%d;%d", &s->battery, &s->held, &s->start_ms) != 3) {
+    s->battery = s->held = -1;
+    s->start_ms = 0;
+  }
   s->fps_x10 = atoi(field[3]);
   s->asked_fps = atoi(field[4]);
   const char *kbps = strchr(field[4], '@');
@@ -197,6 +209,8 @@ static inline void session_join(const session_entry *a, const session_entry *b, 
   r.sound = a->sound < 0 || b->sound < 0 ? -1 : a->sound + b->sound;
   r.cuts = a->cuts < 0 || b->cuts < 0 ? -1 : a->cuts + b->cuts;
   r.frozen_ms = a->frozen_ms + b->frozen_ms;
+  r.battery = a->battery < 0 || b->battery < 0 ? -1 : a->battery + b->battery;
+  r.held = a->held < 0 ? b->held : b->held < 0 ? a->held : session_mean(a->held, a->seconds, b->held, b->seconds);
   r.signal = a->signal < 0 ? b->signal : b->signal < 0 ? a->signal : session_mean(a->signal, a->seconds, b->signal, b->seconds);
   r.marks[0] = 0;
   if (a->marks[0] && b->marks[0] && r.seconds) {
@@ -236,12 +250,33 @@ static inline session_rating session_rate(const session_entry *s) {
   return SESSION_GOOD;
 }
 
+/* What Sunshine leaves to the pictures of the bitrate it is asked for: the
+ * error correction (20 %), the sound and the rest are taken off (its
+ * src/nvhttp.cpp and src/stream.cpp). */
+static inline unsigned session_picture_kbps(unsigned asked) {
+  unsigned k = asked * 4 / 5;
+  k -= k / 5 < 96 ? k / 5 : 96;
+  k -= k / 10 < 500 ? k / 10 : 500;
+  return k;
+}
+
+/* A second that used nearly all of it: the pictures could have been sharper.
+ * On the recordings of December 2026 a fight or a walk stays there, a still
+ * menu far below. */
+static inline bool session_second_held(unsigned kbps, unsigned asked) {
+  return asked > 0 && kbps * 10ull >= session_picture_kbps(asked) * 9ull;
+}
+
+#define SESSION_HELD_PCT 40           /* from there on, worth saying */
+#define SESSION_HELD_MAX_KBPS 12000   /* more brought nothing visible on the Vita's screen */
+
 /* The one sentence worth saying about it. */
 typedef enum {
   SESSION_SAY_NOTHING_KNOWN,   /* an older session: no timeline was kept */
   SESSION_SAY_FINE,            /* no cut at all */
   SESSION_SAY_SOUND,           /* the picture was good, the sound was not */
   SESSION_SAY_FINE_CUTS,       /* good, with a few short cuts */
+  SESSION_SAY_HELD,            /* good, but the bitrate kept the picture from being sharper */
   SESSION_SAY_FAR,             /* the signal was weak: closer to the box */
   SESSION_SAY_AWAY,            /* away: a lower bitrate */
   SESSION_SAY_WIFI,            /* cuts with a good signal: another channel */
@@ -256,6 +291,8 @@ static inline session_say session_advice(const session_entry *s) {
   if (r == SESSION_GOOD) {
     if (s->sound > 0 && (long long)s->sound * 600 / over >= 10)   /* once a minute: it is heard */
       return SESSION_SAY_SOUND;
+    if (s->held >= SESSION_HELD_PCT && s->asked_kbps > 0 && s->asked_kbps < SESSION_HELD_MAX_KBPS)
+      return SESSION_SAY_HELD;
     return s->cuts ? SESSION_SAY_FINE_CUTS : SESSION_SAY_FINE;
   }
   bool cut_often = (long long)s->cuts * 6000 / over > 20 || s->frozen_ms / s->seconds > 6;

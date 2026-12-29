@@ -234,6 +234,7 @@ static int s_app_id = 0;
 static SceDateTime s_start_time;
 static volatile uint64_t s_start_us = 0;   /* process clock at the start of the stream */
 static uint64_t s_start_li_us = 0;         /* LiGetMicroseconds() then */
+static uint64_t sess_host_sum, sess_host_n;
 static uint64_t sess_ms, sess_shown, sess_lost, sess_r2p_sum, sess_r2p_n;
 static char s_info_path[640];   /* the session's .txt, completed at the end */
 
@@ -243,6 +244,11 @@ static char s_info_path[640];   /* the session's .txt, completed at the end */
 #define MARKS_MAX (4 * 3600 / MARK_S)     /* four hours; what comes after adds to the last one */
 static char s_app_name[96], s_app_pc[64];
 static volatile bool s_paused = false;
+static uint32_t play_seconds, play_held;          /* seconds counted, those at the limit of the bitrate */
+static int battery_from = -1, battery_used = 0;   /* since the start or the resume; before the last pause */
+static bool battery_known = false;
+static int s_start_ms = 0;
+static start_times s_start;                /* .all 0: none to write */
 static uint64_t play_ms, play_shown, play_r2p_sum, play_r2p_n, play_bytes, play_lost, play_signal_sum, play_signal_n;
 static uint32_t play_sound;                /* the sound ran out this many times... */
 static uint32_t mark_sound;                /* ... and in the current mark */
@@ -997,10 +1003,29 @@ static void add_played(uint32_t win_ms, uint32_t shown, uint32_t lost, uint64_t 
   play_r2p_sum += r2p_sum;
   play_r2p_n += r2p_n;
   play_bytes += bytes;
+  if (win_ms > 0) {
+    play_seconds++;
+    play_held += session_second_held((unsigned)((uint64_t)bytes * 8 / win_ms), (unsigned)s_asked_kbps);
+  }
+  if (scePowerIsBatteryCharging())
+    battery_known = false;
   if (signal >= 0) {
     play_signal_sum += (unsigned)signal;
     play_signal_n++;
   }
+}
+
+/* The charge used so far; -1 once the Vita was on its charger. */
+static int battery_so_far(void) {
+  if (!battery_known)
+    return -1;
+  int now = scePowerGetBatteryLifePercent();
+  int used = battery_used + (battery_from >= 0 && now >= 0 && !s_paused ? battery_from - now : 0);
+  return used < 0 ? 0 : used;
+}
+
+static void battery_count_from_now(void) {
+  battery_from = scePowerGetBatteryLifePercent();
 }
 
 session_rating stream_stats_rating(void) {
@@ -1036,6 +1061,10 @@ static void save_played(void) {
   s.cuts = (int)play_cuts;
   s.frozen_ms = play_cut_ms;
   s.signal = play_signal_n ? (int)(play_signal_sum / play_signal_n) : -1;
+  s.battery = battery_so_far();
+  s.held = play_seconds ? (int)(play_held * 100 / play_seconds) : -1;
+  s.start_ms = s_start_ms;
+  s_start_ms = 0;
   s.away = config.away;
   session_squeeze(play_marks, play_mark_count, s.marks);
   snprintf(s.pc, sizeof(s.pc), "%s", s_app_pc);
@@ -1158,6 +1187,8 @@ static void emit_second(uint64_t t_us, uint64_t win_us, int vblanks) {
   s_min.kbps += kbps;
   s_min.rtt += rtt;
   s_min.host_us += host.avg;
+  sess_host_sum += (uint64_t)host.avg * host.n;
+  sess_host_n += host.n;
   s_min.dec_us += dec.avg;
   s_min.r2p_us += r2p.avg;
   if (r2p.max > s_min.r2p_max_us)
@@ -1285,6 +1316,7 @@ void stream_stats_session_start(int width, int height, int fps, uint32_t refresh
   c.host_min_us = UINT32_MAX;
   memset(r2p_sec, 0, sizeof(r2p_sec));
   memset(slack_sec, 0, sizeof(slack_sec));
+  sess_host_sum = sess_host_n = 0;
   sess_ms = sess_shown = sess_lost = sess_r2p_sum = sess_r2p_n = 0;
   sess_vblanks = sess_new_vis = sess_superseded = 0;
   sess_late_arr = 0;
@@ -1292,6 +1324,10 @@ void stream_stats_session_start(int width, int height, int fps, uint32_t refresh
   sess_presses = sess_samples = sess_clean = 0;
   sess_stalls = sess_stall_ms = sess_stall_lost = sess_stall_max_ms = 0;
   play_ms = play_shown = play_r2p_sum = play_r2p_n = play_bytes = play_lost = play_signal_sum = play_signal_n = 0;
+  play_seconds = play_held = 0;
+  battery_used = 0;
+  battery_known = scePowerGetBatteryLifePercent() > 0;
+  battery_count_from_now();
   play_cuts = play_cut_ms = 0;
   play_sound = mark_sound = 0;
   play_sound_known = config.low_latency_audio;
@@ -1459,6 +1495,34 @@ static void write_summary(const char *heading, bool at_pause) {
   }
 }
 
+#define STARTS_MAX (64 * 1024)
+
+/* The line of this stream in starts.csv. */
+static void write_start(void) {
+  if (!s_start.all || sess_ms < 10000 || !s_dir[0])
+    return;
+  char path[640], line[256];
+  snprintf(path, sizeof(path), "%s/starts.csv", s_dir);
+  SceIoStat st;
+  memset(&st, 0, sizeof(st));
+  bool fresh = sceIoGetstat(path, &st) < 0 || st.st_size > STARTS_MAX;
+  SceUID fd = sceIoOpen(path, SCE_O_WRONLY | SCE_O_CREAT | (fresh ? SCE_O_TRUNC : SCE_O_APPEND), 0777);
+  if (fd < 0)
+    return;
+  if (fresh)
+    write_fd(fd, "stream;version;away;resumed;told_before;all_ms;found_ms;started_ms;running_ms;picture_ms;seconds;"
+                 "fps_x10;r2p_us;press_first_p50_us;host_us\n");
+  uint32_t press = h_press_first.n ? hist_percentile(&h_press_first, 50) : 0;
+  snprintf(line, sizeof(line), "%s;%s;%d;%d;%d;%u;%u;%u;%u;%u;%u;%u;%u;%u;%u\n", s_stamp, VERSION_TEXT, s_start.away,
+           s_start.resumed, s_start.told_before, s_start.all, s_start.found, s_start.started, s_start.running,
+           s_start.picture, (unsigned)(sess_ms / 1000), (unsigned)(sess_shown * 10000 / sess_ms),
+           (unsigned)(sess_r2p_n ? sess_r2p_sum / sess_r2p_n : 0), (unsigned)(press == UINT32_MAX ? 0 : press),
+           (unsigned)(sess_host_n ? sess_host_sum / sess_host_n : 0));
+  write_fd(fd, line);
+  sceIoClose(fd);
+  s_start.all = 0;
+}
+
 void stream_stats_session_end(void) {
   bool was_running = s_running;
   /* The stream died in silence: the wait for its end was a cut as well. */
@@ -1490,6 +1554,7 @@ void stream_stats_session_end(void) {
   s_overlay_valid = false;
   latency_test_poll();   /* a test stopped by the end of the stream: what it measured */
   if (was_running) {
+    write_start();
     minute_log("last");
     if (sess_ms >= 1000) {
       LOGI("stats", "whole stream %u s: %.1f frames shown a second, %u lost, to screen %.1f ms on average",
@@ -1526,6 +1591,9 @@ void stream_stats_on_pause(void) {
   if (s_info_path[0])
     write_summary("summary at the pause (in case VitaMoon is closed while paused; replaced by the whole session's "
                   "at the end of the stream)", true);
+  int used = battery_so_far();
+  if (used >= 0)
+    battery_used = used;
   s_paused = true;
   save_played();
   LOGI("stats", "summary written at the pause, %u s into the stream", (unsigned)(sess_ms / 1000));
@@ -1533,6 +1601,12 @@ void stream_stats_on_pause(void) {
 
 void stream_stats_on_resume(void) {
   s_paused = false;
+  battery_count_from_now();
+}
+
+void stream_stats_set_start(const start_times *t) {
+  s_start = *t;
+  s_start_ms = (int)t->all;
 }
 
 uint32_t stream_stats_elapsed_s(void) {

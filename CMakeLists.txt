@@ -121,6 +121,7 @@ add_executable(${PROJECT_NAME}.elf
 	src/platform.c
 	src/device.c
 	src/route.c
+	src/wifi_rate.c
 	src/net_address.c
 	src/check_dir.c
 	src/wake_on_lan.c
@@ -151,6 +152,7 @@ add_executable(${PROJECT_NAME}.elf
 	src/gui/add_pc.c
 	src/gui/quickmenu.c
 	src/gui/netwarn.c
+	src/gui/gamesay.c
 	src/input/vita.c
 	src/input/shortcuts.c
 	src/power/vita.c

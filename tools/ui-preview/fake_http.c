@@ -21,6 +21,7 @@
 
 extern const char *gs_error;
 
+http_failure http_last_failure(void) { return preview_pc.failure; }
 int http_init(const char *cert_pem, const char *key_pem, int logLevel) { return GS_OK; }
 void http_set_reuse(bool reuse) {}
 void http_cleanup(void) {}

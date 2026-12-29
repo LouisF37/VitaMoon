@@ -89,6 +89,16 @@ typedef struct {
  * sessions (src/sessions.h) when the stream ends or is paused. */
 void stream_stats_set_app(int app_id, const char *name, const char *pc, int kbps);
 void stream_stats_on_resume(void);
+/* From the press on the game to its first picture, ms: the whole, then its
+ * parts. For the session, and for <data>/stats/starts.csv: one line a stream,
+ * to see whether some starts of the PC give a longer delay than others. */
+typedef struct {
+  unsigned all, found, started, running, picture;
+  bool told_before;      /* the PC had just answered: not asked again */
+  bool resumed;          /* the game was already open on the PC */
+  bool away;
+} start_times;
+void stream_stats_set_start(const start_times *t);
 bool stream_stats_read_last(int app_id, stream_last_session *out);
 
 /* Draws the figures of the last second, in the top right corner: one line, or

@@ -80,6 +80,18 @@ int main(void) {
   double took = now_s() - began;
   CHECK(ret == GS_FAILED && took > 1.8 && took < 3.5 && drawn > 0, "the menus are not concerned: 2 s asked, 2 s waited");
 
+  CHECK(http_last_failure() == HTTP_SILENT, "nobody answered: silent");
+  int closed = socket(AF_INET, SOCK_STREAM, 0);   /* a port nobody listens to */
+  struct sockaddr_in free_at = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+  socklen_t free_n = sizeof(free_at);
+  bind(closed, (struct sockaddr *)&free_at, free_n);
+  getsockname(closed, (struct sockaddr *)&free_at, &free_n);
+  close(closed);
+  char refused[100];
+  snprintf(refused, sizeof(refused), "http://127.0.0.1:%d/serverinfo?a=b", ntohs(free_at.sin_port));
+  ret = http_request_timeout(refused, data, 2);
+  CHECK(ret != GS_OK && http_last_failure() == HTTP_REFUSED, "the port is closed: the PC is there, not Sunshine");
+
   /* away: what is given to the connection is given to the whole request */
   http_set_connect_timeout(HTTP_CONNECT_HOME_S + 1);
   began = now_s();

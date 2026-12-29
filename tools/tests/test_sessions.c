@@ -16,6 +16,7 @@ static session_entry make(const char *when, int id, unsigned seconds, int cuts) 
   s.kbps = 5900;
   s.lost = 3;
   s.sound = 4;
+  s.battery = s.held = -1;
   s.cuts = cuts;
   s.frozen_ms = (unsigned)cuts * 400;
   s.signal = 64;
@@ -65,6 +66,21 @@ static void test_lines(void) {
   a.sound = -1;
   session_format(&a, line, sizeof(line));
   THAT(strstr(line, "+") == NULL && session_parse(line, &b) && b.lost == 7 && b.sound == -1);
+  /* the battery, the limit of the bitrate, the start: after the length, which
+   * the versions before read alone */
+  a.battery = 8;
+  a.held = 60;
+  a.start_ms = 5200;
+  session_format(&a, line, sizeof(line));
+  THAT(strstr(line, "\t2880;8;60;5200\t") != NULL && strtoul(strstr(line, "2880;"), NULL, 10) == 2880);
+  THAT(session_parse(line, &b) && b.seconds == 2880 && b.battery == 8 && b.held == 60 && b.start_ms == 5200);
+  a.battery = -1;   /* on its charger */
+  session_format(&a, line, sizeof(line));
+  THAT(session_parse(line, &b) && b.battery == -1 && b.held == 60 && b.start_ms == 5200);
+  a.held = -1;
+  a.start_ms = 0;
+  session_format(&a, line, sizeof(line));
+  THAT(strstr(line, ";") == NULL && session_parse(line, &b) && b.battery == -1 && b.held == -1 && b.start_ms == 0);
   char small[20];
   THAT(session_format(&a, small, sizeof(small)) == -1);
 }
@@ -140,6 +156,14 @@ static void test_rating(void) {
   s.sound = 180;
   THAT(session_rate(&s) == SESSION_GOOD && session_advice(&s) == SESSION_SAY_SOUND);
   s.sound = 20;
+  THAT(session_advice(&s) == SESSION_SAY_FINE);
+  /* the connection held, and the bitrate held the picture back */
+  s.held = SESSION_HELD_PCT;
+  THAT(session_advice(&s) == SESSION_SAY_HELD);
+  s.held = SESSION_HELD_PCT - 1;
+  THAT(session_advice(&s) == SESSION_SAY_FINE);
+  s.held = 90;
+  s.asked_kbps = SESSION_HELD_MAX_KBPS + 1;   /* enough already */
   THAT(session_advice(&s) == SESSION_SAY_FINE);
   /* the PC did not keep up: few pictures, no cuts */
   s = make("2026-12-25 19:46", 1000, 1200, 0);

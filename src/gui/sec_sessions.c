@@ -106,6 +106,9 @@ static const char *advice(const session_entry *s, char *buf, size_t n) {
                                                        : tr("The picture held, but the sound broke up %d time."), s->sound);
       return buf;
     case SESSION_SAY_FINE_CUTS: return tr("Nothing to worry about: only short cuts.");
+    case SESSION_SAY_HELD:
+      snprintf(buf, n, tr("The connection held. The bitrate limited the picture %d %% of the time: a higher one would be sharper."), s->held);
+      return buf;
     case SESSION_SAY_FAR:
       snprintf(buf, n, tr("The Wi-Fi signal was weak (%d %%). Play closer to the box."), s->signal);
       return buf;
@@ -137,10 +140,21 @@ static void draw_card(const session_entry *s) {
   session_rating r = session_rate(s);
   theme_text_fit(x, K_TOP + 38, TH_TEXT, TS_LEAD, say_connection(r), (int)w);
   say_length(s->seconds, length, sizeof(length));
-  snprintf(text, sizeof(text), "%s%s%s", length, s->away ? " \xC2\xB7 " : "", s->away ? tr("away") : "");
+  char battery[48] = "";
+  if (s->battery > 0)
+    snprintf(battery, sizeof(battery), tr("%d %% of the battery"), s->battery);
+  snprintf(text, sizeof(text), "%s%s%s%s%s", length, s->away ? " \xC2\xB7 " : "", s->away ? tr("away") : "",
+           battery[0] ? " \xC2\xB7 " : "", battery);
   theme_text_fit(x, K_TOP + 62, TH_TEXT3, TS_SMALL, text, (int)w);
   draw_timeline(s, x, K_TOP + 80, w);
-  theme_text(x, K_TOP + 126, TH_TEXT3, TS_SMALL, tr("Start"));
+  if (s->start_ms > 0) {
+    char tenths[16];
+    say_tenths((s->start_ms + 50) / 100, tenths, sizeof(tenths));
+    snprintf(text, sizeof(text), tr("Connected in %s s"), tenths);
+    theme_text(x, K_TOP + 126, TH_TEXT3, TS_SMALL, text);
+  } else {
+    theme_text(x, K_TOP + 126, TH_TEXT3, TS_SMALL, tr("Start"));
+  }
   if (s->cuts >= 0) {
     int moments = session_moments(s->marks);
     if (s->cuts > 0)

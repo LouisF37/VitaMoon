@@ -28,12 +28,15 @@ typedef struct {
   int fail_connect;   /* next stream starts that fail at the RTSP stage */
   int pair_result;    /* what gs_pair() returns (GS_OK, GS_CANCELLED, GS_ERROR) */
   int pair_status;    /* gs_status_code with it (409, 408...) */
+  int failure;        /* http_failure: why it does not answer (0: silent) */
   bool session_ready; /* a launch or resume was accepted: a stream can start */
 } preview_pc_t;
 extern preview_pc_t preview_pc;
 
 /* The Vita's address: on the PCs' network, unless a journey changes it. */
 extern const char *preview_vita_ip;
+/* Its Wi-Fi is off. */
+extern bool preview_wifi_off;
 
 /* What the Vita asked of the PC, in order ("launch 1005", "connect", "stop"...). */
 void preview_record(const char *fmt, ...) __attribute__((format(printf, 1, 2)));

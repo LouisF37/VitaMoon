@@ -34,5 +34,9 @@ void vitavideo_hide_poor_net_indicator();
 /* Quick menu > Display: DISPLAY_MODE_SMOOTH or DISPLAY_MODE_LOW_LATENCY, for
  * the stream in progress (the display thread switches before its next frame). */
 void vitavideo_request_display_mode(int mode);
+/* Milliseconds since the last new picture reached the screen; 0 before the
+ * first one and during a pause. */
+uint32_t vitavideo_since_picture_ms(void);
+bool vitavideo_has_picture(void);
 int vitavideo_initialized();
 

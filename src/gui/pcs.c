@@ -24,6 +24,7 @@
 #include "../route.h"
 #include "../sessions.h"
 #include "../wake_on_lan.h"
+#include "../wifi_rate.h"
 
 #include <psp2/ctrl.h>
 #include <psp2/kernel/processmgr.h>
@@ -177,6 +178,7 @@ void pcs_set_away(bool away) {
     return;
   games_update_stop();
   config.away = away;
+  wifi_rate_follow();
   config_save(config_path, &config);
   LOGI("route", "connection switched to %s", away ? "Away" : "Home");
   pcs_look_again();

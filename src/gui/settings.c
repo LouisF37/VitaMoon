@@ -27,6 +27,7 @@
 #include "../input/touchabsolute.h"
 #include "../input/vita.h"
 #include "../log.h"
+#include "../wifi_rate.h"
 #include "../video/vita.h"
 
 #include <psp2/ctrl.h>
@@ -80,7 +81,7 @@ static const setting k_settings[] = {
   {S_FPS, TAB_PICTURE, ROW_LIST, N_("Pictures a second"),
    N_("Fewer pictures ask less of the Wi-Fi, but the movement is less smooth. It changes at the next game.")},
   {S_BITRATE, TAB_PICTURE, ROW_LIST, N_("Bitrate"),
-   N_("How much the PC sends. More is sharper, if the Wi-Fi can follow. At home and away each have their own.")},
+   N_("How much the PC sends. More is sharper, if the Wi-Fi can follow. Home has its own; away, each Wi-Fi keeps the one you chose on it.")},
   {S_ON_LOSS, TAB_PICTURE, ROW_SWITCH, N_("Go on after a loss"),
    N_("When a picture is lost, the next ones show at once, damaged for a moment, instead of a stop. To try if the picture often freezes.")},
   {S_FILL, TAB_PICTURE, ROW_SWITCH, N_("Fill the screen"),
@@ -549,6 +550,8 @@ static void set_value(int id, int value) {
         config_apply_auto_bitrate(&config);
       else
         *kbps = value;
+      if (config.away)
+        wifi_rate_keep();
       break;
     }
     case S_CONTROLLER: config.controller_type = value; break;
@@ -890,6 +893,7 @@ static void open_tab(int which) {
 
 static void enter(void) {
   settings_probe_wait();
+  wifi_rate_follow();
   open_tab(tab);
 }
 

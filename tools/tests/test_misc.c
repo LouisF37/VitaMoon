@@ -8,6 +8,7 @@
 #include "url.h"
 #include "histogram.h"
 #include "reconnect.h"
+#include "power/battery_logic.h"
 #include "device_name.h"
 #include "stats_prune.h"
 
@@ -147,6 +148,59 @@ int main(void) {
   CHECK(!wol_broadcast_address("my-pc.example", broadcast, sizeof(broadcast)) &&
         !wol_broadcast_address("192.168.1.300", broadcast, sizeof(broadcast)) &&
         !wol_broadcast_address("", broadcast, sizeof(broadcast)), "not without an address at home");
+
+  /* the connection holds, no picture comes */
+  stall_watch w = {0};
+  int asks = 0, relaunches = 0;
+  unsigned again_at = 0;
+  for (unsigned ms = 0; ms <= 60000; ms += 100) {
+    stall_step s = stall_look(&w, ms, 100);
+    asks += s == STALL_ASK;
+    if (s == STALL_RELAUNCH) {
+      relaunches++;
+      again_at = ms;
+    }
+  }
+  CHECK(relaunches == 1 && again_at == STALL_RELAUNCH_MS, "a minute without a picture: started again once, not twice");
+  CHECK(asks == 2, "a whole picture is asked for before, and once after");
+  int bad = 0;
+  for (unsigned ms = 0; ms < 30000; ms += 100)
+    bad += stall_look(&w, 16, 100) != STALL_NOTHING;
+  asks = 0;
+  for (unsigned ms = 0; ms <= 20000; ms += 100) {
+    stall_step s = stall_look(&w, ms, 100);
+    asks += s == STALL_ASK;
+    bad += s == STALL_RELAUNCH;
+  }
+  CHECK(bad == 0 && asks == 1, "again after 30 s of pictures: asked for, not started again");
+  for (unsigned ms = 0; ms <= STALL_CALM_MS; ms += 100)
+    stall_look(&w, 16, 100);
+  relaunches = 0;
+  for (unsigned ms = 0; ms <= 20000; ms += 100)
+    relaunches += stall_look(&w, ms, 100) == STALL_RELAUNCH;
+  CHECK(relaunches == 1, "after a minute of pictures it may start again");
+  stall_watch q = {0};
+  for (int i = 0; i < 1000; i++)
+    bad += stall_look(&q, (unsigned)(i % 39) * 100, 100) != STALL_NOTHING;
+  CHECK(bad == 0, "gaps under 4 s: nothing");
+
+  /* the battery */
+  battery_watch b = {0};
+  int said[101] = {0}, count = 0;
+  for (int p = 100; p >= 1; p--)
+    for (int k = 0; k < 6; k++) {
+      int level = battery_to_say(&b, p, false);
+      if (level) {
+        said[p] = level;
+        count++;
+      }
+    }
+  CHECK(said[15] == 15 && said[5] == 5 && count == 2, "said once at 15 % and once at 5 %");
+  CHECK(battery_to_say(&b, 4, true) == 0 && battery_to_say(&b, 4, false) == 5, "unplugged again: said again");
+  battery_watch low = {0};
+  CHECK(battery_to_say(&low, 3, false) == 5 && battery_to_say(&low, 3, false) == 0, "started under 5 %: one word, not two");
+  battery_watch odd = {0};
+  CHECK(battery_to_say(&odd, -1, false) == 0 && battery_to_say(&odd, 0, false) == 0, "not known: nothing");
 
   return TEST_END();
 }

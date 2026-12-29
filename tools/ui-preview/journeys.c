@@ -26,6 +26,8 @@
 #include "check_host.h"
 #include "config.h"
 
+extern unsigned long long preview_frozen_at;
+
 #define X   SCE_CTRL_CROSS
 #define O   SCE_CTRL_CIRCLE
 #define TRI SCE_CTRL_TRIANGLE
@@ -52,6 +54,7 @@ typedef enum {
   DO_CANCEL,      /* the user presses O */
   DO_CLOSE_GAME,  /* the game is closed on the PC while no stream runs */
   DO_LOSE_CLOSED, /* the stream is lost and the game closed on the PC meanwhile */
+  DO_FREEZE,      /* the pictures stop, the connection holds */
   DO_WAKE,        /* the PC answers from now on */
 } bg_do;
 
@@ -81,11 +84,13 @@ typedef struct {
   const char *expect[MAX_ITEMS];   /* log lines in order; "text*" matches a start */
   bool away;                   /* the Away connection (config.away) */
   const char *external;        /* the PC's Internet address ("" when none) */
+  bool wifi_off;               /* the Vita has no Wi-Fi */
   bool can_wake;               /* its network address is known */
   const char *vita_ip;         /* the Vita is on another network */
   bool no_pc;                  /* the first launch */
   bool bad_key;                /* the pairing files are there and cannot be read */
   int saved_display;           /* the display the settings file must have at the end, 0: not looked at */
+  bool asked_before;           /* the start relies on what the PC has just said */
   bool still_paired;           /* the PC must still be in the list, paired, at the end */
 } journey;
 
@@ -202,6 +207,20 @@ static const journey k_journeys[] = {
    {{AT_PLAYING, 2000, DO_LOSE, -1}, {AT_PLAYING, 2000, DO_LOSE, -1}, {AT_PLAYING, 2000, DO_LOSE, -1}},
    {"games", "start", "launch 1000", "connect", "stop", "resume 1000", "connect", "stop", "resume 1000", "connect", "stop",
     "alert: The connection keeps dropping", "games"}},
+
+  /* the connection holds without a picture: one is asked for, then it is started
+   * again; a PC that goes on sending nothing does not make it go round */
+  {"j_frozen", PC_IDLE,
+   {{"games", {X}}},
+   {{AT_PLAYING, 30000, DO_FREEZE}, {AT_PLAYING, 12000, DO_FREEZE}, {AT_PLAYING, 30000, DO_PC_ENDS, 1}},
+   {"games", "start", "launch 1000", "connect", "whole picture", "stop", "resume 1000", "connect", "whole picture", "stop",
+    "games"}},
+
+  /* the menus have just asked the PC: a game started then does not ask again */
+  {"j_just_answered", PC_IDLE,
+   {{"games", {W, W, W, X}}},
+   {{AT_PLAYING, 5000, DO_PC_ENDS, 1}},
+   {"games", "open 192.168.1.24:47989", "start", "launch 1000", "connect", "stop", "games"}, .asked_before = true},
 
   {"j_lost_and_game_closed_meanwhile", PC_IDLE,
    {{"games", {X}}, {"alert", {X}}},
@@ -359,6 +378,24 @@ static const journey k_journeys[] = {
    {"games", "start", "open 192.168.1.24:47989", "alert: MINI-PC does not answer", "games"},
    .can_wake = true, .vita_ip = "10.20.30.40"},
 
+  /* What is known of the silence is said: no Wi-Fi, then Sunshine stopped. */
+  {"j_no_wifi", PC_IDLE,
+   {{"games", {X}}, {"alert", {O}}},
+   {{0}},
+   {"games", "start", "alert: The Vita is not connected", "games"}, .wifi_off = true},
+
+  {"j_sunshine_stopped", {.answers = false, .paired = true, .pair_result = GS_OK, .failure = 1},
+   {{"games", {X}}, {"alert", {O}}},
+   {{0}},
+   {"games", "start", "open 192.168.1.24:47989", "alert: Sunshine does not answer on MINI-PC", "games"}},
+
+  /* The game left open refuses to come back: quit from the message, then started anew. */
+  {"j_open_game_in_the_way", {.answers = true, .paired = true, .running = 1000, .pair_result = GS_OK, .refuse_start = 1},
+   {{"games", {X}}, {"alert", {LT, X}}},
+   {{AT_PLAYING, 3000, DO_PC_ENDS, 1}},
+   {"games", "start", "resume 1000 refused", "alert: The PC could not start the game", "quit 1000", "start", "launch 1000",
+    "connect", "stop", "games"}},
+
   /* No answer at home, an Internet address known: "I am away" tries it at once. */
   {"j_pc_does_not_answer_switch_away", PC_OFF,
    {{"games", {X}}, {"alert", {LT, X}}, {"alert", {O}}},
@@ -370,7 +407,7 @@ static const journey k_journeys[] = {
   {"j_away_play", PC_IDLE,
    {{"games", {X}}},
    {{AT_PLAYING, 5000, DO_PC_ENDS, 1}},
-   {"games", "start", "open 203.0.113.7:47989", "launch 1000", "bitrate 6000", "connect", "stop", "games"}, .away = true,
+   {"games", "start", "open 203.0.113.7:47989", "launch 1000", "bitrate 8000", "connect", "stop", "games"}, .away = true,
     .external = "203.0.113.7"},
 
   /* Away with a name (DynDNS): looked up, then opened at its IP. */
@@ -468,6 +505,9 @@ static void fire(const bg_event *e) {
     case DO_LOSE:
       preview_pc.refuse_start = e->refuse_after;
       connection_callbacks.connectionTerminated(e->arg);
+      break;
+    case DO_FREEZE:
+      preview_frozen_at = sceKernelGetProcessTimeWide();
       break;
     case DO_PC_ENDS:
       if (e->arg)
@@ -613,6 +653,15 @@ static void check(void) {
   if (preview_stream_open() && connection_get_status() != LI_MINIMIZED)
     preview_record("stream left open");
   int n = preview_log_count(), want = 0;
+  for (int at = 0, in_start = 0; cur->asked_before && at < n; at++) {
+    const char *line = preview_log_line(at);
+    in_start = !strcmp(line, "start") ? 1 : !strncmp(line, "launch", 6) ? 0 : in_start;
+    if (in_start && !strncmp(line, "open", 4)) {
+      preview_record("unexpected: asked again");
+      n = preview_log_count();
+      break;
+    }
+  }
   const char *last = NULL;   /* the line matched last: its repeats are retries */
   char why[512] = "";
   for (int at = 0; at < n && !why[0]; at++) {
@@ -670,6 +719,7 @@ bool journey_run(const char *name) {
       known_devices.count = 1;
       preview_fake_games();
     }
+    preview_wifi_off = cur->wifi_off;
     bad_key(cur->bad_key);
     if (cur->saved_display) {
       static char path[] = PREVIEW_KEY_DIR "/vitamoon.conf";

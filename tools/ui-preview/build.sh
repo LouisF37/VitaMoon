@@ -16,8 +16,8 @@ srcs="$here/fake_vita2d.c $here/preview_sys.c $here/preview_main.c $here/fake_pc
   $root/src/gui/guilib.c $root/src/gui/theme.c $root/src/gui/cover_shape.c $root/src/gui/kit.c $root/src/gui/say.c
   $root/src/gui/shell.c $root/src/gui/games.c $root/src/gui/sec_games.c $root/src/gui/pcs.c $root/src/gui/sec_sessions.c
   $root/src/gui/settings.c $root/src/gui/sec_help.c $root/src/gui/play.c $root/src/gui/add_pc.c $root/src/gui/quickmenu.c
-  $root/src/gui/netwarn.c $root/src/gui/splash.c $root/src/gui/report_screen.c $root/src/gui/update_screen.c $root/src/safe_file.c $root/src/sessions.c $root/third_party/qrcodegen/qrcodegen.c
-  $root/src/i18n.c $root/src/config.c $root/src/route.c $root/third_party/inih/ini.c"
+  $root/src/gui/netwarn.c $root/src/gui/gamesay.c $root/src/assets.c $root/src/gui/splash.c $root/src/gui/report_screen.c $root/src/gui/update_screen.c $root/src/safe_file.c $root/src/sessions.c $root/third_party/qrcodegen/qrcodegen.c
+  $root/src/i18n.c $root/src/config.c $root/src/route.c $root/src/wifi_rate.c $root/third_party/inih/ini.c"
 # PREVIEW_SANITIZE=1 builds with AddressSanitizer and UBSan: every scenario then
 # also checks the menus for memory errors and undefined behaviour (shifts
 # excepted: vita2d's RGBA8 macro shifts a signed int by 24).
@@ -33,7 +33,7 @@ flags="-std=gnu99 -O1 -g -w $threads -fcommon $san -D__vita__ -DUI_PREVIEW"
 gcc $flags -Dgs_pair=gs_pair_real -I"$here" -I"$out/inc" -I"$root/src" -I"$root/libgamestream" \
   -I"$root/third_party/moonlight-common-c/src" -I"$root/third_party/libuuid/src" \
   -c "$root/libgamestream/client.c" -o "$out/client.o"
-gcc $flags -DVERSION_MAJOR=1 -DVERSION_MINOR=0 -DVERSION_PATCH=0 -DVERSION_TEXT=\"$version\" -DBUILD_ID=\"preview\" \
+gcc $flags -DVERSION_MAJOR=1 -DVERSION_MINOR=0 -DVERSION_PATCH=0 -DVERSION_TEXT=\"$version\" -DBUILD_ID=\"preview\" -DAPP_TITLE_ID=\"VMOON0001\" \
   -DASSET_PREFIX="\"$root/assets/\"" \
   -I"$here" -I"$out/inc" -I"$root/src" -I"$root/src/gui" -I"$root/libgamestream" -I"$root/third_party/inih" \
   -I"$root/third_party/moonlight-common-c/src" -I"$root/third_party/libuuid/src" -I"$root/third_party/libvita2d" -I"$root/third_party/mdnsniff" -I"$root/third_party/qrcodegen" \

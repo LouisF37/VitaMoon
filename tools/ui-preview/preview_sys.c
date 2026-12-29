@@ -231,12 +231,15 @@ int scePowerGetBatteryLifePercent(void) { return 73; }
 SceBool scePowerIsBatteryCharging(void) { return 0; }
 int scePowerGetBatteryLifeTime(void) { return 130; }
 
-int sceNetCtlInetGetState(int *state) { *state = SCE_NETCTL_STATE_CONNECTED; return 0; }
+bool preview_wifi_off;
+int sceNetCtlInetGetState(int *state) { *state = preview_wifi_off ? 0 : SCE_NETCTL_STATE_CONNECTED; return 0; }
 
 const char *preview_vita_ip = "192.168.1.40";
 
 int sceNetCtlInetGetInfo(int code, SceNetCtlInfo *info) {
   memset(info, 0, sizeof(*info));
+  if (code == SCE_NETCTL_INFO_GET_SSID)
+    return preview_wifi_off ? -1 : 0;
   if (code == SCE_NETCTL_INFO_GET_IP_ADDRESS)
     snprintf(info->ip_address, sizeof(info->ip_address), "%s", preview_vita_ip);
   else if (code == SCE_NETCTL_INFO_GET_NETMASK)

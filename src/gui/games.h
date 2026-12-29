@@ -46,6 +46,14 @@ void games_update_stop(void);
  * running then. games_update_stop() is still to be called. */
 void games_update_cancel(void);
 bool games_update_running(void);
+/* A game is being started: the update ends as soon as the PC has said how it is,
+ * without asking for its games. games_update_stop() is still to be called. */
+void games_update_hurry(void);
+/* What the PC in use said less than SERVER_FRESH_MS ago at this address, once:
+ * the caller's then (its serverInfo.address is to be set). False: to be asked. */
+#define SERVER_FRESH_MS 30000
+struct _SERVER_DATA;
+bool games_take_server(struct _SERVER_DATA *to, const char *pc, const char *address, uint16_t port);
 /* Once after each update that got an answer: true, and *running is the game
  * open on the PC (0: none). The list is already the new one. */
 bool games_update_done(int *running);

@@ -11,6 +11,7 @@
 #include "play.h"
 #include "add_pc.h"
 #include "games.h"
+#include "gamesay.h"
 #include "guilib.h"
 #include "kit.h"
 #include "preview_hooks.h"
@@ -30,6 +31,7 @@
 #include "../log.h"
 #include "../net_address.h"
 #include "../platform.h"
+#include "../power/battery_logic.h"
 #include "../power/vita.h"
 #include "../reconnect.h"
 #include "../route.h"
@@ -39,6 +41,7 @@
 #include "../video/stream_stats.h"
 #include "../video/vita.h"
 #include "../wake_on_lan.h"
+#include "../wifi_rate.h"
 
 #include "client.h"
 #include "errors.h"
@@ -50,6 +53,7 @@
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/threadmgr.h>
 #include <psp2/net/netctl.h>
+#include <psp2/power.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -63,6 +67,44 @@ static struct {
   char name[96];
   SceUInt64 paused_at;
 } open_game;
+
+static bool wifi_connected(void) {
+  int state = 0;
+  return sceNetCtlInetGetState(&state) >= 0 && state == SCE_NETCTL_STATE_CONNECTED;
+}
+
+/* ---------------- how long a start takes ---------------- */
+
+/* From the press to the first picture, in its parts: written in the log and in
+ * the session's file, shown in Sessions. */
+static struct {
+  SceUInt64 press, found, started, running;   /* 0: not reached */
+  bool told_before;                           /* the PC had just answered: not asked again */
+  bool reused;                                /* ... and this start relies on it */
+  bool quiet;                                 /* tried again without a word: the same press */
+  bool resumed;                               /* the game was already open on the PC */
+} timed;
+
+static unsigned ms_between(SceUInt64 a, SceUInt64 b) {
+  return a && b > a ? (unsigned)((b - a) / 1000) : 0;
+}
+
+/* The first picture of a start is on the screen. */
+static void time_first_picture(void) {
+  SceUInt64 now = sceKernelGetProcessTimeWide();
+  unsigned all = ms_between(timed.press, now);
+  if (!all)
+    return;
+  const start_times t = {.all = all, .found = ms_between(timed.press, timed.found),
+                         .started = ms_between(timed.found, timed.started),
+                         .running = ms_between(timed.started, timed.running), .picture = ms_between(timed.running, now),
+                         .told_before = timed.told_before, .resumed = timed.resumed, .away = config.away};
+  LOGI("stream", "%u ms from the press to the first picture: PC found %u%s, game %s %u, stream %u, picture %u", t.all,
+       t.found, t.told_before ? " (it had just answered)" : "", t.resumed ? "resumed" : "started", t.started, t.running,
+       t.picture);
+  stream_stats_set_start(&t);
+  timed.press = 0;
+}
 
 /* ---------------- the screen of a start ---------------- */
 
@@ -260,6 +302,7 @@ static bool find_address(const device_info_t *pc) {
 
 static void use_connection(bool away) {
   config.away = away;
+  wifi_rate_follow();
   save_settings();
   stop_host_scan_thread();   /* what it found was for the other connection */
   LOGI("route", "connection switched to %s", away ? "Away" : "Home");
@@ -267,15 +310,30 @@ static void use_connection(bool away) {
 
 typedef enum { DONE, AGAIN, STOP } outcome;
 
-/* No answer: what the user can do about it. */
+/* No answer: what is known of the cause, and what the user can do about it. */
 static outcome say_no_answer(const device_info_t *pc) {
   char title[192];
   bool other = config.away || route_internet_address_usable(pc->external);
-  snprintf(title, sizeof(title), config.away ? tr("%s does not answer over the Internet") : tr("%s does not answer"),
-           pc->name);
-  const char *text = config.away
-    ? tr("Check that the PC is on, with Sunshine running, and that its ports are open on the box.")
-    : tr("It may be off, or the Vita is not on the home Wi-Fi.");
+  http_failure why = http_last_failure();
+  if (!wifi_connected() || why == HTTP_NO_WAY) {
+    const char *const wifi_buttons[] = {tr("Close"), tr("Try again")};
+    return kit_message(MSG_WARNING, tr("The Vita is not connected"),
+                       tr("Its Wi-Fi is off, or gives no way to the Internet. Look at the Vita's own settings, then try again."),
+                       wifi_buttons, 2, 1) == 1 ? AGAIN : STOP;
+  }
+  const char *text;
+  if (why == HTTP_REFUSED) {
+    snprintf(title, sizeof(title), tr("Sunshine does not answer on %s"), pc->name);
+    text = config.away
+      ? tr("Something answers at this address, but not Sunshine: it may be stopped on the PC, or its ports closed on the box.")
+      : tr("The PC is on, but Sunshine takes no connection: start it again on the PC.");
+  } else {
+    snprintf(title, sizeof(title), config.away ? tr("%s does not answer over the Internet") : tr("%s does not answer"),
+             pc->name);
+    text = config.away
+      ? tr("Nothing came back: the PC is off or asleep, or the box is cut off. From here, VitaMoon cannot tell which.")
+      : tr("It may be off, or the Vita is not on the home Wi-Fi.");
+  }
   const char *buttons[3];
   int n = 0;
   buttons[n++] = tr("Close");
@@ -303,17 +361,36 @@ static bool on_network_of(const char *ip) {
 
 /* A PC that does not answer at home is woken up, and waited for this long. */
 #define WAKE_WAIT_S 75
+#define WIFI_WAIT_S 8
+#define UPDATE_WAIT_MS 2000
 
 /* Step 1: the PC. */
 static outcome find_pc(device_info_t *pc) {
   if (!find_address(pc))
     return STOP;
   LOGI("host", "%s: %s connection", pc->name, config.away ? "Away" : "Home");
+  timed.reused = games_take_server(&server, pc->name, server_address, pc->port);
+  if (timed.reused) {
+    server.serverInfo.address = server_address;
+    timed.told_before = true;
+    return DONE;
+  }
+  /* the Wi-Fi takes a few seconds to come back when the Vita was asleep */
+  SceUInt64 wifi_until = sceKernelGetProcessTimeWide() + WIFI_WAIT_S * 1000000ULL;
+  while (!wifi_connected() && !start.cancelled && sceKernelGetProcessTimeWide() < wifi_until) {
+    snprintf(start.note, sizeof(start.note), "%s", tr("Waiting for the Wi-Fi"));
+    start_frame();
+  }
+  start.note[0] = 0;
+  if (start.cancelled)
+    return STOP;
+  if (!wifi_connected())
+    return say_no_answer(pc);   /* nothing can answer */
   http_set_cancel(start_waits);
   int ret = play_open_pc(&server, pc->name, server_address, pc->port);
   if (ret == GS_IO_ERROR || ret == GS_FAILED || ret == GS_CANCELLED) {
     /* asleep? A signal wakes it up, then it needs half a minute or more */
-    if (!start.cancelled && !config.away && pc->mac[0] && on_network_of(pc->internal) &&
+    if (!start.cancelled && !config.away && http_last_failure() != HTTP_REFUSED && pc->mac[0] && on_network_of(pc->internal) &&
         wake_pc_start(pc->mac, pc->internal)) {
       SceUInt64 began = sceKernelGetProcessTimeWide();
       LOGI("host", "%s does not answer: woken up, waited for %d s", pc->name, WAKE_WAIT_S);
@@ -477,6 +554,24 @@ static void log_start(int id, const STREAM_CONFIGURATION *stream) {
   log_system_state("before the stream");
 }
 
+static bool close_game(void);
+
+/* A game left open on the PC may be what stands in the way: it can be quit from
+ * here, for want of being in front of the PC. */
+static outcome start_failed(const char *title, const char *text) {
+  const char *buttons[3] = {tr("Close"), tr("Quit the game on the PC"), tr("Try again")};
+  if (server.currentGame == 0) {
+    const char *const two[] = {buttons[0], buttons[2]};
+    return kit_message(MSG_WARNING, title, text, two, 2, 1) == 1 ? AGAIN : STOP;
+  }
+  int chosen = kit_message(MSG_WARNING, title, text, buttons, 3, 2);
+  if (chosen == 1) {
+    LOGI("host", "app %d quit after a failed start", server.currentGame);
+    return close_game() ? AGAIN : STOP;
+  }
+  return chosen == 2 ? AGAIN : STOP;
+}
+
 /* Starts the stream of a game (launch, or resume when the PC already runs
  * it). visible: with the steps on screen and its failures said; otherwise a
  * reconnection, which draws its own screen between its tries. */
@@ -489,6 +584,7 @@ static outcome start_stream(int id, bool visible) {
   STREAM_CONFIGURATION stream = config.stream;
   stream.bitrate = stream_kbps();
   stream.clientRefreshRateX100 = 0;
+  timed.resumed = server.currentGame == id;
   log_start(id, &stream);
 
   vitapower_busy_begin();
@@ -509,19 +605,24 @@ static outcome start_stream(int id, bool visible) {
     LOGE("stream", "the PC refused to start the game: %d %s", ret, detail());
     if (!visible)
       return STOP;
+    if (timed.reused) {   /* it answered a moment ago, and no longer does as it said: asked again */
+      timed.reused = timed.told_before = false;
+      timed.quiet = true;
+      return AGAIN;
+    }
     if (ret == GS_NOT_SUPPORTED_4K || ret == GS_NOT_SUPPORTED_MODE) {
       kit_error(tr("The PC cannot stream at this size"),
                 tr("It was asked for %d x %d at %d fps. Choose another resolution in Settings, Picture."),
                 config.stream.width, config.stream.height, config.stream.fps);
       return STOP;
     }
-    const char *const buttons[] = {tr("Close"), tr("Try again")};
     char text[256];
     snprintf(text, sizeof(text), tr("Look at the PC: a window may be waiting for an answer. (%s)"), detail());
-    return kit_message(MSG_WARNING, tr("The PC could not start the game"), text, buttons, 2, 1) == 1 ? AGAIN : STOP;
+    return start_failed(tr("The PC could not start the game"), text);
   }
   LOGI("stream", "the PC started the app in %u ms", (unsigned)((sceKernelGetProcessTimeWide() - began) / 1000));
   server.currentGame = id;
+  timed.started = sceKernelGetProcessTimeWide();
 
   stream.clientRefreshRateX100 = refresh_rate_x100();
   config.stream.clientRefreshRateX100 = stream.clientRefreshRateX100;   /* for the session's file */
@@ -555,6 +656,7 @@ static outcome start_stream(int id, bool visible) {
   connection_set_stage_hook(NULL);
   vitapower_busy_end();
   if (ret == 0) {
+    timed.running = sceKernelGetProcessTimeWide();
     open_game.id = id;
     LOGI("stream", "started in %u ms", (unsigned)((sceKernelGetProcessTimeWide() - began) / 1000));
     return DONE;
@@ -565,21 +667,15 @@ static outcome start_stream(int id, bool visible) {
   LOGE("stream", "could not start: step %s, error %d", LiGetStageName(connection_stage), ret);
   if (!visible)
     return STOP;
-  const char *const buttons[] = {tr("Close"), tr("Try again")};
   char text[400];
   snprintf(text, sizeof(text), "%s (%s, %d)",
            config.away ? tr("The PC answered, but the stream did not get through: check the ports open on the box.")
                        : tr("The PC answered, but the stream did not get through: a firewall on the PC may block it."),
            LiGetStageName(connection_stage), ret);
-  return kit_message(MSG_WARNING, tr("The stream could not start"), text, buttons, 2, 1) == 1 ? AGAIN : STOP;
+  return start_failed(tr("The stream could not start"), text);
 }
 
 /* ---------------- while it runs ---------------- */
-
-static bool wifi_connected(void) {
-  int state = 0;
-  return sceNetCtlInetGetState(&state) >= 0 && state == SCE_NETCTL_STATE_CONNECTED;
-}
 
 static struct {
   char title[160], text[192];
@@ -693,15 +789,98 @@ static bool close_game(void);
 /* The stream runs on its own threads: waits here until it is paused or ends. */
 static bool played = false;
 
+/* Says why the game is over, before the menus. */
+static void after_reconnect_failed(reconnect_result r) {
+  connection_close_idle();   /* a failed try leaves the session open */
+  guilib_free_moon();
+  if (r == RECONNECT_FAILED) {
+    kit_error(tr("The connection did not come back"), "%s",
+              tr("The game should still be open on the PC: start it again to go on."));
+  } else if (r == RECONNECT_GAME_CLOSED) {
+    kit_error(tr("The game is closed"), "%s", tr("It is no longer running on the PC."));
+    open_game.id = 0;
+  }
+}
+
+/* What is watched while a game is played, ten times a second. */
+#define WATCH_MS 100
+static struct {
+  battery_watch battery;
+  stall_watch stall;
+  unsigned turn;
+  unsigned hint_in_ms;     /* the in-game menu is told about in so long; 0: not to be told */
+} watch;
+
+static void watch_battery(void) {
+  int level = battery_to_say(&watch.battery, scePowerGetBatteryLifePercent(), scePowerIsBatteryCharging());
+  if (!level)
+    return;
+  char text[128];
+  int left = scePowerGetBatteryLifePercent();
+  snprintf(text, sizeof(text), level == BATTERY_VERY_LOW ? tr("Battery: %d %% left. Save your game.") : tr("Battery: %d %% left"), left);
+  LOGI("power", "battery at %d %%: said over the game", left);
+  gamesay(text, level == BATTERY_VERY_LOW ? 12000 : 7000);
+}
+
+/* Once in the life of VitaMoon: Help says it as well. */
+static void tell_the_menu(void) {
+  char text[128];
+  snprintf(text, sizeof(text), tr("Menu of the game: %s"), "L + R + SELECT");
+  gamesay(text, 8000);
+  config.menu_hint_shown = true;
+  save_settings();
+}
+
+/* True when the stream is to be started again: it runs, without a picture. */
+static bool watch_the_game(void) {
+  if (vitavideo_has_picture()) {
+    if (timed.press)
+      time_first_picture();
+    if (watch.hint_in_ms && (watch.hint_in_ms -= WATCH_MS) == 0)
+      tell_the_menu();
+  }
+  if (watch.turn++ % (10000 / WATCH_MS) == 0)
+    watch_battery();
+  if (quickmenu_is_open())   /* the connection can be started again from there */
+    return false;
+  unsigned silent = vitavideo_since_picture_ms();
+  switch (stall_look(&watch.stall, silent, WATCH_MS)) {
+    case STALL_ASK:
+      LOGW("stream", "no picture for %u ms, the connection holds: a whole one asked for", silent);
+      LiRequestIdrFrame();
+      return false;
+    case STALL_RELAUNCH:
+      if (!config.auto_reconnect)
+        return false;
+      LOGW("stream", "still no picture after %u ms: started again, once", silent);
+      return true;
+    default:
+      return false;
+  }
+}
+
 static void while_playing(int id) {
   int quick_losses = 0;
+  memset(&watch, 0, sizeof(watch));
+  watch.hint_in_ms = config.menu_hint_shown ? 0 : 2000;
   const int display = config.display_mode;
-  bool quit;
+  bool quit = false;
   played = true;
   for (;;) {
     const SceUInt64 began = sceKernelGetProcessTimeWide();
-    while (connection_is_connected())
-      sceKernelDelayThread(100 * 1000);
+    bool frozen = false;
+    while (connection_is_connected() && !frozen) {
+      sceKernelDelayThread(WATCH_MS * 1000);
+      frozen = watch_the_game();
+    }
+    if (frozen) {
+      connection_terminate();
+      reconnect_result again = reconnect(id);
+      if (again == RECONNECTED)
+        continue;
+      after_reconnect_failed(again);
+      break;
+    }
     /* "Quit the game" is done even when the connection was lost at that very
      * moment, and is never left for the next pause. */
     quit = quickmenu_take_quit_request();
@@ -726,15 +905,7 @@ static void while_playing(int id) {
     reconnect_result r = reconnect(id);
     if (r == RECONNECTED)
       continue;
-    connection_close_idle();   /* a failed try leaves the session open */
-    guilib_free_moon();
-    if (r == RECONNECT_FAILED)
-      kit_error(tr("The connection did not come back"), "%s",
-                tr("The game should still be open on the PC: start it again to go on."));
-    else if (r == RECONNECT_GAME_CLOSED) {
-      kit_error(tr("The game is closed"), "%s", tr("It is no longer running on the PC."));
-      open_game.id = 0;
-    }
+    after_reconnect_failed(r);
     break;
   }
 
@@ -798,12 +969,20 @@ static outcome start_game(int id, const char *name) {
   start_begin(name, pc->name);
   /* the update of the games may be waiting for the PC: it stops within a second,
    * the screen of the start already there */
-  while (games_update_running())
+  SceUInt64 asked = sceKernelGetProcessTimeWide();
+  while (games_update_running()) {
+    /* its answer serves this start; one that is long to come is asked for anew */
+    if (start.cancelled || sceKernelGetProcessTimeWide() - asked > UPDATE_WAIT_MS * 1000ULL)
+      games_update_cancel();
     start_frame();
+  }
   games_update_stop();
+  if (start.cancelled)
+    return STOP;
   outcome found = find_pc(pc);
   if (found != DONE)
     return found;
+  timed.found = sceKernelGetProcessTimeWide();
   start_step(STEP_GAME, 0.24f);
   char pc_name[128];
   TEXT_SET(pc_name, pc->name);
@@ -852,7 +1031,9 @@ static void say_how_it_went(int id) {
 }
 
 void play_game(int id, const char *name) {
-  games_update_cancel();
+  memset(&timed, 0, sizeof(timed));
+  timed.press = sceKernelGetProcessTimeWide();
+  games_update_hurry();
   stop_host_scan_thread();
   vitapower_config(config);
   vitainput_config(config);
@@ -865,6 +1046,7 @@ void play_game(int id, const char *name) {
       return;
   }
   if (play_paused()) {
+    timed.press = 0;   /* no start */
     own_settings_begin(id);
     follow_display();
     start_settings now = read_start_settings();
@@ -889,11 +1071,17 @@ void play_game(int id, const char *name) {
       own_settings_end();
   } else {
     quickmenu_set_context(games_pc() ? games_pc()->name : "", name);
+    wifi_rate_follow();
     outcome o;
     do {
       own_settings_begin(id);
       o = start_game(id, name);
       own_settings_end();
+      if (o == AGAIN && !timed.quiet) {
+        memset(&timed, 0, sizeof(timed));
+        timed.press = sceKernelGetProcessTimeWide();
+      }
+      timed.quiet = false;
     } while (o == AGAIN);
     connection_close_idle();
   }

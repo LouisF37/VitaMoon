@@ -245,7 +245,7 @@ static void import_sessions(const char *pc) {
     s.delay_x10 = old.r2p_ms_x10;
     s.lost = old.lost;
     s.cuts = -1;
-    s.sound = -1;
+    s.sound = s.battery = s.held = -1;
     s.signal = -1;
     snprintf(s.pc, sizeof(s.pc), "%s", pc);
     snprintf(s.name, sizeof(s.name), "%s", list.game[i].name);
@@ -305,11 +305,34 @@ static struct {
   bool created;
   volatile int state;          /* update_state */
   volatile bool stop;
+  volatile bool hurry;         /* the state of the PC is enough: a game is being started */
   char pc[128], address[256], key_dir[400];
   uint16_t port;
   int running;                 /* the game open on the PC */
   games_list list;             /* what the PC said */
 } up;
+
+/* What the PC last said of itself, for a game started soon after. */
+static struct {
+  SERVER_DATA server;
+  char pc[128], address[64];
+  uint16_t port;
+  SceUInt64 at;                /* 0: nothing, or taken */
+  unsigned opened;             /* gs_opened() then */
+} said;
+
+bool games_take_server(struct _SERVER_DATA *to, const char *pc, const char *address, uint16_t port) {
+  if (up.created || !said.at || said.opened != gs_opened() || strcmp(said.pc, pc) != 0 ||
+      strcmp(said.address, address) != 0 || said.port != port)
+    return false;
+  unsigned age_ms = (unsigned)((sceKernelGetProcessTimeWide() - said.at) / 1000);
+  said.at = 0;
+  if (age_ms > SERVER_FRESH_MS)
+    return false;
+  gs_move_server(to, &said.server);
+  LOGI("host", "%s answered %u ms ago: not asked again", pc, age_ms);
+  return true;
+}
 
 /* Asked while a request waits for the PC (http_set_cancel). */
 static bool update_stopped(void) {
@@ -326,6 +349,15 @@ static void *update_main(void *arg) {
   if (up.state == UPDATE_RUNNING)
     up.state = UPDATE_FAILED;
   return NULL;
+}
+
+static void keep_server(SERVER_DATA *server, const char *address, SceUInt64 at) {
+  gs_move_server(&said.server, server);
+  snprintf(said.pc, sizeof(said.pc), "%s", up.pc);
+  snprintf(said.address, sizeof(said.address), "%s", address);
+  said.port = up.port;
+  said.opened = gs_opened();
+  said.at = at;
 }
 
 /* What the thread does; the state stays "running" when the PC gave nothing. */
@@ -348,10 +380,14 @@ static void update_ask(void) {
   }
   if (ret == GS_OK && !server.paired)
     ret = GS_FAILED;
-  if (ret == GS_OK && !up.stop)
+  const bool known = ret == GS_OK;
+  const SceUInt64 known_at = sceKernelGetProcessTimeWide();
+  if (known && !up.stop && !up.hurry)
     ret = gs_applist(&server, &apps);
-  if (ret != GS_OK || up.stop) {
+  if (ret != GS_OK || up.stop || up.hurry) {
     xml_free_applist(apps);
+    if (known)
+      keep_server(&server, at, known_at);
     return;
   }
   /* libgamestream links the games in reverse: put them back in the PC's order */
@@ -369,6 +405,7 @@ static void update_ask(void) {
   up.running = server.currentGame;
   boxart_prefetch(&server, apps);   /* takes its own copy */
   xml_free_applist(apps);
+  keep_server(&server, at, known_at);
   up.state = UPDATE_ANSWERED;
 }
 
@@ -384,7 +421,7 @@ void games_update_start(void) {
   data_path(up.key_dir, sizeof(up.key_dir), pc->name, "");
   up.key_dir[strlen(up.key_dir) - 1] = 0;   /* its last slash */
   up.port = pc->port;
-  up.stop = false;
+  up.stop = up.hurry = false;
   up.state = UPDATE_RUNNING;
   pthread_attr_t attr;
   pthread_attr_init(&attr);
@@ -402,6 +439,10 @@ static void update_join(void) {
 
 void games_update_cancel(void) {
   up.stop = true;
+}
+
+void games_update_hurry(void) {
+  up.hurry = true;
 }
 
 bool games_update_running(void) {

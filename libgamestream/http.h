@@ -55,4 +55,12 @@ int http_request_cancelable(char* url, PHTTP_DATA data, long timeout_s, bool (*c
  * the update of the games, which a start interrupts. Each thread has its own.
  * cancel() may draw: it is called on this thread. */
 void http_set_cancel(bool (*cancel)(void));
+/* Why the last request that failed did, on any thread. */
+typedef enum {
+  HTTP_SILENT,       /* nobody answered in time */
+  HTTP_REFUSED,      /* something is there, and takes no connection on this port */
+  HTTP_NO_WAY,       /* no network, or no way to that address */
+  HTTP_BROKEN,       /* an answer that stopped, or could not be read */
+} http_failure;
+http_failure http_last_failure(void);
 void http_free_data(PHTTP_DATA data);

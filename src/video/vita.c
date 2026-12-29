@@ -31,6 +31,7 @@
 #include "thread_stats.h"
 #include "frame_trace.h"
 #include "net_indicator_logic.h"
+#include "../gui/gamesay.h"
 #include "../gui/netwarn.h"
 #include "../thread_policy.h"
 
@@ -349,6 +350,7 @@ static volatile bool net_reset = true;     /* a stream starts or resumes */
 static ni_state net_state;
 static ni_view net_drawn;                  /* what the last flip showed */
 static uint64_t last_picture_us = 0;       /* the last new picture drawn */
+static volatile uint32_t last_picture_ms = 0;   /* ... for the other threads; 0: none since the start or the resume */
 static int last_drawn_slot = -1;           /* its slot, and the slot's gen then */
 static uint32_t last_drawn_gen = 0;
 
@@ -1778,8 +1780,10 @@ static void draw_net_warning(bool new_picture) {
     memset(&net_state, 0, sizeof(net_state));
     last_picture_us = 0;
   }
-  if (new_picture)
+  if (new_picture) {
     last_picture_us = now;
+    last_picture_ms = (uint32_t)(now / 1000) | 1;
+  }
   ni_view v = ni_update(&net_state, ni_cause(net_poor, last_picture_us, now), now);
   net_drawn = v;
   if (config.net_indicator != NET_INDICATOR_OFF)
@@ -1794,6 +1798,8 @@ static void draw_indicators(bool new_picture) {
   }
 
   latency_test_draw();   /* press-to-picture test: progress, then its result */
+  if (!quickmenu_is_open())
+    gamesay_draw();
 }
 
 /* Display thread, no new frame to draw: the last picture is drawn again when
@@ -1825,8 +1831,18 @@ static void redraw_for_warning(void) {
   slot_set_free(slot);
 }
 
+uint32_t vitavideo_since_picture_ms(void) {
+  uint32_t last = last_picture_ms;
+  return last && active_video_thread ? (uint32_t)(LiGetMicroseconds() / 1000) - last : 0;
+}
+
+bool vitavideo_has_picture(void) {
+  return last_picture_ms != 0;
+}
+
 void vitavideo_start() {
   net_reset = true;   /* the pause is not a lost picture */
+  last_picture_ms = 0;
   adapt_arrivals_reset(&adapt_arr);   /* the pause is not a late frame (decode thread idle while paused) */
   active_video_thread = true;
   // The display thread paces itself; vita2d must not block its swaps.

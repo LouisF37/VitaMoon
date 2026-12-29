@@ -29,6 +29,7 @@
 #include "../power/vita.h"
 #include "../route.h"
 #include "../text.h"
+#include "../wifi_rate.h"
 
 #include "client.h"
 #include "errors.h"
@@ -506,6 +507,7 @@ static void set_bitrate(int kbps) {
   if (config.away) {
     config.away_bitrate = kbps;
     config.away_auto_bitrate = false;
+    wifi_rate_keep();
   } else {
     config.stream.bitrate = kbps;
     config.auto_bitrate = false;

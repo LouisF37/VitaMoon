@@ -19,6 +19,8 @@
 #include "errors.h"
 #include "platform.h"
 
+extern unsigned long long preview_frozen_at;
+
 extern const char *gs_error;
 extern int gs_status_code;
 
@@ -90,6 +92,7 @@ int LiStartConnection(PSERVER_INFORMATION server, PSTREAM_CONFIGURATION config, 
     return -1;
   }
   preview_pc.session_ready = false;
+  preview_frozen_at = 0;
   /* not a step the journeys check unless they expect it */
   preview_record("bitrate %d", config->bitrate);
   bool fail = preview_pc.fail_connect > 0;
