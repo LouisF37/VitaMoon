@@ -50,6 +50,7 @@ $cc -Wno-format-truncation -I"$here" -I"$out/inc" -I"$root/src" -I"$root/src/vid
     "$here/test_report.c" "$root/src/report.c" -lpthread -o "$out/test_report"
 $cc -I"$here" -I"$root/src" "$here/test_conn_test.c" -o "$out/test_conn_test" -lm
 $cc -I"$here" -I"$root/src" "$here/test_wifi_rate.c" -o "$out/test_wifi_rate"
+$cc -I"$here" -I"$here/fake" -I"$root/src/gui" "$here/test_text_batch.c" "$root/src/gui/text_batch.c" -o "$out/test_text_batch"
 $cc -I"$here" -I"$root/src" "$here/test_option_test.c" -o "$out/test_option_test"
 $cc -w -I"$here" -I"$root/src/audio" "$here/test_sound_out.c" -o "$out/test_sound_out" -lm
 $cc -I"$here" -I"$root/src/input" -I"$root/third_party/moonlight-common-c/src" "$here/test_buttons.c" -o "$out/test_buttons" -lm
@@ -99,7 +100,7 @@ $cc -w -fcommon -D__vita__ -I"$here" -I"$out/inc" -I"$root/libgamestream" -I"$ro
     -lssl -lcrypto -lexpat -o "$out/test_pair"
 
 status=0
-for t in test_audio test_latency test_press test_trace test_netind test_adaptive test_misc test_config test_sps test_quickmenu test_log test_ui test_mdns test_splash test_library test_games test_sessions test_conn_test test_wifi_rate test_option_test test_sound_out test_buttons test_safe_file test_input test_connection test_http test_report test_update test_version test_sounds test_touch_zones test_cover test_route test_loss test_rtsp test_waits test_identity test_pair; do
+for t in test_audio test_latency test_press test_trace test_netind test_adaptive test_misc test_config test_sps test_quickmenu test_log test_ui test_mdns test_splash test_library test_games test_sessions test_conn_test test_wifi_rate test_text_batch test_option_test test_sound_out test_buttons test_safe_file test_input test_connection test_http test_report test_update test_version test_sounds test_touch_zones test_cover test_route test_loss test_rtsp test_waits test_identity test_pair; do
   no_proxy="127.0.0.1" TESTS_DIR="$here" "$out/$t" || status=1
 done
 python3 "$root/tools/i18n/check.py" || status=1

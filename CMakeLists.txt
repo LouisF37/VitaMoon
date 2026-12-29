@@ -86,6 +86,8 @@ set(CMAKE_C_FLAGS "-Wl,-q -g ${VITA_OPT_LEVEL} -std=gnu99 -fpermissive -D__vita_
 set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,--defsym,__sce_headroom=0x2000")
 # The SDK's crtn.o does not say whether it needs an executable stack; the Vita ignores the answer.
 set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,--no-warn-execstack")
+# The letters of a text are drawn together (src/gui/text_batch.c).
+set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,--wrap=vita2d_draw_texture_tint_part_scale")
 
 
 
@@ -154,6 +156,7 @@ add_executable(${PROJECT_NAME}.elf
 	src/gui/quickmenu.c
 	src/gui/netwarn.c
 	src/gui/gamesay.c
+	src/gui/text_batch.c
 	src/gui/buttons_sheet.c
 	src/input/vita.c
 	src/input/shortcuts.c

@@ -14,6 +14,9 @@
 #include "text_cover.h"
 #include "title_font_cover.h"
 #include "stars.h"
+#ifndef UI_PREVIEW
+#include "text_batch.h"
+#endif
 #include "twinkle.h"
 #include "orbit.h"
 #include "../assets.h"
@@ -390,19 +393,27 @@ void theme_prepare_text(int size, const char *text) {
   (void)theme_text_width(size, text);   /* vita2d rasterises what it measures */
 }
 
+static void draw_text(vita2d_font *font, float x, float y, unsigned int color, unsigned int px, const char *text) {
+#ifndef UI_PREVIEW
+  text_batch_begin();
+#endif
+  vita2d_font_draw_text(font, (int)(x + 0.5f), (int)(y + 0.5f), theme_color(color), px, text);
+#ifndef UI_PREVIEW
+  text_batch_end();
+#endif
+}
+
 void theme_text(float x, float y, unsigned int color, int size, const char *text) {
   if (!text || !*text)
     return;
   th_face *f = face_for(size);
-  vita2d_font_draw_text(face_font(f, text), (int)(x + 0.5f), (int)(y + 0.5f), theme_color(color), f->px, text);
+  draw_text(face_font(f, text), x, y, color, f->px, text);
 }
 
 void theme_text_scaled(float x, float y, unsigned int color, int face_size, float size, const char *text) {
   if (!text || !*text || size < 1.0f)
     return;
-  th_face *f = face_for(face_size);
-  vita2d_font_draw_text(face_font(f, text), (int)(x + 0.5f), (int)(y + 0.5f), theme_color(color),
-                        (unsigned int)(size + 0.5f), text);
+  draw_text(face_font(face_for(face_size), text), x, y, color, (unsigned int)(size + 0.5f), text);
 }
 
 void theme_text_right(float right, float y, unsigned int color, int size, const char *text) {
@@ -534,8 +545,15 @@ static void draw_dot(float x, float y, float spread, float alpha, unsigned int r
     alpha = 1.0f;
   float scale = spread / STAR_DOT_SIGMA;
   float half = STAR_DOT_SIZE / 2.0f * scale;
-  vita2d_draw_texture_tint_scale(star_dot, x - half, y - half, scale, scale,
-                                 rgb | ((unsigned int)(alpha * 255.0f + 0.5f) << 24));
+  /* 32 levels of light: the stars of one level go to the chip together */
+  unsigned int level = (unsigned int)(alpha * 31.0f + 0.5f) * 255 / 31;
+  if (!level)
+    return;
+#ifdef UI_PREVIEW
+  vita2d_draw_texture_tint_scale(star_dot, x - half, y - half, scale, scale, rgb | (level << 24));
+#else
+  dots_add(x, y, half, rgb | (level << 24));
+#endif
 }
 
 /* Moving sky: every star of the ring turned by the same angle (orbit.h); only
@@ -576,6 +594,10 @@ void theme_draw_background(void) {
       draw_orbit();
     else
       draw_stars();
+#ifndef UI_PREVIEW
+    if (star_dot)
+      dots_end(star_dot);
+#endif
   } else {
     theme_vgradient(0, 0, WIDTH, HEIGHT, th_pal.sky_top, th_pal.sky_bottom);
   }
