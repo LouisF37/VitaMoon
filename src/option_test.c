@@ -60,6 +60,10 @@ void option_test_drop(void) {
   running = TRY_NOTHING;
 }
 
+bool option_test_wants(tried_option which) {
+  return asked == which || running == which;
+}
+
 void option_test_begin(void) {
   if (running != TRY_NOTHING)
     return;   /* the game was paused: it goes on */

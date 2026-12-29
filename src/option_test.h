@@ -18,6 +18,8 @@ const char *option_test_name(tried_option which);
  * are back: says the result, if there is one, and turns the option on when the
  * user wants it. */
 void option_test_drop(void);   /* another game starts: the one that was paused is over */
+/* The test asked for, or under way, is that of this option. */
+bool option_test_wants(tried_option which);
 void option_test_begin(void);
 void option_test_tick(void);
 void option_test_end(void);

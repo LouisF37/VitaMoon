@@ -30,6 +30,8 @@ void latency_test_on_decoded(int frame, const void *pixels, bool yuv, int width,
 /* Display thread: a frame goes on screen at t_us; drawing of the progress box. */
 void latency_test_on_visible(int frame, uint64_t t_us);
 void latency_test_draw(void);
+/* Its box is to be drawn. */
+bool latency_test_on_screen(void);
 
 /* Menu thread, before a stream: renders the texts of the progress box. */
 void latency_test_prepare_text(void);

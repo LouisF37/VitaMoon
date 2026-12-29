@@ -138,7 +138,7 @@ static const setting k_settings[] = {
   {S_SIGNAL, TAB_ADVANCED, ROW_SWITCH, N_("Decoder's signal"),
    N_("On trial. The decoder says when a picture is ready instead of being asked every half millisecond: about 0.6 ms sooner. If the Vita refuses it, the game goes on without.")},
   {S_DIRECT, TAB_ADVANCED, ROW_SWITCH, N_("Direct display"),
-   N_("On trial, for the Smooth display in 960 x 544. The pictures go to the screen without the graphics chip: about 5 ms sooner. Turn it off if a picture shows cut in two.")},
+   N_("On trial. The pictures go to the screen without the graphics chip: about 5 ms sooner. Not while something is written over the game. Turn it off if a picture shows cut in two.")},
   {S_TRY, TAB_ADVANCED, ROW_LIST, N_("Test an option"),
    N_("At the next game: 3 minutes without it, 3 with it, 3 without. VitaMoon measures the delay and the smoothness, and says which is better when you leave the game.")},
   {S_SPEED, TAB_ADVANCED, ROW_SWITCH, N_("Full speed"),
@@ -537,6 +537,8 @@ static bool type_bitrate(int *kbps) {
   return true;
 }
 
+static const char *direct_needs(void);
+
 static void set_value(int id, int value) {
   switch (id) {
     case S_CONNECTION: pcs_set_away(value != 0); break;
@@ -547,6 +549,10 @@ static void set_value(int id, int value) {
     case S_LOUD: config.sound_level = value; break;
     case S_DEAD_ZONE: config.stick_dead_zone = value; break;
     case S_TRY:
+      if (value == TRY_DIRECT && direct_needs()) {
+        kit_toast("%s", direct_needs());
+        break;
+      }
       option_test_ask((tried_option)value);
       if (value)
         kit_toast("%s", tr("The test starts with the next game."));
@@ -620,11 +626,18 @@ static void set_value(int id, int value) {
 
 /* ---------------- what each row says ---------------- */
 
+/* What the direct display misses, NULL when it can work. */
+static const char *direct_needs(void) {
+  return config.display_mode == DISPLAY_MODE_SMOOTH && config.stream.width == 960 && config.stream.height == 544 &&
+         config.stats_level == STATS_NONE ? NULL : tr("It needs the Smooth display, 960 x 544, and no statistics on the screen.");
+}
+
 /* Why a row cannot be changed now, NULL when it can. */
 static const char *blocked(int id) {
   switch (id) {
     case S_RESOLUTION: return play_paused() ? tr("It cannot change while a game is paused.") : NULL;
     case S_SKY_WAY: return config.sky_speed == SKY_STILL ? tr("The sky is still: choose a speed first.") : NULL;
+    case S_DIRECT: return config.direct_display ? NULL : direct_needs();
     case S_AT_ONCE:
       return config.display_mode == DISPLAY_MODE_LOW_LATENCY ? NULL : tr("Only for the Lowest latency display.");
     case S_TAP:

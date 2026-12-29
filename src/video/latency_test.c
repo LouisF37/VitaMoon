@@ -114,9 +114,17 @@ static const char *fail_text(lt_fail fail) {
   }
 }
 
+static uint64_t ended_at = 0;     /* the end of the test, as drawn; 0: not drawn yet */
+
+bool latency_test_on_screen(void) {
+  lt_phase phase = lt_get_phase(&st);
+  if (phase == LT_IDLE)
+    return false;
+  return (phase != LT_DONE && phase != LT_FAILED) || ended_at == 0 || LiGetMicroseconds() - ended_at <= BOX_SHOW_RESULT_US;
+}
+
 void latency_test_draw(void) {
   static int drawn_generation = 0;
-  static uint64_t ended_at = 0;
   lt_phase phase = lt_get_phase(&st);
   if (phase == LT_IDLE)
     return;
